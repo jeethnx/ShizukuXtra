@@ -204,7 +204,7 @@ object FileVaultEngine {
     suspend fun getMountAndPartitionMap(): String = withContext(Dispatchers.IO) {
         if (!ShizukuShell.isAvailable()) return@withContext "Shizuku service offline."
         val cmd = """
-            echo "=== STORAGE & PARTITIONS (df -h) ==="
+            echo "=== STORAGE and PARTITIONS (df -h) ==="
             df -h 2>/dev/null
             echo ""
             echo "=== ACTIVE KERNEL MOUNTS (/proc/mounts) ==="

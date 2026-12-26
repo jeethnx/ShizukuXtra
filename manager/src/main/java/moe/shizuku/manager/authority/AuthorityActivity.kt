@@ -94,7 +94,7 @@ class AuthorityActivity : AppBarActivity() {
         val shouldAnimateScan = forceScanAnimation
         if (shouldAnimateScan) {
             gaugeView.startLiveScan()
-            summaryText.text = "Live scanning UID, SELinux, Permissions, AppOps & Device Policy…"
+            summaryText.text = "Live scanning UID, SELinux, Permissions, AppOps and Device Policy…"
         }
         lifecycleScope.launch {
             val startTs = System.currentTimeMillis()
@@ -270,7 +270,7 @@ class AuthorityActivity : AppBarActivity() {
                 AuthorityItemKind.CANNOT_DO -> "CANNOT DO · ${item.tierTag}"
                 AuthorityItemKind.UPGRADE_STEP -> "ESCALATION · ${item.tierTag}"
                 AuthorityItemKind.PERMISSION_GRANT -> "PERMISSION · ${item.tierTag}"
-                AuthorityItemKind.POLICY_STATUS -> "POLICY & STATUS · ${item.tierTag}"
+                AuthorityItemKind.POLICY_STATUS -> "POLICY and STATUS · ${item.tierTag}"
             }
             holder.detail.text = item.detail
 

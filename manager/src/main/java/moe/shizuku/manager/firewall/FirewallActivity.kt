@@ -321,7 +321,7 @@ class FirewallActivity : AppBarActivity() {
 
     private fun reloadLiveSockets() {
         progressBar.visibility = View.VISIBLE
-        summaryText.text = "Inspecting live /proc/net sockets & hostnames…"
+        summaryText.text = "Inspecting live /proc/net sockets and hostnames…"
         lifecycleScope.launch {
             refreshSocketsInPlace()
             progressBar.visibility = View.GONE
@@ -413,12 +413,13 @@ class FirewallActivity : AppBarActivity() {
         val sp = securityPosture
         val strictDnsAlready = sp?.isDnsEncrypted == true && sp.globalHttpProxy.isBlank()
 
+        val preferredPreset = moe.shizuku.manager.protection.TrackerCatalog.getPreferredBlockingPreset()
         val labels = arrayOf(
             "Global Background Lock (netpolicy restrict-background)",
             "Enforce Over Wi-Fi Too (mark saved Wi-Fi metered)",
             "Auto-Block Newly Installed Apps Immediately",
             "Auto Force-Stop App On Block (Sever Open Sockets)",
-            "Enforce Strict AdGuard DoT DNS + Clear HTTP Proxy"
+            "Enforce Strict DoT DNS (${preferredPreset.title}) + Clear HTTP Proxy"
         )
         val checked = booleanArrayOf(globalBg, wifiMetered, autoNew, killOnBlock, strictDnsAlready)
 
@@ -434,7 +435,9 @@ class FirewallActivity : AppBarActivity() {
                     if (checked[1] != wifiMetered) FirewallManager.setMeteredWifiEnforced(checked[1])
                     if (checked[2] != autoNew) FirewallManager.setAutoBlockNewApps(applicationContext, checked[2])
                     if (checked[3] != killOnBlock) moe.shizuku.manager.ShizukuSettings.setFirewallKillOnBlock(checked[3])
-                    if (checked[4] && !strictDnsAlready) FirewallManager.clearProxyAndEnforceStrictDns()
+                    if (checked[4] && !strictDnsAlready) FirewallManager.clearProxyAndEnforceStrictDns(preferredPreset.hostname)
+                    moe.shizuku.manager.home.ActiveOverridesEngine.invalidateCache()
+                    if (isFinishing || isDestroyed) return@launch
                     Toast.makeText(this@FirewallActivity, "Device-Wide protections updated", Toast.LENGTH_SHORT).show()
                     reloadAll()
                 }
@@ -457,10 +460,11 @@ class FirewallActivity : AppBarActivity() {
                 append("\nHigh-Risk Port Sockets: ${sp.riskyPortSocketCount}")
             }
         }
+        val preferredPreset = moe.shizuku.manager.protection.TrackerCatalog.getPreferredBlockingPreset()
         val actions = arrayOf(
             "1. Drop Lingering Sockets on Blocked Apps (am force-stop)",
             "2. Block All Active User Apps With Live Sockets",
-            "3. Enable Strict Encrypted DoT DNS (dns.adguard-dns.com) & Clear Proxy",
+            "3. Enable Strict Encrypted DoT DNS (${preferredPreset.hostname}) and Clear Proxy",
             "4. Clear Global HTTP Proxy Only (Anti-MITM Reset)",
             "5. Kernel BPF-Lock All User Background Networking",
             "6. Export / Copy Firewall Rules Backup (JSON)",
@@ -475,6 +479,7 @@ class FirewallActivity : AppBarActivity() {
                         progressBar.visibility = View.VISIBLE
                         lifecycleScope.launch {
                             val (_, msg) = FirewallManager.killResidualBlockedSockets(applicationContext)
+                            if (isFinishing || isDestroyed) return@launch
                             progressBar.visibility = View.GONE
                             Toast.makeText(this@FirewallActivity, msg, Toast.LENGTH_LONG).show()
                             reloadAll()
@@ -484,6 +489,8 @@ class FirewallActivity : AppBarActivity() {
                         progressBar.visibility = View.VISIBLE
                         lifecycleScope.launch {
                             val (_, msg) = FirewallManager.blockAllActiveUserApps(applicationContext)
+                            moe.shizuku.manager.home.ActiveOverridesEngine.invalidateCache()
+                            if (isFinishing || isDestroyed) return@launch
                             progressBar.visibility = View.GONE
                             Toast.makeText(this@FirewallActivity, msg, Toast.LENGTH_LONG).show()
                             reloadAll()
@@ -492,11 +499,13 @@ class FirewallActivity : AppBarActivity() {
                     2 -> {
                         progressBar.visibility = View.VISIBLE
                         lifecycleScope.launch {
-                            val res = FirewallManager.clearProxyAndEnforceStrictDns()
+                            val res = FirewallManager.clearProxyAndEnforceStrictDns(preferredPreset.hostname)
+                            moe.shizuku.manager.home.ActiveOverridesEngine.invalidateCache()
+                            if (isFinishing || isDestroyed) return@launch
                             progressBar.visibility = View.GONE
                             Toast.makeText(
                                 this@FirewallActivity,
-                                if (res.isSuccess) "Strict AdGuard DoT enforced & proxy cleared" else res.combined.take(120),
+                                if (res.isSuccess) "Strict DoT (${preferredPreset.title}) enforced and proxy cleared" else res.combined.take(120),
                                 Toast.LENGTH_LONG
                             ).show()
                             reloadAll()
@@ -556,7 +565,7 @@ class FirewallActivity : AppBarActivity() {
         MaterialAlertDialogBuilder(this)
             .setTitle("Import Firewall Rules JSON")
             .setView(input)
-            .setPositiveButton("Import & Apply") { _, _ ->
+            .setPositiveButton("Import and Apply") { _, _ ->
                 val raw = input.text?.toString().orEmpty()
                 progressBar.visibility = View.VISIBLE
                 lifecycleScope.launch {
@@ -609,7 +618,7 @@ class FirewallActivity : AppBarActivity() {
         MaterialAlertDialogBuilder(this)
             .setTitle("Live Connections · ${item.label}")
             .setMessage(details)
-            .setPositiveButton(if (item.isBlocked) "Unblock App" else "Block & Sever") { _, _ ->
+            .setPositiveButton(if (item.isBlocked) "Unblock App" else "Block and Sever") { _, _ ->
                 toggleFullBlock(item, !item.isBlocked)
             }
             .setNeutralButton("Copy") { _, _ ->
@@ -631,7 +640,7 @@ class FirewallActivity : AppBarActivity() {
             "Inspect Live Remote Connections (${item.liveSocketCount})",
             if (item.isBlocked) getString(R.string.firewall_unblock_all) else getString(R.string.firewall_block_all),
             bgAction,
-            "Force-Stop & Drop Active Sockets",
+            "Force-Stop and Drop Active Sockets",
             "Exempt from Data Saver (Metered Whitelist)",
             "Remove Data Saver Exemption",
             "Verify Kernel NetworkStack + BPF Status",
@@ -652,7 +661,7 @@ class FirewallActivity : AppBarActivity() {
                             progressBar.visibility = View.GONE
                             Toast.makeText(
                                 this@FirewallActivity,
-                                if (res.isSuccess) "Force-stopped ${item.label} & severed sockets" else res.combined.take(120),
+                                if (res.isSuccess) "Force-stopped ${item.label} and severed sockets" else res.combined.take(120),
                                 Toast.LENGTH_SHORT
                             ).show()
                             reloadAll()
@@ -747,6 +756,10 @@ class FirewallActivity : AppBarActivity() {
                 filterGroup.check(R.id.fw_chip_sockets)
                 true
             }
+            R.id.action_firewall_data_usage -> {
+                showNetUsageDialog()
+                true
+            }
             R.id.action_firewall_reapply -> {
                 progressBar.visibility = View.VISIBLE
                 lifecycleScope.launch {
@@ -777,6 +790,60 @@ class FirewallActivity : AppBarActivity() {
                 true
             }
             else -> super.onOptionsItemSelected(item)
+        }
+    }
+
+    private fun showNetUsageDialog() {
+        progressBar.visibility = View.VISIBLE
+        lifecycleScope.launch {
+            val entries = NetUsageEngine.loadTopDataConsumers(applicationContext, limit = 40)
+            progressBar.visibility = View.GONE
+            if (entries.isEmpty()) {
+                Toast.makeText(
+                    this@FirewallActivity,
+                    "No per-app netstats data reported yet",
+                    Toast.LENGTH_SHORT
+                ).show()
+                return@launch
+            }
+            val labels = entries.map { item ->
+                val badge = if (item.isBlocked) " [BLOCKED]" else ""
+                "${item.appLabel}$badge — ${NetUsageEngine.formatBytes(item.totalBytes)}\n" +
+                    "Wi-Fi ${NetUsageEngine.formatBytes(item.wifiBytes)} · Mobile ${NetUsageEngine.formatBytes(item.mobileBytes)}"
+            }.toTypedArray()
+
+            MaterialAlertDialogBuilder(this@FirewallActivity)
+                .setTitle("Per-App Data Usage (Tap to Toggle Block)")
+                .setItems(labels) { _, which ->
+                    val target = entries[which]
+                    if (target.packageName.startsWith("uid:")) {
+                        Toast.makeText(
+                            this@FirewallActivity,
+                            "System/shared UID ${target.uid} cannot be toggled by package name",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        return@setItems
+                    }
+                    val nextBlock = !target.isBlocked
+                    lifecycleScope.launch {
+                        val res = FirewallManager.setPackageBlocked(
+                            applicationContext,
+                            target.packageName,
+                            target.uid,
+                            nextBlock
+                        )
+                        Toast.makeText(
+                            this@FirewallActivity,
+                            if (res.isSuccess) {
+                                if (nextBlock) "Blocked ${target.appLabel}" else "Unblocked ${target.appLabel}"
+                            } else res.combined,
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        reloadAll()
+                    }
+                }
+                .setNegativeButton(android.R.string.ok, null)
+                .show()
         }
     }
 

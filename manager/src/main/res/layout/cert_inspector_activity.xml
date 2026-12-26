@@ -30,7 +30,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:checked="true"
-                android:text="Trust Store &amp; Vault" />
+                android:text="Trust Store and Vault" />
 
             <com.google.android.material.chip.Chip
                 android:id="@+id/tab_cert_suite"
@@ -63,7 +63,7 @@
             android:layout_marginHorizontal="12dp"
             android:layout_marginTop="4dp"
             android:layout_marginBottom="8dp"
-            app:cardCornerRadius="18dp">
+            app:cardCornerRadius="24dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -75,7 +75,7 @@
                     android:id="@+id/cert_headline"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Auditing Android CA Trust Store &amp; Keystore…"
+                    android:text="Auditing Android CA Trust Store and Keystore…"
                     android:textAppearance="?attr/textAppearanceTitleMedium"
                     android:textColor="?colorPrimary" />
 
@@ -237,7 +237,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="10dp"
-                app:cardCornerRadius="18dp">
+                app:cardCornerRadius="24dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -248,7 +248,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Certificate Preset &amp; Signing Authority"
+                        android:text="Certificate Preset and Signing Authority"
                         android:textAppearance="?attr/textAppearanceTitleMedium"
                         android:textStyle="bold" />
 
@@ -300,7 +300,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="10dp"
-                app:cardCornerRadius="18dp">
+                app:cardCornerRadius="24dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -311,7 +311,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="X.500 Subject Distinguished Name &amp; SANs"
+                        android:text="X.500 Subject Distinguished Name and SANs"
                         android:textAppearance="?attr/textAppearanceTitleSmall"
                         android:textStyle="bold" />
 
@@ -429,7 +429,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="10dp"
-                app:cardCornerRadius="18dp">
+                app:cardCornerRadius="24dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -440,7 +440,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Cryptography, Serial &amp; Validity Window"
+                        android:text="Cryptography, Serial and Validity Window"
                         android:textAppearance="?attr/textAppearanceTitleSmall"
                         android:textStyle="bold" />
 
@@ -519,7 +519,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="10dp"
-                app:cardCornerRadius="18dp">
+                app:cardCornerRadius="24dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -571,7 +571,7 @@
                     <CheckBox android:id="@+id/suite_ku_keyenc" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="true" android:text="keyEncipherment (RSA Key Exchange)" />
                     <CheckBox android:id="@+id/suite_ku_dataenc" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="true" android:text="dataEncipherment (Direct Payload Encryption)" />
                     <CheckBox android:id="@+id/suite_ku_keyagr" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="true" android:text="keyAgreement (ECDH / Diffie-Hellman)" />
-                    <CheckBox android:id="@+id/suite_ku_certsign" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="true" android:text="keyCertSign (Sign Subordinate &amp; Leaf Certs)" />
+                    <CheckBox android:id="@+id/suite_ku_certsign" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="true" android:text="keyCertSign (Sign Subordinate and Leaf Certs)" />
                     <CheckBox android:id="@+id/suite_ku_crlsign" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="true" android:text="cRLSign (Sign Revocation Lists)" />
                     <CheckBox android:id="@+id/suite_ku_encipher_only" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="true" android:text="encipherOnly (Key Agreement Encipher-Only Bit 7)" />
                     <CheckBox android:id="@+id/suite_ku_decipher_only" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="true" android:text="decipherOnly (Key Agreement Decipher-Only Bit 8)" />
@@ -588,7 +588,7 @@
                     <CheckBox android:id="@+id/suite_eku_server" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="true" android:text="serverAuth — TLS Web / HTTPS Server" />
                     <CheckBox android:id="@+id/suite_eku_client" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="true" android:text="clientAuth — TLS Web Client / Mutual TLS (mTLS)" />
                     <CheckBox android:id="@+id/suite_eku_code" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="true" android:text="codeSigning — APK / Executable / Script Signing" />
-                    <CheckBox android:id="@+id/suite_eku_email" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="true" android:text="emailProtection — S/MIME Email Encryption &amp; Signing" />
+                    <CheckBox android:id="@+id/suite_eku_email" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="true" android:text="emailProtection — S/MIME Email Encryption and Signing" />
                     <CheckBox android:id="@+id/suite_eku_time" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="true" android:text="timeStamping — RFC 3161 Timestamp Authority (TSA)" />
                     <CheckBox android:id="@+id/suite_eku_ocsp" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="true" android:text="OCSPSigning — RFC 6960 OCSP Responder Signing" />
                     <CheckBox android:id="@+id/suite_eku_ipsec_end" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="true" android:text="ipsecEndSystem — IPsec End System Auth" />
@@ -597,7 +597,7 @@
                     <CheckBox android:id="@+id/suite_eku_eap_ppp" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="true" android:text="eapOverPPP — EAP-TLS over PPP / Dial / VPN" />
                     <CheckBox android:id="@+id/suite_eku_eap_lan" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="true" android:text="eapOverLAN — 802.1X Enterprise Wi-Fi Auth" />
                     <CheckBox android:id="@+id/suite_eku_smartcard" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="true" android:text="smartcardLogon — Smartcard / PIV / FIDO Hardware Login" />
-                    <CheckBox android:id="@+id/suite_eku_docsign" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="true" android:text="documentSigning — PDF &amp; Document Digital Signature" />
+                    <CheckBox android:id="@+id/suite_eku_docsign" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="true" android:text="documentSigning — PDF and Document Digital Signature" />
                     <CheckBox android:id="@+id/suite_eku_krb_client" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="true" android:text="kerberosClient — Kerberos PKINIT Client" />
                     <CheckBox android:id="@+id/suite_eku_krb_kdc" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="true" android:text="kerberosKDC — Kerberos PKINIT KDC" />
                     <CheckBox android:id="@+id/suite_eku_any" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="true" android:text="anyExtendedKeyUsage — Universal Wildcard Authority (2.5.29.37.0)" />
@@ -610,7 +610,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="12dp"
-                app:cardCornerRadius="18dp">
+                app:cardCornerRadius="24dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -621,7 +621,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Advanced X.509 v3 Extensions &amp; Constraints"
+                        android:text="Advanced X.509 v3 Extensions and Constraints"
                         android:textAppearance="?attr/textAppearanceTitleSmall"
                         android:textStyle="bold" />
 
@@ -714,7 +714,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="16dp"
-                android:text="Generate X.509 v3 Certificate &amp; Apply Powers" />
+                android:text="Generate X.509 v3 Certificate and Apply Powers" />
         </LinearLayout>
     </ScrollView>
 

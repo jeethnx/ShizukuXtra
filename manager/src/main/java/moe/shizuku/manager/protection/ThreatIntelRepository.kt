@@ -41,8 +41,8 @@ object ThreatIntelRepository {
     private const val MAX_DOMAINS_PER_REPO = 65_000
 
     enum class FeedType(val label: String) {
-        TRACKERS("Trackers & Ads"),
-        MALWARE("Malware & Phishing"),
+        TRACKERS("Trackers and Ads"),
+        MALWARE("Malware and Phishing"),
         SDK_SIGNATURES("Android SDK Signatures")
     }
 
@@ -101,8 +101,8 @@ object ThreatIntelRepository {
         ),
         RepoSource(
             id = "peter_lowe",
-            name = "Peter Lowe's Ad & Tracking List",
-            description = "High-signal ad & behavioral tracker domains with minimal false positives",
+            name = "Peter Lowe's Ad and Tracking List",
+            description = "High-signal ad and behavioral tracker domains with minimal false positives",
             url = "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=nohtml&showintro=0&mimetype=plaintext",
             feedType = FeedType.TRACKERS,
             format = ParseFormat.DOMAIN_LIST,
@@ -110,8 +110,8 @@ object ThreatIntelRepository {
         ),
         RepoSource(
             id = "hagezi_trackers",
-            name = "HaGeZi Multi Light (Trackers & Ads)",
-            description = "Curated multi-source tracker, telemetry & ad blocklist",
+            name = "HaGeZi Multi Light (Trackers and Ads)",
+            description = "Curated multi-source tracker, telemetry and ad blocklist",
             url = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/light.txt",
             feedType = FeedType.TRACKERS,
             format = ParseFormat.DOMAIN_LIST,
@@ -129,7 +129,7 @@ object ThreatIntelRepository {
         RepoSource(
             id = "urlhaus_malware",
             name = "abuse.ch URLHaus Malware Feed",
-            description = "Active malware distribution & command-and-control hosts",
+            description = "Active malware distribution and command-and-control hosts",
             url = "https://urlhaus.abuse.ch/downloads/hostfile/",
             feedType = FeedType.MALWARE,
             format = ParseFormat.HOSTS_FILE,
@@ -138,7 +138,7 @@ object ThreatIntelRepository {
         RepoSource(
             id = "phishing_army",
             name = "Phishing Army Blocklist",
-            description = "Active phishing & credential-harvesting domains",
+            description = "Active phishing and credential-harvesting domains",
             url = "https://phishing.army/download/phishing_army_blocklist.txt",
             feedType = FeedType.MALWARE,
             format = ParseFormat.DOMAIN_LIST,
@@ -147,7 +147,7 @@ object ThreatIntelRepository {
         RepoSource(
             id = "stevenblack_hosts",
             name = "StevenBlack Unified (Adware + Malware)",
-            description = "Consolidated adware, tracker & malware hosts repository",
+            description = "Consolidated adware, tracker and malware hosts repository",
             url = "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts",
             feedType = FeedType.MALWARE,
             format = ParseFormat.HOSTS_FILE,
@@ -155,8 +155,8 @@ object ThreatIntelRepository {
         ),
         RepoSource(
             id = "oisd_small",
-            name = "OISD Small (Active Ads & Trackers)",
-            description = "Continuously maintained zero-breakage ad, tracker & telemetry list",
+            name = "OISD Small (Active Ads and Trackers)",
+            description = "Continuously maintained zero-breakage ad, tracker and telemetry list",
             url = "https://small.oisd.nl/domainswild2",
             feedType = FeedType.TRACKERS,
             format = ParseFormat.DOMAIN_LIST,
@@ -165,7 +165,7 @@ object ThreatIntelRepository {
         RepoSource(
             id = "adguard_dns",
             name = "AdGuard DNS Filter",
-            description = "Official AdGuard mobile ad & tracker domain ruleset",
+            description = "Official AdGuard mobile ad and tracker domain ruleset",
             url = "https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt",
             feedType = FeedType.TRACKERS,
             format = ParseFormat.ADBLOCK_LIST,
@@ -174,7 +174,7 @@ object ThreatIntelRepository {
         RepoSource(
             id = "hagezi_pro",
             name = "HaGeZi Multi Pro (Hardened Trackers)",
-            description = "Aggressive multi-source tracker, metrics, referral & ad blocklist",
+            description = "Aggressive multi-source tracker, metrics, referral and ad blocklist",
             url = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/pro.mini.txt",
             feedType = FeedType.TRACKERS,
             format = ParseFormat.DOMAIN_LIST,
@@ -182,8 +182,8 @@ object ThreatIntelRepository {
         ),
         RepoSource(
             id = "onehosts_lite",
-            name = "1Hosts Lite (Tracker & Telemetry)",
-            description = "High-efficiency mobile ad, spyware & OEM telemetry domain list",
+            name = "1Hosts Lite (Tracker and Telemetry)",
+            description = "High-efficiency mobile ad, spyware and OEM telemetry domain list",
             url = "https://badmojr.github.io/1Hosts/Lite/domains.txt",
             feedType = FeedType.TRACKERS,
             format = ParseFormat.DOMAIN_LIST,
@@ -192,7 +192,7 @@ object ThreatIntelRepository {
         RepoSource(
             id = "threatfox_ioc",
             name = "abuse.ch ThreatFox C2 IOCs",
-            description = "Real-time botnet, spyware & malware command-and-control indicators",
+            description = "Real-time botnet, spyware and malware command-and-control indicators",
             url = "https://threatfox.abuse.ch/downloads/hostfile/",
             feedType = FeedType.MALWARE,
             format = ParseFormat.HOSTS_FILE,
@@ -201,7 +201,7 @@ object ThreatIntelRepository {
         RepoSource(
             id = "openphish_live",
             name = "OpenPhish Active Phishing Feed",
-            description = "Live verified phishing & credential-stealing URLs/hosts",
+            description = "Live verified phishing and credential-stealing URLs/hosts",
             url = "https://openphish.com/feed.txt",
             feedType = FeedType.MALWARE,
             format = ParseFormat.URL_FEED,
@@ -210,7 +210,7 @@ object ThreatIntelRepository {
         RepoSource(
             id = "stalkerware_indicators",
             name = "Echap / Coalition Against Stalkerware",
-            description = "Verified Android stalkerware & commercial spyware C2 domains",
+            description = "Verified Android stalkerware and commercial spyware C2 domains",
             url = "https://raw.githubusercontent.com/AssoEchap/stalkerware-indicators/master/generated/hosts",
             feedType = FeedType.MALWARE,
             format = ParseFormat.HOSTS_FILE,
@@ -219,7 +219,7 @@ object ThreatIntelRepository {
         RepoSource(
             id = "hagezi_ultimate",
             name = "HaGeZi Multi ULTIMATE",
-            description = "Maximum-strength consolidated tracker, telemetry, ad & badware list",
+            description = "Maximum-strength consolidated tracker, telemetry, ad and badware list",
             url = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/ultimate.mini.txt",
             feedType = FeedType.TRACKERS,
             format = ParseFormat.DOMAIN_LIST,
@@ -228,7 +228,7 @@ object ThreatIntelRepository {
         RepoSource(
             id = "hagezi_native_samsung",
             name = "HaGeZi Native: Samsung OEM Trackers",
-            description = "Blocks Samsung Bixby, DiagMon, Rubin & OneUI native telemetry endpoints",
+            description = "Blocks Samsung Bixby, DiagMon, Rubin and OneUI native telemetry endpoints",
             url = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/native.samsung.txt",
             feedType = FeedType.TRACKERS,
             format = ParseFormat.DOMAIN_LIST,
@@ -237,7 +237,7 @@ object ThreatIntelRepository {
         RepoSource(
             id = "hagezi_native_xiaomi",
             name = "HaGeZi Native: Xiaomi / MIUI Trackers",
-            description = "Blocks Xiaomi / HyperOS / MIUI native tracking & analytics beacons",
+            description = "Blocks Xiaomi / HyperOS / MIUI native tracking and analytics beacons",
             url = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/native.xiaomi.txt",
             feedType = FeedType.TRACKERS,
             format = ParseFormat.DOMAIN_LIST,
@@ -246,7 +246,7 @@ object ThreatIntelRepository {
         RepoSource(
             id = "hagezi_native_huawei",
             name = "HaGeZi Native: Huawei / Honor Trackers",
-            description = "Blocks Huawei HiView & HMS native diagnostic tracking endpoints",
+            description = "Blocks Huawei HiView and HMS native diagnostic tracking endpoints",
             url = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/native.huawei.txt",
             feedType = FeedType.TRACKERS,
             format = ParseFormat.DOMAIN_LIST,
@@ -255,7 +255,7 @@ object ThreatIntelRepository {
         RepoSource(
             id = "hagezi_native_oppo_realme",
             name = "HaGeZi Native: Oppo / Realme / OnePlus",
-            description = "Blocks HeyTap, Oplus & ColorOS native telemetry endpoints",
+            description = "Blocks HeyTap, Oplus and ColorOS native telemetry endpoints",
             url = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/native.oppo-realme.txt",
             feedType = FeedType.TRACKERS,
             format = ParseFormat.DOMAIN_LIST,
@@ -273,7 +273,7 @@ object ThreatIntelRepository {
         RepoSource(
             id = "hagezi_native_apple",
             name = "HaGeZi Native: Apple Telemetry",
-            description = "Blocks Apple analytics, metrics & cross-ecosystem tracker beacons",
+            description = "Blocks Apple analytics, metrics and cross-ecosystem tracker beacons",
             url = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/native.apple.txt",
             feedType = FeedType.TRACKERS,
             format = ParseFormat.DOMAIN_LIST,
@@ -282,7 +282,7 @@ object ThreatIntelRepository {
         RepoSource(
             id = "hagezi_native_tiktok",
             name = "HaGeZi Native: TikTok Fingerprinting",
-            description = "Blocks ByteDance / TikTok aggressive device fingerprinting & telemetry",
+            description = "Blocks ByteDance / TikTok aggressive device fingerprinting and telemetry",
             url = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/native.tiktok.txt",
             feedType = FeedType.TRACKERS,
             format = ParseFormat.DOMAIN_LIST,
@@ -291,7 +291,7 @@ object ThreatIntelRepository {
         RepoSource(
             id = "oisd_big",
             name = "OISD Big (Comprehensive Blocklist)",
-            description = "Full continuously updated OISD zero-breakage ad & tracker list",
+            description = "Full continuously updated OISD zero-breakage ad and tracker list",
             url = "https://big.oisd.nl/domainswild2",
             feedType = FeedType.TRACKERS,
             format = ParseFormat.DOMAIN_LIST,
@@ -300,7 +300,7 @@ object ThreatIntelRepository {
         RepoSource(
             id = "onehosts_pro",
             name = "1Hosts Pro (Strict Mobile Blocklist)",
-            description = "Aggressive mobile ad, profiling SDK & spyware blocklist",
+            description = "Aggressive mobile ad, profiling SDK and spyware blocklist",
             url = "https://badmojr.github.io/1Hosts/Pro/domains.txt",
             feedType = FeedType.TRACKERS,
             format = ParseFormat.DOMAIN_LIST,
@@ -309,7 +309,7 @@ object ThreatIntelRepository {
         RepoSource(
             id = "goodbyeads_android",
             name = "GoodbyeAds Android Blocklist",
-            description = "Actively maintained mobile-first ad, tracker & Samsung/Xiaomi telemetry list",
+            description = "Actively maintained mobile-first ad, tracker and Samsung/Xiaomi telemetry list",
             url = "https://raw.githubusercontent.com/jerryn70/GoodbyeAds/master/Hosts/GoodbyeAds.txt",
             feedType = FeedType.TRACKERS,
             format = ParseFormat.HOSTS_FILE,
@@ -327,8 +327,35 @@ object ThreatIntelRepository {
         RepoSource(
             id = "digitalside_threat",
             name = "DigitalSide Threat-Intel Malware",
-            description = "OSINT verified active malware dropper & phishing domain feed",
+            description = "OSINT verified active malware dropper and phishing domain feed",
             url = "https://osint.digitalside.it/Threat-Intel/lists/latestdomains.txt",
+            feedType = FeedType.MALWARE,
+            format = ParseFormat.DOMAIN_LIST,
+            defaultEnabled = true
+        ),
+        RepoSource(
+            id = "hagezi_fake_viral",
+            name = "HaGeZi Scam, Fraud and Viral Campaigns",
+            description = "Blocks active viral scams, malicious redirects, fake stores and phishing traps",
+            url = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/fake.txt",
+            feedType = FeedType.MALWARE,
+            format = ParseFormat.DOMAIN_LIST,
+            defaultEnabled = true
+        ),
+        RepoSource(
+            id = "hagezi_badware_hoster",
+            name = "HaGeZi Malicious and Infectious Hosters",
+            description = "Blocks abused hosters serving viral droppers, spyware payloads & C2 kits",
+            url = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/hoster.txt",
+            feedType = FeedType.MALWARE,
+            format = ParseFormat.DOMAIN_LIST,
+            defaultEnabled = true
+        ),
+        RepoSource(
+            id = "curben_urlhaus_domains",
+            name = "Curben Malware and Viral URLHaus Mirror",
+            description = "Continuously refreshed active infectious malware and spyware payload domains",
+            url = "https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-domains.txt",
             feedType = FeedType.MALWARE,
             format = ParseFormat.DOMAIN_LIST,
             defaultEnabled = true
@@ -390,6 +417,35 @@ object ThreatIntelRepository {
 
     fun getTotalLoadedDomains(): Int {
         return domainIndex.size + TrackerCatalog.BUILTIN_TRACKER_DOMAINS.size
+    }
+
+    /**
+     * Reads matching entries from a cached blocklist file so users can inspect any feed's domains/signatures.
+     */
+    suspend fun inspectRepoEntries(
+        context: Context,
+        repoId: String,
+        query: String = "",
+        limit: Int = 150
+    ): Pair<Int, List<String>> = withContext(Dispatchers.IO) {
+        val file = repoFile(context, repoId)
+        if (!file.exists()) return@withContext 0 to emptyList()
+        val q = query.trim().lowercase()
+        var totalMatching = 0
+        val sample = ArrayList<String>(limit.coerceAtMost(200))
+        runCatching {
+            file.forEachLine { raw ->
+                val line = raw.trim()
+                if (line.isEmpty() || line.startsWith("#")) return@forEachLine
+                if (q.isEmpty() || line.lowercase().contains(q)) {
+                    totalMatching++
+                    if (sample.size < limit) {
+                        sample.add(line)
+                    }
+                }
+            }
+        }
+        totalMatching to sample
     }
 
     suspend fun ensureIndexLoaded(context: Context) = withContext(Dispatchers.IO) {
@@ -697,7 +753,7 @@ object ThreatIntelRepository {
         val res = ShizukuShell.exec("mount -o rw,remount /system 2>/dev/null; cp $src /etc/hosts && chmod 644 /etc/hosts")
         DiagnosticsLogStore.record(TAG, "Root hosts injection: ${domains.size} domains (exit=${res.exitCode})")
         if (res.isSuccess) {
-            "Applied ${domains.size} tracker & malware domains to /etc/hosts"
+            "Applied ${domains.size} tracker and malware domains to /etc/hosts"
         } else {
             "Could not mount /etc/hosts read-write (${res.combined.ifEmpty { "read-only /system" }}). Use System-Wide DNS Blocker instead."
         }

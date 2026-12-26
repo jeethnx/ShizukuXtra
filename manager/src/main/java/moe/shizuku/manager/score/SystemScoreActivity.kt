@@ -44,7 +44,7 @@ class SystemScoreActivity : AppBarActivity() {
 
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         supportActionBar?.title = getString(R.string.home_system_score_title)
-        supportActionBar?.subtitle = "One-Tap Security Posture & Sanitized Report"
+        supportActionBar?.subtitle = "One-Tap Security Posture and Sanitized Report"
 
         heroValue = findViewById(R.id.score_hero_value)
         heroHeadline = findViewById(R.id.score_hero_headline)

@@ -326,7 +326,7 @@ object AntiFeaturesEngine {
         val evilTwinGuarded = wifiSettingsHardened && evilTwinAlert == null
         val evilTwinDetail = when {
             evilTwinAlert != null -> evilTwinAlert
-            wifiSettingsHardened -> "MAC rand ON, wakeup & open-Wi-Fi auto-connect OFF$wifiPinnedNote"
+            wifiSettingsHardened -> "MAC rand ON, wakeup and open-Wi-Fi auto-connect OFF$wifiPinnedNote"
             else -> "Open-Wi-Fi auto-connect / MAC rand not fully locked$wifiPinnedNote"
         }
 
@@ -344,13 +344,13 @@ object AntiFeaturesEngine {
         val crossAppDetail = if (crossAppShielded) {
             "0 third-party apps with UsageStats or Bg-Location · $usageIgnoredCount locked ignore"
         } else {
-            "$usageAllowedThirdParty usage-stats & $bgLocGrantedThirdParty bg-location apps permitted ($usageIgnoredCount ignored)"
+            "$usageAllowedThirdParty usage-stats and $bgLocGrantedThirdParty bg-location apps permitted ($usageIgnoredCount ignored)"
         }
 
         listOf(
             SystemCountermeasure(
                 id = CountermeasureId.PRIVACY_SANDBOX_ADSERVICES,
-                title = "Anti-AdServices & Privacy Sandbox Kill",
+                title = "Anti-AdServices and Privacy Sandbox Kill",
                 description = "Disables Topics API, FLEDGE Protected Audience, Measurement and ad-tracking telemetry via device_config + settings",
                 statusDetail = if (adServicesNeutralized) "AdServices and Topics API neutralized" else "AdServices active (default tracking enabled)",
                 isNeutralized = adServicesNeutralized
@@ -371,7 +371,7 @@ object AntiFeaturesEngine {
             ),
             SystemCountermeasure(
                 id = CountermeasureId.CONTENT_CAPTURE_SHIELD,
-                title = "Anti-Screen Scraping & Assist Capture",
+                title = "Anti-Screen Scraping and Assist Capture",
                 description = "Stops OS-wide screen text indexing, Assistant hierarchy scraping and screen capture telemetry",
                 statusDetail = if (contentCaptureOff) "Content capture and assist scraping blocked" else "Assist/content capture active",
                 isNeutralized = contentCaptureOff
@@ -379,8 +379,8 @@ object AntiFeaturesEngine {
             SystemCountermeasure(
                 id = CountermeasureId.PASSIVE_SCAN_AND_AGPS_KILL,
                 title = "Anti-Tracking Wi-Fi / BLE Beacon Scan Kill",
-                description = "Disables always-on background Wi-Fi & Bluetooth MAC/beacon scanning, network scoring and A-GPS carrier pings",
-                statusDetail = if (passiveScanKilled) "Background Wi-Fi/BLE scanning & A-GPS killed" else "Always-on Wi-Fi/BLE beacon scanning active",
+                description = "Disables always-on background Wi-Fi and Bluetooth MAC/beacon scanning, network scoring and A-GPS carrier pings",
+                statusDetail = if (passiveScanKilled) "Background Wi-Fi/BLE scanning and A-GPS killed" else "Always-on Wi-Fi/BLE beacon scanning active",
                 isNeutralized = passiveScanKilled
             ),
             SystemCountermeasure(
@@ -393,43 +393,43 @@ object AntiFeaturesEngine {
             ),
             SystemCountermeasure(
                 id = CountermeasureId.DIAGNOSTICS_UPLOAD_KILLER,
-                title = "Anti-Crash & Usage Telemetry Uploader",
+                title = "Anti-Crash and Usage Telemetry Uploader",
                 description = "Kills OS error report uploads, usage statistics uploaders, and silent Dropbox diagnostic log retention",
-                statusDetail = if (diagKilled) "Diagnostic & usage uploads neutralized" else "Crash/usage telemetry upload permitted",
+                statusDetail = if (diagKilled) "Diagnostic and usage uploads neutralized" else "Crash/usage telemetry upload permitted",
                 isNeutralized = diagKilled
             ),
             SystemCountermeasure(
                 id = CountermeasureId.KEYBOARD_CLOUD_LEARNING_KILL,
-                title = "Anti-Keystroke & Autofill Cloud Indexing",
+                title = "Anti-Keystroke and Autofill Cloud Indexing",
                 description = "Disables OS spell-checker cloud lookup and autofill field-classification scraping across typed fields",
-                statusDetail = if (keyboardCloudKilled) "Spellcheck & autofill cloud classification off" else "Spellcheck / autofill field indexing enabled",
+                statusDetail = if (keyboardCloudKilled) "Spellcheck and autofill cloud classification off" else "Spellcheck / autofill field indexing enabled",
                 isNeutralized = keyboardCloudKilled
             ),
             SystemCountermeasure(
                 id = CountermeasureId.LOCKSCREEN_LEAK_SHIELD,
-                title = "Anti-Lockscreen Data Leak & Lockdown",
+                title = "Anti-Lockscreen Data Leak and Lockdown",
                 description = "Redacts private notification payloads on the lock screen and enables biometric-killing Lockdown in Power Menu",
-                statusDetail = if (lockscreenHardened) "Lockscreen private content hidden & Power Lockdown on" else "Lockscreen previews or Lockdown option not hardened",
+                statusDetail = if (lockscreenHardened) "Lockscreen private content hidden and Power Lockdown on" else "Lockscreen previews or Lockdown option not hardened",
                 isNeutralized = lockscreenHardened
             ),
             SystemCountermeasure(
                 id = CountermeasureId.PLAY_PROTECT_TELEMETRY_KILL,
-                title = "Anti-APK Upload & Cloud Verification Spy",
+                title = "Anti-APK Upload and Cloud Verification Spy",
                 description = "Stops silent APK uploads and package-verifier telemetry while keeping sideloading friction-free",
-                statusDetail = if (playProtectUploadKilled) "APK cloud upload & verifier consent disabled" else "APK upload / verifier telemetry active",
+                statusDetail = if (playProtectUploadKilled) "APK cloud upload and verifier consent disabled" else "APK upload / verifier telemetry active",
                 isNeutralized = playProtectUploadKilled
             ),
             SystemCountermeasure(
                 id = CountermeasureId.BACKGROUND_SENSOR_HIJACK_SHIELD,
-                title = "Anti-Motion & Activity Recognition Hijack",
-                description = "Blocks third-party apps from background ACTIVITY_RECOGNITION / BODY_SENSORS tracking & disables lift-wake telemetry",
+                title = "Anti-Motion and Activity Recognition Hijack",
+                description = "Blocks third-party apps from background ACTIVITY_RECOGNITION / BODY_SENSORS tracking and disables lift-wake telemetry",
                 statusDetail = "$actBlockedCount / $userPkgCount apps blocked from motion tracking (lift-wake=${kv("K_DOZEPICK")})",
                 isNeutralized = bgSensorsHardened,
                 affectedCount = actBlockedCount
             ),
             SystemCountermeasure(
                 id = CountermeasureId.OEM_TELEMETRY_AGENTS,
-                title = "Anti-OEM Telemetry & Diagnostic Daemons",
+                title = "Anti-OEM Telemetry and Diagnostic Daemons",
                 description = "Disables vendor analytics/diagnostics daemons (DiagMon, Rubin, MIUI Analytics, Oplus Stats) on ${profile.romName}",
                 statusDetail = if (installedTelemetry.isEmpty()) {
                     "No known OEM telemetry daemons found"
@@ -441,7 +441,7 @@ object AntiFeaturesEngine {
             ),
             SystemCountermeasure(
                 id = CountermeasureId.PERSONALIZED_OEM_FEED_KILL,
-                title = "Anti-OEM News Feeds & Promo Daemons",
+                title = "Anti-OEM News Feeds and Promo Daemons",
                 description = "Neutralizes vendor feedback, promo tips, news-feed cards (Samsung Free, BugReport, LogKit, Opt-In Overlays)",
                 statusDetail = if (installedFeeds.isEmpty()) {
                     "No known OEM feed/promo packages present"
@@ -453,7 +453,7 @@ object AntiFeaturesEngine {
             ),
             SystemCountermeasure(
                 id = CountermeasureId.SILENT_BLOAT_DAEMONS,
-                title = "Anti-Silent Bloat & Carrier Auto-Installers",
+                title = "Anti-Silent Bloat and Carrier Auto-Installers",
                 description = "Disables Meta AppManager/Services, Aura/AppCloud, DTI and OEM bloatware re-installers on ${profile.romName}",
                 statusDetail = if (installedInstallers.isEmpty()) {
                     "None of the known silent auto-installers present on this ROM"
@@ -472,7 +472,7 @@ object AntiFeaturesEngine {
             ),
             SystemCountermeasure(
                 id = CountermeasureId.EPHEMERAL_NETWORK_PROBES,
-                title = "Anti-Instant Apps & Open-Wi-Fi Probes",
+                title = "Anti-Instant Apps and Open-Wi-Fi Probes",
                 description = "Disables ephemeral Instant App auto-fetching, personalized ad prompts and public Wi-Fi probe alerts",
                 statusDetail = if (ephemeralGuarded) "Instant Apps and public Wi-Fi alerts silenced" else "Default Instant Apps / open-network alerts active",
                 isNeutralized = ephemeralGuarded
@@ -487,7 +487,7 @@ object AntiFeaturesEngine {
             ),
             SystemCountermeasure(
                 id = CountermeasureId.SIDELOAD_ADB_UNLOCK,
-                title = "Anti-Restriction Sideload & ADB Unlocker",
+                title = "Anti-Restriction Sideload and ADB Unlocker",
                 description = "Removes ADB install verification nag, disables 7-day ADB auth expiry and lets you unlock Restricted Settings",
                 statusDetail = if (sideloadUnlocked) "ADB verify off and auth expiry disabled" else "Default restrictions active (verify=${kv("K_VADB")})",
                 isNeutralized = sideloadUnlocked
@@ -501,23 +501,23 @@ object AntiFeaturesEngine {
             ),
             SystemCountermeasure(
                 id = CountermeasureId.ANTI_SCREEN_RECORD_LEAK,
-                title = "Anti-Screenshot & Screen-Record Leak Shield",
-                description = "Revokes PROJECT_MEDIA screen capture across third-party apps, audits active MediaProjection sessions & disables assist screenshots",
+                title = "Anti-Screenshot and Screen-Record Leak Shield",
+                description = "Revokes PROJECT_MEDIA screen capture across third-party apps, audits active MediaProjection sessions and disables assist screenshots",
                 statusDetail = screenRecordDetail,
                 isNeutralized = screenRecordShielded,
                 affectedCount = projBlockedCount
             ),
             SystemCountermeasure(
                 id = CountermeasureId.ANTI_EVIL_TWIN_WIFI_GUARD,
-                title = "Anti-Evil-Twin & Open Wi-Fi Guard",
-                description = "Locks MAC randomization ON, kills Wi-Fi wakeup & open-network auto-connect, and pins your trusted AP OUI & WPA security against Evil-Twin spoofs",
+                title = "Anti-Evil-Twin and Open Wi-Fi Guard",
+                description = "Locks MAC randomization ON, kills Wi-Fi wakeup and open-network auto-connect, and pins your trusted AP OUI and WPA security against Evil-Twin spoofs",
                 statusDetail = evilTwinDetail,
                 isNeutralized = evilTwinGuarded
             ),
             SystemCountermeasure(
                 id = CountermeasureId.ANTI_CROSS_APP_FINGERPRINT,
                 title = "Anti-Cross-App Fingerprinting Shield",
-                description = "Revokes GET_USAGE_STATS, ACCESS_BACKGROUND_LOCATION & NEARBY_WIFI_DEVICES across third-party apps so SDKs cannot fingerprint your habits",
+                description = "Revokes GET_USAGE_STATS, ACCESS_BACKGROUND_LOCATION and NEARBY_WIFI_DEVICES across third-party apps so SDKs cannot fingerprint your habits",
                 statusDetail = crossAppDetail,
                 isNeutralized = crossAppShielded,
                 affectedCount = usageIgnoredCount
@@ -611,7 +611,7 @@ object AntiFeaturesEngine {
                 }
                 var ok = 0
                 for (c in cmds) if (ShizukuShell.exec(c).isSuccess) ok++
-                Pair(ok > 0, if (neutralize) "Privacy Sandbox & AdServices neutralized ($ok/${cmds.size})" else "Restored default AdServices")
+                Pair(ok > 0, if (neutralize) "Privacy Sandbox and AdServices neutralized ($ok/${cmds.size})" else "Restored default AdServices")
             }
             CountermeasureId.HARDWARE_MIC_PRIVACY -> {
                 val action = if (neutralize) "enable" else "disable"
@@ -651,7 +651,7 @@ object AntiFeaturesEngine {
                 }
                 var ok = 0
                 for (c in cmds) if (ShizukuShell.exec(c).isSuccess) ok++
-                Pair(ok > 0, if (neutralize) "Content capture & assist scraping disabled" else "Restored content capture defaults")
+                Pair(ok > 0, if (neutralize) "Content capture and assist scraping disabled" else "Restored content capture defaults")
             }
             CountermeasureId.PASSIVE_SCAN_AND_AGPS_KILL -> {
                 val cmds = if (neutralize) {
@@ -671,7 +671,7 @@ object AntiFeaturesEngine {
                 }
                 var ok = 0
                 for (c in cmds) if (ShizukuShell.exec(c).isSuccess) ok++
-                Pair(ok > 0, if (neutralize) "Background Wi-Fi/BLE beacon scanning & A-GPS killed" else "Restored background Wi-Fi/BLE scanning")
+                Pair(ok > 0, if (neutralize) "Background Wi-Fi/BLE beacon scanning and A-GPS killed" else "Restored background Wi-Fi/BLE scanning")
             }
             CountermeasureId.CLIPBOARD_BG_SNOOP_SHIELD -> {
                 val selfPkg = context.packageName
@@ -704,7 +704,7 @@ object AntiFeaturesEngine {
                 }
                 var ok = 0
                 for (c in cmds) if (ShizukuShell.exec(c).isSuccess) ok++
-                Pair(ok > 0, if (neutralize) "Crash, usage & Dropbox diagnostic uploads killed" else "Restored diagnostic upload defaults")
+                Pair(ok > 0, if (neutralize) "Crash, usage and Dropbox diagnostic uploads killed" else "Restored diagnostic upload defaults")
             }
             CountermeasureId.KEYBOARD_CLOUD_LEARNING_KILL -> {
                 val cmds = if (neutralize) {
@@ -720,7 +720,7 @@ object AntiFeaturesEngine {
                 }
                 var ok = 0
                 for (c in cmds) if (ShizukuShell.exec(c).isSuccess) ok++
-                Pair(ok > 0, if (neutralize) "Spell-checker & autofill cloud classification disabled" else "Restored spell-checker & autofill defaults")
+                Pair(ok > 0, if (neutralize) "Spell-checker and autofill cloud classification disabled" else "Restored spell-checker and autofill defaults")
             }
             CountermeasureId.LOCKSCREEN_LEAK_SHIELD -> {
                 val cmds = if (neutralize) {
@@ -736,7 +736,7 @@ object AntiFeaturesEngine {
                 }
                 var ok = 0
                 for (c in cmds) if (ShizukuShell.exec(c).isSuccess) ok++
-                Pair(ok > 0, if (neutralize) "Lockscreen previews redacted & Power-Menu Lockdown enabled" else "Restored lockscreen notification defaults")
+                Pair(ok > 0, if (neutralize) "Lockscreen previews redacted and Power-Menu Lockdown enabled" else "Restored lockscreen notification defaults")
             }
             CountermeasureId.PLAY_PROTECT_TELEMETRY_KILL -> {
                 val cmds = if (neutralize) {
@@ -754,7 +754,7 @@ object AntiFeaturesEngine {
                 }
                 var ok = 0
                 for (c in cmds) if (ShizukuShell.exec(c).isSuccess) ok++
-                Pair(ok > 0, if (neutralize) "APK upload & cloud package verification telemetry disabled" else "Restored Play Protect upload defaults")
+                Pair(ok > 0, if (neutralize) "APK upload and cloud package verification telemetry disabled" else "Restored Play Protect upload defaults")
             }
             CountermeasureId.BACKGROUND_SENSOR_HIJACK_SHIELD -> {
                 val selfPkg = context.packageName
@@ -842,7 +842,7 @@ object AntiFeaturesEngine {
                 }
                 var ok = 0
                 for (c in cmds) if (ShizukuShell.exec(c).isSuccess) ok++
-                Pair(ok > 0, if (neutralize) "Instant Apps & open-Wi-Fi probes disabled" else "Restored Instant Apps & Wi-Fi probe alerts")
+                Pair(ok > 0, if (neutralize) "Instant Apps and open-Wi-Fi probes disabled" else "Restored Instant Apps and Wi-Fi probe alerts")
             }
             CountermeasureId.AUTO_REVOKE_UNRETAINED -> {
                 val selfPkg = context.packageName
@@ -862,11 +862,11 @@ object AntiFeaturesEngine {
                 if (neutralize) {
                     val r1 = ShizukuShell.exec("settings put global verifier_verify_adb_installs 0")
                     val r2 = ShizukuShell.exec("settings put global adb_allowed_connection_time 0")
-                    Pair(r1.isSuccess || r2.isSuccess, "Disabled ADB install verification nag & auth expiry")
+                    Pair(r1.isSuccess || r2.isSuccess, "Disabled ADB install verification nag and auth expiry")
                 } else {
                     ShizukuShell.exec("settings put global verifier_verify_adb_installs 1")
                     ShizukuShell.exec("settings delete global adb_allowed_connection_time")
-                    Pair(true, "Restored default ADB verification & timeout")
+                    Pair(true, "Restored default ADB verification and timeout")
                 }
             }
             CountermeasureId.ANTI_2G_DOWNGRADE_GUARD -> {
@@ -888,9 +888,9 @@ object AntiFeaturesEngine {
                     Pair(
                         true,
                         if (r1.isSuccess && !r1.combined.contains("failed", ignoreCase = true)) {
-                            "Stripped 2G from modem mask ($binStr) & set allow_2g=0"
+                            "Stripped 2G from modem mask ($binStr) and set allow_2g=0"
                         } else {
-                            "Enforced allow_2g=0 policy & 2G-downgrade alert"
+                            "Enforced allow_2g=0 policy and 2G-downgrade alert"
                         }
                     )
                 } else {
@@ -933,14 +933,14 @@ object AntiFeaturesEngine {
                     val snap = parseWifiSnapshot(wifiLine)
                     val pinMsg = if (snap != null && snap.ssid.isNotBlank() && snap.bssid.isNotBlank() && snap.securityType >= 2) {
                         prefs.edit { putString("wifi_pin_${snap.ssid}", "${snap.oui}|${snap.securityType}") }
-                        " & pinned trusted AP \"${snap.ssid}\" (${snap.securityLabel}, OUI ${snap.oui})"
+                        " and pinned trusted AP \"${snap.ssid}\" (${snap.securityLabel}, OUI ${snap.oui})"
                     } else ""
                     Pair(ok > 0, "Enabled Anti-Evil-Twin Wi-Fi guard ($ok/${cmds.size})$pinMsg")
                 } else {
                     ShizukuShell.exec("settings put global wifi_wakeup_enabled 1")
                     ShizukuShell.exec("settings delete global wifi_open_network_auto_connect")
                     ShizukuShell.exec("settings delete global wifi_connected_mac_randomization_enabled")
-                    Pair(true, "Restored stock Wi-Fi wakeup & auto-connect defaults")
+                    Pair(true, "Restored stock Wi-Fi wakeup and auto-connect defaults")
                 }
             }
             CountermeasureId.ANTI_CROSS_APP_FINGERPRINT -> {
@@ -971,8 +971,8 @@ object AntiFeaturesEngine {
                 prefs.edit { putBoolean(KEY_ANTI_FP_ENFORCED, neutralize) }
                 Pair(
                     true,
-                    if (neutralize) "Revoked UsageStats, Nearby-Wi-Fi & $revokedBgLoc Bg-Location grants across $updated apps"
-                    else "Restored UsageStats & Nearby-Wi-Fi defaults across $updated apps"
+                    if (neutralize) "Revoked UsageStats, Nearby-Wi-Fi and $revokedBgLoc Bg-Location grants across $updated apps"
+                    else "Restored UsageStats and Nearby-Wi-Fi defaults across $updated apps"
                 )
             }
         }
@@ -993,7 +993,7 @@ object AntiFeaturesEngine {
         PrivacyPreset(
             id = "max_zero_telemetry",
             title = "Maximum Zero-Telemetry (20 Software Shields)",
-            subtitle = "Engages all 20 software anti-features: Anti-2G IMSI guard, Anti-Evil-Twin Wi-Fi, Anti-Screen-Record, Anti-Fingerprint, AdServices, beacon scans, clipboard anti-snoop, crash/APK uploaders, lockscreen lockdown, OEM telemetry & bloat kills.",
+            subtitle = "Engages all 20 software anti-features: Anti-2G IMSI guard, Anti-Evil-Twin Wi-Fi, Anti-Screen-Record, Anti-Fingerprint, AdServices, beacon scans, clipboard anti-snoop, crash/APK uploaders, lockscreen lockdown, OEM telemetry and bloat kills.",
             enableIds = CountermeasureId.entries.filter {
                 it != CountermeasureId.HARDWARE_MIC_PRIVACY && it != CountermeasureId.HARDWARE_CAM_PRIVACY
             }.toSet()
@@ -1001,7 +1001,7 @@ object AntiFeaturesEngine {
         PrivacyPreset(
             id = "balanced_shield",
             title = "Balanced Everyday Shield",
-            subtitle = "Blocks AdServices, 2G downgrades, Evil-Twin/open Wi-Fi, screen capture leaks, passive Wi-Fi/BLE scans, clipboard snooping, OEM telemetry & bloat auto-installers while keeping captive portal checks.",
+            subtitle = "Blocks AdServices, 2G downgrades, Evil-Twin/open Wi-Fi, screen capture leaks, passive Wi-Fi/BLE scans, clipboard snooping, OEM telemetry and bloat auto-installers while keeping captive portal checks.",
             enableIds = setOf(
                 CountermeasureId.PRIVACY_SANDBOX_ADSERVICES,
                 CountermeasureId.CONTENT_CAPTURE_SHIELD,
@@ -1025,12 +1025,12 @@ object AntiFeaturesEngine {
         PrivacyPreset(
             id = "stealth_sensor_lockdown",
             title = "Stealth Sensor Lockdown (All 22 Shields)",
-            subtitle = "Maximum zero-telemetry + RF/Wi-Fi/anti-fingerprint hardening PLUS OS-wide hardware Microphone & Camera kill-switches enabled.",
+            subtitle = "Maximum zero-telemetry + RF/Wi-Fi/anti-fingerprint hardening PLUS OS-wide hardware Microphone and Camera kill-switches enabled.",
             enableIds = CountermeasureId.entries.toSet()
         ),
         PrivacyPreset(
             id = "bloat_purge_only",
-            title = "Bloat, Feeds & Telemetry Purge Only",
+            title = "Bloat, Feeds and Telemetry Purge Only",
             subtitle = "Disables OEM diagnostic uploaders, news/promo daemons and carrier/Meta silent auto-installers without altering system flags.",
             enableIds = setOf(
                 CountermeasureId.OEM_TELEMETRY_AGENTS,

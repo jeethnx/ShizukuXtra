@@ -423,7 +423,7 @@ object KillSwitchFlowController {
         addOptionCard(
             iconRes = R.drawable.ic_factory_reset_24,
             title = "Reset App to Factory State",
-            subtitle = "Cleanly clear overrides, firewall, caches, logs & restore defaults"
+            subtitle = "Cleanly clear overrides, firewall, caches, logs and restore defaults"
         ) {
             val doFactoryReset = {
                 dialog.dismiss()

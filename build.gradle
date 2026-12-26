@@ -37,6 +37,7 @@ def gitCommitCount = Integer.parseInt("git rev-list --count HEAD".execute([], pr
 def baseVersionName = "13.7.0"
 def isBeta = project.hasProperty("beta")
 ext {
-    versionCode = gitCommitCount
+    // Monotonic build number offset (Build 1367)
+    versionCode = gitCommitCount + 3
     versionName = "${baseVersionName}${if (isBeta) "-beta" else ""}-xtra"
 }

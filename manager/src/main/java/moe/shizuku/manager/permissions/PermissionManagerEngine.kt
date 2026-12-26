@@ -24,6 +24,7 @@ data class PermissionAppSummary(
     val label: String,
     val uid: Int,
     val isSystem: Boolean,
+    val isEnabled: Boolean = true,
     val totalRequested: Int,
     val revocableRuntimeCount: Int,
     val grantedRuntimeCount: Int,
@@ -171,7 +172,10 @@ object PermissionManagerEngine {
         val pm = context.packageManager
         @Suppress("DEPRECATION")
         val packages = runCatching {
-            pm.getInstalledPackages(PackageManager.GET_PERMISSIONS)
+            val queryFlags = PackageManager.GET_PERMISSIONS or
+                PackageManager.MATCH_DISABLED_COMPONENTS or
+                PackageManager.MATCH_DISABLED_UNTIL_USED_COMPONENTS
+            pm.getInstalledPackages(queryFlags)
         }.getOrDefault(emptyList())
 
         val blockedOpsByPkg = HashMap<String, Int>()
@@ -238,6 +242,7 @@ object PermissionManagerEngine {
                     label = label,
                     uid = ai.uid,
                     isSystem = isSystem,
+                    isEnabled = ai.enabled,
                     totalRequested = req.size,
                     revocableRuntimeCount = revocableRuntime,
                     grantedRuntimeCount = grantedRuntime,
@@ -479,7 +484,7 @@ object PermissionManagerEngine {
         for (chunk in cmds.chunked(20)) {
             ShizukuShell.exec(chunk.joinToString("; "), timeoutMs = 20_000L)
         }
-        DiagnosticsLogStore.record(TAG, "Revoked $runtimeRevoked runtime perms & $opsRevoked special powers on $packageName")
+        DiagnosticsLogStore.record(TAG, "Revoked $runtimeRevoked runtime perms and $opsRevoked special powers on $packageName")
         runtimeRevoked to opsRevoked
     }
 
@@ -544,7 +549,7 @@ object PermissionManagerEngine {
         for (chunk in cmds.chunked(20)) {
             ShizukuShell.exec(chunk.joinToString("; "), timeoutMs = 20_000L)
         }
-        DiagnosticsLogStore.record(TAG, "Privacy Lockdown on $packageName: revoked $rtCount perms & ignored $opCount ops")
+        DiagnosticsLogStore.record(TAG, "Privacy Lockdown on $packageName: revoked $rtCount perms and ignored $opCount ops")
         rtCount to opCount
     }
 
@@ -581,7 +586,7 @@ object PermissionManagerEngine {
         for (chunk in cmds.chunked(20)) {
             ShizukuShell.exec(chunk.joinToString("; "), timeoutMs = 20_000L)
         }
-        DiagnosticsLogStore.record(TAG, "Restored $rtCount blocked runtime perms & $opCount blocked ops on $packageName")
+        DiagnosticsLogStore.record(TAG, "Restored $rtCount blocked runtime perms and $opCount blocked ops on $packageName")
         rtCount to opCount
     }
 }

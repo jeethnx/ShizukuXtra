@@ -523,7 +523,7 @@ object NotificationControlEngine {
                 }
                 val chName = "ShizukuXtra Suite (${spec.importance.uppercase(Locale.ROOT)})"
                 val ch = NotificationChannel(channelId, chName, impInt).apply {
-                    description = "Custom & rewritten notifications crafted in ShizukuXtra Notification Control"
+                    description = "Custom and rewritten notifications crafted in ShizukuXtra Notification Control"
                     if (spec.silent) setSound(null, null)
                 }
                 nm.createNotificationChannel(ch)

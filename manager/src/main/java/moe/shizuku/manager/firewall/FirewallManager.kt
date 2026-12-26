@@ -175,7 +175,7 @@ object FirewallManager {
         ),
         FirewallPreset(
             id = "telemetry_oem",
-            title = "OEM & Analytics Blocker",
+            title = "OEM and Analytics Blocker",
             scope = "User + System Telemetry",
             description = "Blocks vendor diagnostics, AdServices, Meta stub services, and analytics packages device-wide while keeping normal apps online."
         ),
@@ -211,7 +211,7 @@ object FirewallManager {
         ),
         FirewallPreset(
             id = "social_isolation",
-            title = "Social & Shopping Isolation",
+            title = "Social and Shopping Isolation",
             scope = "High-Beacon Tracker Apps",
             description = "Blocks full network access for installed social and e-commerce tracker apps while leaving core utilities online."
         ),
@@ -223,9 +223,9 @@ object FirewallManager {
         ),
         FirewallPreset(
             id = "allow_all",
-            title = "Reset & Allow All",
+            title = "Reset and Allow All",
             scope = "Restore Stock Networking",
-            description = "Disables Chain3, turns off Global Restrict-Background, restores BPF background & Wi-Fi metered flags, and clears all app blocks."
+            description = "Disables Chain3, turns off Global Restrict-Background, restores BPF background and Wi-Fi metered flags, and clears all app blocks."
         )
     )
 
@@ -517,7 +517,7 @@ object FirewallManager {
             "settings put global private_dns_mode hostname; " +
             "settings put global private_dns_specifier $qHost"
         val res = ShizukuShell.exec(cmd)
-        DiagnosticsLogStore.record(TAG, "Enforced Strict DoT ($dnsHost) & cleared global HTTP proxy")
+        DiagnosticsLogStore.record(TAG, "Enforced Strict DoT ($dnsHost) and cleared global HTTP proxy")
         res
     }
 
@@ -682,7 +682,7 @@ object FirewallManager {
             }
             "allow_all" -> {
                 allowAll(context)
-                true to "All firewall blocks & device-wide overrides restored to stock"
+                true to "All firewall blocks and device-wide overrides restored to stock"
             }
             else -> false to "Unknown preset: $presetId"
         }
@@ -1283,7 +1283,7 @@ object FirewallManager {
             applyCurrentPolicy(context)
         }
         DiagnosticsLogStore.record(TAG, "Imported Firewall rules JSON (${blocked.size} blocked, ${bgBlocked.size} bg-locked)")
-        true to "Imported ${blocked.size} blocked, ${bgBlocked.size} BG-locked & ${allowlist.size} allowlisted rules"
+        true to "Imported ${blocked.size} blocked, ${bgBlocked.size} BG-locked and ${allowlist.size} allowlisted rules"
     }
 
     /**

@@ -76,6 +76,7 @@ class WatchdogService : Service() {
             return
         }
         restartTimestamps.addLast(now)
+        moe.shizuku.manager.about.AboutActivity.recordWatchdogRestart()
         DiagnosticsLogStore.record("Watchdog", "Service stopped unexpectedly; restarting (${restartTimestamps.size})")
         ShizukuReceiverStarter.start(applicationContext)
 

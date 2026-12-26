@@ -43,7 +43,7 @@ object QuickTileHelper {
             serviceClass = PrivacyTileService::class.java,
             labelRes = R.string.qs_tile_privacy,
             iconRes = R.drawable.ic_qs_privacy_24,
-            description = "Toggle OS hardware Microphone & Camera privacy kill-switch"
+            description = "Toggle OS hardware Microphone and Camera privacy kill-switch"
         ),
         QuickTileDescriptor(
             serviceClass = PrivateDnsTileService::class.java,
@@ -61,13 +61,19 @@ object QuickTileHelper {
             serviceClass = AuthorityTileService::class.java,
             labelRes = R.string.qs_tile_escalate,
             iconRes = R.drawable.ic_qs_authority_24,
-            description = "Maximize shell privileges & lock system priority boost"
+            description = "Maximize shell privileges and lock system priority boost"
         ),
         QuickTileDescriptor(
             serviceClass = WatchdogTileService::class.java,
             labelRes = R.string.qs_tile_watchdog,
             iconRes = R.drawable.ic_qs_watchdog_24,
             description = "Toggle background Shizuku Xtra Watchdog persistence service"
+        ),
+        QuickTileDescriptor(
+            serviceClass = SystemProfileTileService::class.java,
+            labelRes = R.string.qs_tile_profiles,
+            iconRes = R.drawable.ic_system_profiles_24,
+            description = "Cycle One-Tap System Profiles (Stock / Gaming / Battery / Privacy / Focus)"
         )
     )
 

@@ -36,14 +36,14 @@ object AppOpsRepository {
 
     val SENSITIVE_OPS: List<OpSpec> = listOf(
         OpSpec("READ_CLIPBOARD", "Read Clipboard", "Prevent silent background clipboard snooping"),
-        OpSpec("RUN_ANY_IN_BACKGROUND", "Run In Background", "Stop background services, syncs & telemetry"),
+        OpSpec("RUN_ANY_IN_BACKGROUND", "Run In Background", "Stop background services, syncs and telemetry"),
         OpSpec("WAKE_LOCK", "Keep Device Awake", "Prevent background wake locks from draining battery"),
         OpSpec("COARSE_LOCATION", "Approximate Location", "Control network/cell location access"),
         OpSpec("FINE_LOCATION", "Precise GPS Location", "Control high-accuracy GPS location access"),
         OpSpec("MONITOR_HIGH_POWER_LOCATION", "High-Power Location", "Block silent high-drain GPS polling"),
         OpSpec("CAMERA", "Camera Access", "Control camera sensor access"),
         OpSpec("RECORD_AUDIO", "Microphone Access", "Control audio recording access"),
-        OpSpec("SYSTEM_ALERT_WINDOW", "Display Over Apps", "Control floating overlays & screen hijacking"),
+        OpSpec("SYSTEM_ALERT_WINDOW", "Display Over Apps", "Control floating overlays and screen hijacking"),
         OpSpec("REQUEST_INSTALL_PACKAGES", "Install Unknown APKs", "Prevent silent dropper APK installs"),
         OpSpec("POST_NOTIFICATION", "Post Notifications", "Control notification spam"),
         OpSpec("GET_USAGE_STATS", "App Usage Telemetry", "Prevent apps reading what other apps you open")
@@ -126,7 +126,7 @@ object AppOpsRepository {
         AppOpsPreset(
             id = "strict_privacy",
             title = "Strict Privacy Lockdown",
-            description = "Blocks clipboard snooping & usage tracking, limits GPS to foreground across user apps",
+            description = "Blocks clipboard snooping and usage tracking, limits GPS to foreground across user apps",
             ops = mapOf(
                 "READ_CLIPBOARD" to "ignore",
                 "GET_USAGE_STATS" to "ignore",
@@ -136,7 +136,7 @@ object AppOpsRepository {
         ),
         AppOpsPreset(
             id = "battery_saver",
-            title = "Battery & WakeLock Saver",
+            title = "Battery and WakeLock Saver",
             description = "Restricts WAKE_LOCK and RUN_ANY_IN_BACKGROUND across third-party apps",
             ops = mapOf(
                 "WAKE_LOCK" to "ignore",

@@ -159,7 +159,7 @@ class ServiceWatchdogActivity : AppBarActivity() {
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): HookVH {
             val dp = resources.displayMetrics.density
             val card = MaterialCardView(parent.context).apply {
-                radius = 14f * dp
+                radius = 22f * dp
                 cardElevation = 0f
                 strokeWidth = (1f * dp).toInt()
                 layoutParams = RecyclerView.LayoutParams(

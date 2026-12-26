@@ -61,7 +61,7 @@ class PrivateDnsTileService : TileService() {
 
             val hasWriteSecure = checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
             if (hasWriteSecure) {
-                runCatching {
+                val directOk = runCatching {
                     if (nextTarget == "opportunistic") {
                         Settings.Global.putString(contentResolver, "private_dns_mode", "opportunistic")
                         Settings.Global.putString(contentResolver, "private_dns_specifier", null)
@@ -69,10 +69,13 @@ class PrivateDnsTileService : TileService() {
                         Settings.Global.putString(contentResolver, "private_dns_mode", "hostname")
                         Settings.Global.putString(contentResolver, "private_dns_specifier", nextTarget)
                     }
+                }.isSuccess
+                if (directOk) {
+                    moe.shizuku.manager.home.ActiveOverridesEngine.invalidateCache()
+                    refreshTile()
+                    Toast.makeText(applicationContext, "Private DNS -> $nextTarget", Toast.LENGTH_SHORT).show()
+                    return@unlockAndRun
                 }
-                refreshTile()
-                Toast.makeText(applicationContext, "Private DNS -> $nextTarget", Toast.LENGTH_SHORT).show()
-                return@unlockAndRun
             }
 
             if (!ShizukuShell.isAvailable()) {
@@ -81,15 +84,17 @@ class PrivateDnsTileService : TileService() {
             }
 
             scope?.launch {
-                if (nextTarget == "opportunistic") {
-                    val autoPreset = TrackerCatalog.DNS_PRESETS.firstOrNull { it.mode == "opportunistic" }
-                        ?: TrackerCatalog.DnsPreset("opportunistic", "Automatic", "Opportunistic", "opportunistic", "")
-                    DeviceProtectionEngine.setPrivateDns(autoPreset)
+                val res = if (nextTarget == "opportunistic") {
+                    DeviceProtectionEngine.setPrivateDns(TrackerCatalog.getAutomaticPreset())
                 } else {
                     DeviceProtectionEngine.setCustomPrivateDns(nextTarget)
                 }
                 refreshTile()
-                Toast.makeText(applicationContext, "Private DNS -> $nextTarget", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    applicationContext,
+                    if (res.isSuccess) "Private DNS -> $nextTarget" else res.combined.ifBlank { "Private DNS update failed" },
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         }
     }

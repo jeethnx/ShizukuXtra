@@ -390,7 +390,7 @@
 
     <!-- In-House Native Shizuku Firewall -->
     <string name="firewall_title">Native Firewall</string>
-    <string name="home_firewall_desc">Device-wide no-VPN kernel BPF firewall &amp; smart presets</string>
+    <string name="home_firewall_desc">Device-wide no-VPN kernel BPF firewall and smart presets</string>
     <string name="firewall_master_title">Device-Wide Firewall Shield</string>
     <string name="firewall_engine_summary">%1$s · %2$d blocked</string>
     <string name="firewall_search_hint">Search apps, packages, or UID…</string>
@@ -445,7 +445,7 @@
     <string name="settings_auto_fetch_wireless_adb_summary">Automatically discover Wireless Debugging and reconnect Shizuku on launch or after app updates using your saved pairing key</string>
     <string name="home_wireless_adb_already_paired">Device already paired — tap Start (no re-pairing needed after updates).</string>
     <string name="notification_adb_pairing_autostarting_text">Auto-starting Shizuku via Wireless Debugging…</string>
-    <string name="notification_adb_pairing_autostart_done_title">Paired &amp; Shizuku started</string>
+    <string name="notification_adb_pairing_autostart_done_title">Paired and Shizuku started</string>
     <string name="notification_adb_pairing_autostart_done_text">Wireless Debugging paired and Shizuku is now running.</string>
 
     <!-- Terminal Context -->
@@ -587,7 +587,7 @@
     <!-- Self-Healing & Privileges Settings -->
     <string name="settings_cat_health_privileges">System Health</string>
     <string name="settings_auto_heal_enabled">Autonomous self-healing monitor</string>
-    <string name="settings_auto_heal_enabled_summary">Continuously monitors own-app logs &amp; all 12 modules, repairs terminal shims, clears dead proxies, and fixes drift automatically</string>
+    <string name="settings_auto_heal_enabled_summary">Continuously monitors own-app logs and all 12 modules, repairs terminal shims, clears dead proxies, and fixes drift automatically</string>
     <string name="settings_auto_heal_interval">Self-healing check interval</string>
     <string name="settings_auto_max_privileges">Auto max-out privileges on connect</string>
     <string name="settings_auto_max_privileges_summary">Automatically grant protected permissions, Doze exemption, and disable Phantom Process Killer when Shizuku starts</string>
@@ -603,7 +603,7 @@
     <string name="settings_terminal_scrollback">Terminal scrollback buffer</string>
 
     <!-- Charcoal & Dark Pastel Theme Settings -->
-    <string name="settings_accent_palette">Dark pastel accent color</string>
+    <string name="settings_accent_palette">App color theme</string>
     <string name="settings_charcoal_surface">Charcoal dark aesthetic</string>
     <string name="settings_charcoal_surface_summary">Preserve deep charcoal (#121316) surfaces across all dark pastel accent themes</string>
 
@@ -612,7 +612,7 @@
 
     <!-- New Interactive Home Cards -->
     <string name="home_health_title">App Health</string>
-    <string name="home_health_desc">Monitors own-app logs &amp; all 12 modules, auto-fixes crashes/drift, and maintains optimal state</string>
+    <string name="home_health_desc">Monitors own-app logs and all 12 modules, auto-fixes crashes/drift, and maintains optimal state</string>
     <string name="home_health_score_desc">%1$d%% Optimal · %2$d/%3$d modules healthy · Own-app log sentinel active</string>
     <string name="home_privilege_booster_title">Privilege Booster</string>
     <string name="home_privilege_booster_desc">Unlock max shell/root permissions, AppOps, Doze, unlimited phantom processes</string>
@@ -642,6 +642,9 @@
 
     <string name="home_apk_toolkit_title">APK Toolkit</string>
     <string name="home_apk_toolkit_desc">Install APKs silently with Shizuku (downgrade / auto-grant) or extract installed APKs</string>
+
+    <string name="home_app_updater_title">App Updater</string>
+    <string name="home_app_updater_desc">Check updates across GitHub, stores, and forums</string>
 
     <!-- Advanced Functioning Settings: System Tweaks (Shizuku) -->
     <string name="settings_cat_system_tweaks">System Tweaks</string>
@@ -676,9 +679,9 @@
     <string name="home_feature_flags_title">Hidden Feature Flags</string>
     <string name="home_feature_flags_desc">Auto-hunt suppressed hidden flags across device_config, OEM XMLs, props, settings</string>
     <string name="home_hidden_pages_title">Hidden Pages</string>
-    <string name="home_hidden_pages_desc">Universal scanner for secret dial codes, hidden OEM/engineering menus, hidden settings &amp; restricted activities</string>
+    <string name="home_hidden_pages_desc">Universal scanner for secret dial codes, hidden OEM/engineering menus, hidden settings and restricted activities</string>
     <string name="home_activity_launcher_title">Activity Launcher</string>
-    <string name="home_activity_launcher_desc">Browse every app activity (exported &amp; hidden), launch directly via Shizuku, custom intents &amp; home shortcuts</string>
+    <string name="home_activity_launcher_desc">Browse every app activity (exported and hidden), launch directly via Shizuku, custom intents and home shortcuts</string>
     <string name="home_secret_lab_title">Shizuku Xtra Secret Lab</string>
     <string name="home_secret_lab_desc">Display DPI tuner, Status Bar icon cloaker, ART AOT compiler, Freeform, Doze sandbox</string>
 
@@ -771,6 +774,10 @@
     <string name="settings_monitor_include_kernel_threads_summary">Show kernel threads and kworkers by default inside Activity Monitor</string>
     <string name="settings_auto_harden_privacy_on_connect" translatable="false">Auto-harden privacy shields on connect</string>
     <string name="settings_auto_harden_privacy_on_connect_summary" translatable="false">Automatically apply software privacy shields whenever Shizuku connects</string>
+    <string name="settings_auto_dns_override" translatable="false">Automatic DNS overrides</string>
+    <string name="settings_auto_dns_override_summary" translatable="false">Allow self-healing, recommended hardening, privacy profiles, and background automations to change Private DNS automatically (manual changes always work)</string>
+    <string name="settings_preferred_dns_profile" translatable="false">Preferred DNS profile</string>
+    <string name="ns_auto_dns_override_off" translatable="false">Off — keeps your DNS untouched unless you change it manually</string>
     <string name="settings_automation_notifications" translatable="false">Notify after scheduled automations</string>
     <string name="settings_automation_notifications_summary" translatable="false">Post a summary notification when background Script Automations run</string>
     <string name="settings_terminal_persist_history" translatable="false">Persist shell command history</string>
@@ -786,7 +793,7 @@
     <string name="settings_shizuku_priority_boost" translatable="false">Maximize Shizuku Xtra priority</string>
     <string name="settings_shizuku_priority_boost_summary" translatable="false">Pin Shizuku Xtra to active bucket, NetPolicy whitelist, SYSTEM_EXEMPT AppOps, and LMK/renice on Root</string>
     <string name="settings_low_power_standby_exempt" translatable="false">Exempt Shizuku Xtra from Low-Power Standby</string>
-    <string name="settings_low_power_standby_exempt_summary" translatable="false">Whitelist Shizuku Xtra &amp; ADB shell from Doze idle &amp; Low-Power Standby stalls</string>
+    <string name="settings_low_power_standby_exempt_summary" translatable="false">Whitelist Shizuku Xtra and ADB shell from Doze idle and Low-Power Standby stalls</string>
     <string name="settings_max_shizuku_priority_now" translatable="false">Optimize Shizuku Xtra Priority</string>
     <string name="settings_max_shizuku_priority_now_summary" translatable="false">Apply daemon priority escalation immediately and view PID, oom_score_adj, nice, and whitelists</string>
     <string name="settings_force_allow_split_resizable" translatable="false">Force multi-window</string>
@@ -805,7 +812,7 @@
     <string name="home_kernel_inspector_title" translatable="false">Kernel Inspector</string>
     <string name="home_kernel_inspector_desc" translatable="false">Live PSI stalls, VM page faults, slab caches, dmesg faults, OOM killer scores, and USB gadget roles</string>
     <string name="home_policy_inspector_title" translatable="false">Policy Inspector</string>
-    <string name="home_policy_inspector_desc" translatable="false">Audit Device Admins, UserManager restrictions, verified boot, SELinux posture, and configure OS &amp; per-app policies</string>
+    <string name="home_policy_inspector_desc" translatable="false">Audit Device Admins, UserManager restrictions, verified boot, SELinux posture, and configure OS and per-app policies</string>
 
     <!-- Settings Sliders & Display Scaling -->
     <string name="settings_font_scale_slider" translatable="false">System font scale</string>
@@ -845,7 +852,7 @@
 
     <!-- New User-Approved Modules (Single Clean Names) -->
     <string name="home_file_vault_title" translatable="false">Filesystem Map</string>
-    <string name="home_file_vault_desc" translatable="false">Explore every available Android directory (/, /system, /vendor, /apex, /proc, /sys, /dev, /Android/data), mount table, SELinux labels &amp; deep file finder</string>
+    <string name="home_file_vault_desc" translatable="false">Explore every available Android directory (/, /system, /vendor, /apex, /proc, /sys, /dev, /Android/data), mount table, SELinux labels and deep file finder</string>
     <string name="home_intent_sniffer_title" translatable="false">Intent Sniffer</string>
     <string name="home_intent_sniffer_desc" translatable="false">Capture live Activities, Broadcasts, Services, strip URL tracking params, and dispatch custom Intents</string>
     <string name="home_sensor_lab_title" translatable="false">Sensor Lab</string>
@@ -859,25 +866,25 @@
     <string name="settings_monochrome_focus_title" translatable="false">Monochrome Focus Mode</string>
     <string name="settings_monochrome_focus_summary" translatable="false">Toggle OS-wide grayscale display daltonizer for distraction-free focus</string>
     <string name="settings_demo_mode_bar_title" translatable="false">Clean Screenshot Demo Mode</string>
-    <string name="settings_demo_mode_bar_summary" translatable="false">Spoof status bar to 12:00, 100% battery &amp; full signal for clean screenshots</string>
+    <string name="settings_demo_mode_bar_summary" translatable="false">Spoof status bar to 12:00, 100% battery and full signal for clean screenshots</string>
     <string name="settings_keep_screen_on_title" translatable="false">Keep Screen Awake in Shizuku Xtra</string>
     <string name="settings_keep_screen_on_summary" translatable="false">Prevent display sleep while viewing live monitors, terminal, or diagnostics</string>
     <string name="settings_manage_quick_tiles_title" translatable="false">Manage Quick Settings Tiles</string>
-    <string name="settings_manage_quick_tiles_summary" translatable="false">Pin Shizuku Xtra, Automations, Firewall, Privacy, DNS, Freezer, Authority &amp; Watchdog tiles to your shade</string>
+    <string name="settings_manage_quick_tiles_summary" translatable="false">Pin Shizuku Xtra, Automations, Firewall, Privacy, DNS, Freezer, Authority, Watchdog and System Profiles tiles to your shade</string>
 
     <!-- 6 New Zero-Overlap Shizuku Xtra Modules (Single Clean Names) -->
     <string name="home_cert_inspector_title" translatable="false">Cert Inspector</string>
-    <string name="home_cert_inspector_desc" translatable="false">Audit Root CA trust stores, StrongBox Keystore &amp; MITM risks, plus full X.509 v3 Certificate Creator &amp; Chain Signing Suite</string>
+    <string name="home_cert_inspector_desc" translatable="false">Audit Root CA trust stores, StrongBox Keystore and MITM risks, plus full X.509 v3 Certificate Creator and Chain Signing Suite</string>
     <string name="home_cert_lab_title" translatable="false">Cert Lab</string>
-    <string name="home_cert_lab_desc" translatable="false">Use your created CAs &amp; certificates across 6 dedicated tabs: CA/CSR/CRL, Local TLS/HTTPS Lab, mTLS/VPN, Code Signing, S/MIME &amp; OCSP/TSA</string>
+    <string name="home_cert_lab_desc" translatable="false">Use your created CAs and certificates across 6 dedicated tabs: CA/CSR/CRL, Local TLS/HTTPS Lab, mTLS/VPN, Code Signing, S/MIME and OCSP/TSA</string>
     <string name="home_service_watchdog_title" translatable="false">Service Watchdog</string>
-    <string name="home_service_watchdog_desc" translatable="false">Audit and disable high-privilege Accessibility services, Notification Listeners, Autofill engines, IMEs &amp; Assistants</string>
+    <string name="home_service_watchdog_desc" translatable="false">Audit and disable high-privilege Accessibility services, Notification Listeners, Autofill engines, IMEs and Assistants</string>
     <string name="home_crash_forensics_title" translatable="false">Crash Forensics</string>
     <string name="home_crash_forensics_desc" translatable="false">Read persistent hidden DropBox crash logs, ANRs, native tombstones, and system WTF traces across all apps</string>
     <string name="home_radio_lab_title" translatable="false">Radio Lab</string>
-    <string name="home_radio_lab_desc" translatable="false">Deep RF spectrum extractor: Wi-Fi 6E/7 + hidden SSIDs, Cellular towers &amp; frequencies, Bluetooth/BLE peers, NFC, UWB, GNSS satellites &amp; hardware capabilities</string>
+    <string name="home_radio_lab_desc" translatable="false">Deep RF spectrum extractor: Wi-Fi 6E/7 + hidden SSIDs, Cellular towers and frequencies, Bluetooth/BLE peers, NFC, UWB, GNSS satellites and hardware capabilities</string>
     <string name="home_ghost_sweeper_title" translatable="false">Ghost Sweeper</string>
-    <string name="home_ghost_sweeper_desc" translatable="false">Detect uninstalled kept-data ghost packages, orphaned Android/data &amp; OBB directories, and hibernated leftovers</string>
+    <string name="home_ghost_sweeper_desc" translatable="false">Detect uninstalled kept-data ghost packages, orphaned Android/data and OBB directories, and hibernated leftovers</string>
     <string name="home_overlay_studio_title" translatable="false">Overlay Studio</string>
     <string name="home_overlay_studio_desc" translatable="false">Inject custom Material You hex color seeds live and manage system RRO theme overlays without root</string>
 
@@ -887,13 +894,15 @@
     <string name="home_btn_sweep_scan" translatable="false">Scan Ghosts</string>
     <string name="home_btn_reset_theme" translatable="false">Reset Theme</string>
     <string name="home_system_score_title" translatable="false">System Score</string>
-    <string name="home_system_score_desc" translatable="false">One-tap 7-domain security &amp; posture score with sanitized Markdown/JSON report export</string>
+    <string name="home_system_score_desc" translatable="false">One-tap 7-domain security and posture score with sanitized Markdown/JSON report export</string>
     <string name="home_btn_scan_score" translatable="false">Scan Score</string>
     <string name="home_btn_copy_report" translatable="false">Copy Report</string>
     <string name="home_permissions_title" translatable="false">App Permissions</string>
     <string name="home_permissions_desc" translatable="false">Read and modify every legally revocable runtime permission and special power requested by apps</string>
     <string name="home_system_profiles_title" translatable="false">System Profiles</string>
-    <string name="home_system_profiles_desc" translatable="false">One-tap Gaming, Battery Ultra, Privacy Lockdown &amp; Focus modes with automatic baseline snapshot &amp; clean revert</string>
+    <string name="home_system_profiles_desc" translatable="false">One-tap Gaming, Battery Ultra, Privacy Lockdown and Focus modes with automatic baseline snapshot and clean revert</string>
+    <string name="home_duplicate_space_title" translatable="false">Xtra Space</string>
+    <string name="home_duplicate_space_desc" translatable="false">Search to clone apps into your private space with custom icons, badges and discreet mode</string>
     <string name="qs_tile_profiles" translatable="false">System Profiles</string>
     <string name="settings_active_overrides_drawer_title" translatable="false">Overrides Strip</string>
     <string name="settings_active_overrides_drawer_summary" translatable="false">Show a pull-down strip of buttons in Experimental Tools for active system overrides</string>

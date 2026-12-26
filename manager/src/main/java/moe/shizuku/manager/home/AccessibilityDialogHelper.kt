@@ -101,11 +101,14 @@ private fun Context.enableAccessibilityService(): Boolean {
             enabledServices.joinToString(":") + ":$accessibilityServiceName"
         }
 
-    Settings.Secure.putString(
-        contentResolver,
-        Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
-        newServices,
-    )
+    val wrote = runCatching {
+        Settings.Secure.putString(
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            newServices,
+        )
+    }.isSuccess
+    if (!wrote) return false
 
     return isAccessibilityEnabled()
 }

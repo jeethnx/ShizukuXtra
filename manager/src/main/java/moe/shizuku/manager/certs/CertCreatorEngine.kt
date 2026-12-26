@@ -96,11 +96,11 @@ enum class CertPowerPreset(val label: String, val subtitle: String) {
         "clientAuth + ipsecTunnel + ipsecUser + eapOverLAN + eapOverPPP + smartcardLogon"
     ),
     SMIME_DOCUMENT(
-        "S/MIME Email & Document Signing",
+        "S/MIME Email and Document Signing",
         "emailProtection + documentSigning + digitalSignature + nonRepudiation + encipherment"
     ),
     OCSP_TSA_AUTHORITY(
-        "OCSP Responder & Timestamp Authority",
+        "OCSP Responder and Timestamp Authority",
         "OCSPSigning + timeStamping + digitalSignature + nonRepudiation (EC P-384)"
     ),
     MAX_ECC_P521_AUTHORITY(
@@ -114,8 +114,8 @@ enum class CertUsageRole(val label: String) {
     TLS_SERVER("TLS Server"),
     CLIENT_MTLS("Client mTLS"),
     CODE_SIGNING("Code Signing"),
-    SMIME_DOC("S/MIME & Doc"),
-    OCSP_TSA("OCSP & TSA")
+    SMIME_DOC("S/MIME and Doc"),
+    OCSP_TSA("OCSP and TSA")
 }
 
 data class CertCreationSpec(
@@ -453,7 +453,7 @@ object CertCreatorEngine {
                 p12Password = "shizuku"
             )
             CertPowerPreset.OCSP_TSA_AUTHORITY -> CertCreationSpec(
-                commonName = cn.ifBlank { "Shizuku Xtra OCSP & TSA Responder" },
+                commonName = cn.ifBlank { "Shizuku Xtra OCSP and TSA Responder" },
                 organization = org.ifBlank { "Shizuku Xtra PKI" },
                 organizationalUnit = ou.ifBlank { "Validation Services" },
                 countryCode = cc,
@@ -761,7 +761,7 @@ object CertCreatorEngine {
 
         // Parse CertificationRequest -> SEQUENCE { certificationRequestInfo SEQUENCE { version, subject, spki, ... }, sigAlg, sig }
         val (subjectDer, spkiDer) = parsePkcs10SubjectAndSpki(csrBytes)
-            ?: return@withContext false to "Could not decode PKCS#10 ASN.1 Subject & SubjectPublicKeyInfo."
+            ?: return@withContext false to "Could not decode PKCS#10 ASN.1 Subject and SubjectPublicKeyInfo."
 
         val sigSpec = resolveSigningAlgorithm(issuerPair.second, issuerPair.first, null)
         val serial = BigInteger(128, SecureRandom()).abs().max(BigInteger.ONE)
@@ -853,7 +853,7 @@ object CertCreatorEngine {
         crlFile.writeText(crlPem)
 
         true to buildString {
-            appendLine("X.509 v${parsedCrl.version} CRL Generated & Signature Verified ✓")
+            appendLine("X.509 v${parsedCrl.version} CRL Generated and Signature Verified ✓")
             appendLine("Issuer       : ${parsedCrl.issuerX500Principal.name}")
             appendLine("This Update  : ${parsedCrl.thisUpdate}")
             appendLine("Next Update  : ${parsedCrl.nextUpdate}")

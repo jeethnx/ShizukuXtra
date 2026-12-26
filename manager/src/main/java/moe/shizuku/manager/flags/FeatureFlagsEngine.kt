@@ -83,7 +83,7 @@ object FeatureFlagsEngine {
         CuratedSpec("activity_manager", "use_compaction", FlagBackend.DEVICE_CONFIG, "Compact cached background app pages in RAM", "true"),
         CuratedSpec("activity_manager", "max_phantom_processes", FlagBackend.DEVICE_CONFIG, "Max phantom child processes (2147483647 = unlimited)", "32"),
         CuratedSpec("systemui", "clipboard_overlay_show_actions", FlagBackend.DEVICE_CONFIG, "Show smart quick-actions in clipboard preview overlay", "true"),
-        CuratedSpec("systemui", "enable_screenshot_corner_flow", FlagBackend.DEVICE_CONFIG, "Corner screenshot preview & quick-edit overlay", "true"),
+        CuratedSpec("systemui", "enable_screenshot_corner_flow", FlagBackend.DEVICE_CONFIG, "Corner screenshot preview and quick-edit overlay", "true"),
         CuratedSpec("window_manager", "enable_desktop_windowing_mode", FlagBackend.DEVICE_CONFIG, "Experimental Android Desktop Windowing mode", "false"),
         CuratedSpec("runtime_native", "use_app_image_startup_cache", FlagBackend.DEVICE_CONFIG, "ART app image cache for faster cold launches", "true"),
         CuratedSpec("autofill", "augmented_autofill_enabled", FlagBackend.DEVICE_CONFIG, "Inline keyboard smart autofill suggestions", "true"),

@@ -58,18 +58,57 @@ class ShizukuApplication : Application() {
 
     private fun init(context: Context) {
         ShizukuSettings.initialize(context)
+        moe.shizuku.manager.about.AboutActivity.recordAppBoot()
         LocaleDelegate.defaultLocale = ShizukuSettings.getLocale()
         AppCompatDelegate.setDefaultNightMode(ShizukuSettings.getNightMode())
+
+        // Defer launcher icon <activity-alias> swaps until the app enters background so
+        // picking a theme or icon NEVER closes the app while the user is inside it,
+        // and pause AppLogSentinel loops in background to prevent battery drain & heat.
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            private var startedCount = 0
+            override fun onActivityStarted(activity: android.app.Activity) {
+                startedCount++
+                if (startedCount == 1) {
+                    moe.shizuku.manager.app.AppExperienceController.onAppForegrounded()
+                    if (!ShizukuSettings.isEmergencyKillSwitchActive()) {
+                        AppLogSentinel.setAppInForeground(appContext, true)
+                    }
+                }
+            }
+            override fun onActivityStopped(activity: android.app.Activity) {
+                startedCount = (startedCount - 1).coerceAtLeast(0)
+                if (startedCount == 0 && !activity.isChangingConfigurations) {
+                    moe.shizuku.manager.app.AppExperienceController.onAppBackgrounded()
+                    AppLogSentinel.setAppInForeground(appContext, false)
+                    appScope.launch {
+                        runCatching {
+                            moe.shizuku.manager.settings.AppIconManager.applyPendingIconIfNeeded(appContext)
+                        }
+                    }
+                }
+            }
+            override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) = Unit
+            override fun onActivityResumed(activity: android.app.Activity) {
+                moe.shizuku.manager.app.AppFontHelper.applyToActivity(activity)
+            }
+            override fun onActivityPaused(activity: android.app.Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) = Unit
+            override fun onActivityDestroyed(activity: android.app.Activity) = Unit
+        })
 
         if (!ShizukuSettings.isEmergencyKillSwitchActive()) {
             if (ShizukuSettings.getWatchdog()) WatchdogService.start(context)
             moe.shizuku.manager.authority.AuthorityEngine.markBootScanPending()
-            // Defer WorkManager DB sync, logcat sentinel, and boot pre-scan off the main thread for fast cold start
+            // Defer WorkManager DB sync & boot pre-scan off the main thread for fast, cool cold start
             appScope.launch {
                 runCatching { HealthCheckWorker.syncSchedule(appContext) }
-                runCatching { AppLogSentinel.start(appContext) }
                 runCatching { AutomationWorker.syncSchedule(appContext) }
-                runCatching { moe.shizuku.manager.authority.AuthorityEngine.runBootPreScanIfEnabled(appContext) }
+                runCatching { moe.shizuku.manager.cloner.SpaceDisguiseNotificationManager.restoreAllActiveDisguises(appContext) }
+                runCatching { moe.shizuku.manager.protection.ThreatFeedSyncWorker.syncSchedule(appContext) }
+                if (!ShizukuSettings.isStandardMode()) {
+                    runCatching { moe.shizuku.manager.authority.AuthorityEngine.runBootPreScanIfEnabled(appContext) }
+                }
             }
         } else {
             Log.w("ShizukuApplication", "Emergency Kill Switch active — all background monitors & auto-hooks halted")

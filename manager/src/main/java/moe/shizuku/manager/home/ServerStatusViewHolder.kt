@@ -37,7 +37,7 @@ class ServerStatusViewHolder(private val binding: HomeServerStatusBinding, root:
         if (EmergencyKillSwitchEngine.isHalted()) {
             iconView.setImageDrawable(ContextCompat.getDrawable(context, R.drawable.ic_server_error_24dp))
             textView.text = "${context.getString(R.string.app_name)} is halted"
-            summaryView.text = "Emergency Kill Switch active · All functions & auto-starts blocked"
+            summaryView.text = "Emergency Kill Switch active · All functions and auto-starts blocked"
             summaryView.visibility = View.VISIBLE
             return
         }

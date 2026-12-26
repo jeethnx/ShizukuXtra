@@ -18,10 +18,11 @@ data class FreezerAppItem(
     val isSystem: Boolean,
     val isSuspended: Boolean,
     val isDisabled: Boolean,
+    val isHidden: Boolean = false,
     val isRunning: Boolean,
     val isInAutoList: Boolean
 ) {
-    val isFrozen: Boolean get() = isSuspended || isDisabled
+    val isFrozen: Boolean get() = isSuspended || isDisabled || isHidden
 }
 
 /**
@@ -35,6 +36,23 @@ object AppFreezerManager {
 
     private const val TAG = "AppFreezer"
     private const val PREF_FROZEN_LIST = "freezer_auto_hibernate_pkgs"
+    private const val PREF_HIDDEN_LIST = "freezer_hidden_pkgs"
+
+    fun getHiddenPackages(): Set<String> {
+        val raw = ShizukuSettings.getPreferences()?.getString(PREF_HIDDEN_LIST, null) ?: return emptySet()
+        return try {
+            val arr = JSONArray(raw)
+            buildSet { for (i in 0 until arr.length()) add(arr.getString(i)) }
+        } catch (_: Throwable) {
+            emptySet()
+        }
+    }
+
+    private fun saveHiddenPackages(pkgs: Set<String>) {
+        val arr = JSONArray()
+        pkgs.sorted().forEach { arr.put(it) }
+        ShizukuSettings.getPreferences()?.edit()?.putString(PREF_HIDDEN_LIST, arr.toString())?.apply()
+    }
 
     fun getManagedFreezeList(): Set<String> {
         val raw = ShizukuSettings.getPreferences()?.getString(PREF_FROZEN_LIST, null) ?: return emptySet()
@@ -85,6 +103,7 @@ object AppFreezerManager {
     suspend fun loadApps(context: Context, includeSystem: Boolean = false): List<FreezerAppItem> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
         val managed = getManagedFreezeList()
+        val hiddenTracked = getHiddenPackages()
 
         val runningPkgs = if (ShizukuShell.isAvailable()) {
             ShizukuShell.exec("ps -A -o NAME 2>/dev/null | grep '\\.'").stdout
@@ -95,14 +114,22 @@ object AppFreezerManager {
         } else emptySet()
 
         @Suppress("DEPRECATION")
-        val apps = runCatching { pm.getInstalledApplications(PackageManager.MATCH_DISABLED_COMPONENTS) }
-            .getOrDefault(emptyList())
+        val apps = runCatching {
+            pm.getInstalledApplications(
+                PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.MATCH_UNINSTALLED_PACKAGES
+            )
+        }.getOrDefault(emptyList())
 
+        val seenPkgs = HashSet<String>()
         val result = ArrayList<FreezerAppItem>()
         for (ai in apps) {
             if (ai.packageName == context.packageName) continue
+            val isHidden = ai.packageName in hiddenTracked
+            val isInstalled = (ai.flags and ApplicationInfo.FLAG_INSTALLED) != 0
+            if (!isInstalled && !isHidden) continue
             val isSystem = (ai.flags and ApplicationInfo.FLAG_SYSTEM) != 0
-            if (isSystem && !includeSystem) continue
+            if (isSystem && !includeSystem && !isHidden) continue
+            seenPkgs.add(ai.packageName)
             val isSuspended = (ai.flags and ApplicationInfo.FLAG_SUSPENDED) != 0
             val isDisabled = !ai.enabled
             val label = runCatching { ai.loadLabel(pm).toString() }.getOrDefault(ai.packageName)
@@ -113,8 +140,25 @@ object AppFreezerManager {
                     isSystem = isSystem,
                     isSuspended = isSuspended,
                     isDisabled = isDisabled,
+                    isHidden = isHidden,
                     isRunning = ai.packageName in runningPkgs,
                     isInAutoList = ai.packageName in managed
+                )
+            )
+        }
+        // Ensure hidden apps always remain surfaced so the user can unhide them anytime
+        for (pkg in hiddenTracked) {
+            if (pkg in seenPkgs) continue
+            result.add(
+                FreezerAppItem(
+                    packageName = pkg,
+                    label = pkg.substringAfterLast('.'),
+                    isSystem = false,
+                    isSuspended = false,
+                    isDisabled = false,
+                    isHidden = true,
+                    isRunning = false,
+                    isInAutoList = pkg in managed
                 )
             )
         }
@@ -142,13 +186,33 @@ object AppFreezerManager {
         res
     }
 
+    suspend fun hidePackage(pkg: String, hide: Boolean): ShellResult = withContext(Dispatchers.IO) {
+        val q = ShizukuShell.shellQuote(pkg)
+        val hidden = getHiddenPackages().toMutableSet()
+        if (hide) hidden.add(pkg) else hidden.remove(pkg)
+        saveHiddenPackages(hidden)
+        val cmd = if (hide) {
+            "am force-stop $q; pm hide $q 2>&1 || pm disable-user --user 0 $q 2>&1"
+        } else {
+            "pm unhide $q 2>&1; pm enable --user 0 $q 2>&1; pm unsuspend --user 0 $q 2>&1"
+        }
+        val res = ShizukuShell.exec(cmd)
+        ActiveOverridesEngine.invalidateCache()
+        DiagnosticsLogStore.record(TAG, "${if (hide) "Hidden" else "Unhidden"} $pkg (exit=${res.exitCode})")
+        res
+    }
+
     suspend fun deepFreezePackage(pkg: String, freeze: Boolean): ShellResult = withContext(Dispatchers.IO) {
         val q = ShizukuShell.shellQuote(pkg)
         setManaged(pkg, freeze)
+        if (!freeze) {
+            val hidden = getHiddenPackages().toMutableSet()
+            if (hidden.remove(pkg)) saveHiddenPackages(hidden)
+        }
         val cmd = if (freeze) {
             "am force-stop $q; appops set $q RUN_ANY_IN_BACKGROUND ignore 2>/dev/null; pm disable-user --user 0 $q"
         } else {
-            "pm enable --user 0 $q; pm unsuspend --user 0 $q 2>/dev/null; appops set $q RUN_ANY_IN_BACKGROUND allow 2>/dev/null"
+            "pm unhide $q 2>/dev/null; pm enable --user 0 $q; pm unsuspend --user 0 $q 2>/dev/null; appops set $q RUN_ANY_IN_BACKGROUND allow 2>/dev/null"
         }
         val res = ShizukuShell.exec(cmd)
         ActiveOverridesEngine.invalidateCache()
@@ -179,8 +243,8 @@ object AppFreezerManager {
         } else {
             // Safe quick-hibernate: kill background cached processes & trim caches
             ShizukuShell.exec("am kill-all; pm trim-caches 999999999999 2>/dev/null")
-            DiagnosticsLogStore.record(TAG, "Hibernated background cached processes & trimmed caches")
-            "Cleared background processes & trimmed caches"
+            DiagnosticsLogStore.record(TAG, "Hibernated background cached processes and trimmed caches")
+            "Cleared background processes and trimmed caches"
         }
     }
 
@@ -207,13 +271,13 @@ object AppFreezerManager {
     val FREEZER_PRESETS = listOf(
         FreezerPreset(
             id = "heavy_social_media",
-            title = "Suspend Social & Video Apps",
-            subtitle = "Matches installed Meta/TikTok/X/Reddit/Snapchat/streaming apps, force-stops & suspends them cleanly."
+            title = "Suspend Social and Video Apps",
+            subtitle = "Matches installed Meta/TikTok/X/Reddit/Snapchat/streaming apps, force-stops and suspends them cleanly."
         ),
         FreezerPreset(
             id = "shopping_bloat",
-            title = "Suspend Shopping & Deal Apps",
-            subtitle = "Force-stops & suspends Amazon/Temu/Shein/AliExpress/eBay/Walmart background wakeups."
+            title = "Suspend Shopping and Deal Apps",
+            subtitle = "Force-stops and suspends Amazon/Temu/Shein/AliExpress/eBay/Walmart background wakeups."
         ),
         FreezerPreset(
             id = "add_running_third_party",
@@ -227,7 +291,7 @@ object AppFreezerManager {
         ),
         FreezerPreset(
             id = "clear_managed",
-            title = "Unfreeze & Clear Managed List",
+            title = "Unfreeze and Clear Managed List",
             subtitle = "Resumes every suspended/disabled app in your managed freezer list."
         )
     )

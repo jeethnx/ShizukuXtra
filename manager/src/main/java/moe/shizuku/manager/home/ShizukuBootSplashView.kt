@@ -25,7 +25,6 @@ import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
 import android.view.animation.OvershootInterpolator
-import androidx.core.graphics.PathParser
 import androidx.core.graphics.toColorInt
 import androidx.core.graphics.withClip
 import androidx.core.graphics.withSave
@@ -64,33 +63,26 @@ class ShizukuBootSplashView @JvmOverloads constructor(
     companion object {
         private var hasPlayedInProcess = false
 
-        // Official Shizuku hexagon (exact 108-space coordinates from official launcher icon) & cat body geometry.
-        // Right lower cheek extends as one unbroken circular arc (r=27.67) past the screen bottom
-        // (ORIGIN_V=88.8 -> 101.5) so where the cat meets the bottom edge is seamlessly curved.
-        private const val HEXAGON_PATH_DATA =
-            "M66.69,36.25 L44.56,36.25 L33.50,56.00 L44.56,75.75 L66.69,75.75 L77.75,56.00 Z"
-        private const val CAT_BODY_PATH_DATA =
-            "M64,57.5 a26.52,26.52 0,0 0,-4 -1,25.47 25.47,0 0,0 -9,0.5 25.48,25.48 0,0 0,-9 -5,24.92 24.92,0 0,0 -5,-1 24.8,24.8 0,0 0,-9.5 -10.5 A20.55,20.55 0,0 0,21 51 a26,26 0,0 0,-11 8 L0,68 L0,108 L40.05,108 L40.05,101.5 A27.67,27.67 0,0 0,59 70 a30.15,30.15 0,0 0,4 -8 A37.08,37.08 0,0 0,64 57.5 Z"
+        fun resetPlayedFlag() {
+            hasPlayedInProcess = false
+        }
 
-        // Screen bottom-left corner (0, height) maps to (ORIGIN_U, ORIGIN_V) in 108-space.
-        private const val ORIGIN_U = 14.5f
-        private const val ORIGIN_V = 88.8f
-        private const val SPAN_U = 78.0f
+        // ZukuWire-matched 1:1 corner frame (0..100 space) anchored flush at bottom-left (0, h),
+        // keeping Shizuku Xtra's original visual style (no black outlines, theme circle/hex, pure white cat).
+        private const val CIRCLE_CX_U = 49.0f
+        private const val CIRCLE_CY_V = 51.0f
+        private const val CIRCLE_R_U = 48.0f
+        private const val HEX_R_U = 26.0f
 
-        // Larger symmetrical theme circle framing both the cat and hexagon
-        private const val CIRCLE_CX_U = 45.2f
-        private const val CIRCLE_CY_V = 60.8f
-        private const val CIRCLE_R_U = 50.5f
-
-        private const val LEFT_EYE_X = 28.25f
-        private const val LEFT_EYE_Y = 61.75f
-        private const val RIGHT_EYE_X = 46.75f
-        private const val RIGHT_EYE_Y = 70.50f
-        private const val EYE_RADIUS = 2.48f
+        private const val LEFT_EYE_X = 17.4f
+        private const val LEFT_EYE_Y = 59.5f
+        private const val RIGHT_EYE_X = 40.8f
+        private const val RIGHT_EYE_Y = 71.0f
+        private const val EYE_RADIUS = 3.05f
 
         // Mouth center directly below midpoint of the two tilted eyes
-        private const val MOUTH_U = (LEFT_EYE_X + RIGHT_EYE_X) * 0.5f - 0.427f * 5.6f
-        private const val MOUTH_V = (LEFT_EYE_Y + RIGHT_EYE_Y) * 0.5f + 0.904f * 5.6f
+        private const val MOUTH_U = (LEFT_EYE_X + RIGHT_EYE_X) * 0.5f - 0.441f * 6.8f
+        private const val MOUTH_V = (LEFT_EYE_Y + RIGHT_EYE_Y) * 0.5f + 0.897f * 6.8f
 
         private val HEAD_TILT_DEG = Math.toDegrees(
             atan2((RIGHT_EYE_Y - LEFT_EYE_Y).toDouble(), (RIGHT_EYE_X - LEFT_EYE_X).toDouble())
@@ -161,16 +153,27 @@ class ShizukuBootSplashView @JvmOverloads constructor(
             activity: Activity,
             intent: Intent? = null,
             savedInstanceState: Bundle? = null,
-            forcePlay: Boolean = false
+            forcePlay: Boolean = false,
+            onFinished: (() -> Unit)? = null
         ): ShizukuBootSplashView? {
             if (!forcePlay) {
-                if ((savedInstanceState != null) || hasPlayedInProcess) return null
+                if ((savedInstanceState != null) || hasPlayedInProcess) {
+                    onFinished?.invoke()
+                    return null
+                }
                 val action = intent?.action
-                if (action != null && action != Intent.ACTION_MAIN) return null
+                if (action != null && action != Intent.ACTION_MAIN) {
+                    onFinished?.invoke()
+                    return null
+                }
                 hasPlayedInProcess = true
             }
 
-            val hostRoot = activity.findViewById<ViewGroup>(android.R.id.content) ?: return null
+            val hostRoot = activity.findViewById<ViewGroup>(android.R.id.content)
+            if (hostRoot == null) {
+                onFinished?.invoke()
+                return null
+            }
             for (i in hostRoot.childCount - 1 downTo 0) {
                 val child = hostRoot.getChildAt(i)
                 if (child is ShizukuBootSplashView) {
@@ -179,17 +182,21 @@ class ShizukuBootSplashView @JvmOverloads constructor(
             }
 
             val splashView = ShizukuBootSplashView(activity).apply {
+                this.onFinishedCallback = onFinished
                 layoutParams = ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
-                elevation = 100f
+                elevation = 200f * activity.resources.displayMetrics.density
             }
             hostRoot.addView(splashView)
             splashView.start()
             return splashView
         }
     }
+
+    private var onFinishedCallback: (() -> Unit)? = null
+    private var hasNotifiedFinished = false
 
     private val density = resources.displayMetrics.density
     private fun dp(value: Float): Float = value * density
@@ -245,8 +252,8 @@ class ShizukuBootSplashView @JvmOverloads constructor(
         style = Paint.Style.FILL
     }
 
-    private val hexagonPath: Path = PathParser.createPathFromPathData(HEXAGON_PATH_DATA)
-    private val catPath: Path = PathParser.createPathFromPathData(CAT_BODY_PATH_DATA)
+    private val hexagonPath = Path()
+    private val catPath = Path()
     private val circleClipPath = Path()
     private val glyphPath = Path()
     private val aOuterPath = Path()
@@ -278,6 +285,9 @@ class ShizukuBootSplashView @JvmOverloads constructor(
         isClickable = true
         isFocusable = true
 
+        // Pre-build concentric flat-top hexagon & flush bottom-left cat positioned like ZukuWire
+        buildZukuWirePositionedPaths()
+
         // Pre-build the ultra-chunky filled geometric lowercase "a" matching the 26dp X weight
         buildChunkyAGlyphPath()
 
@@ -292,21 +302,46 @@ class ShizukuBootSplashView @JvmOverloads constructor(
         ViewCompat.requestApplyInsets(this)
     }
 
+    private fun buildZukuWirePositionedPaths() {
+        hexagonPath.reset()
+        for (i in 0 until 6) {
+            val angleRad = Math.toRadians(i * 60.0)
+            val hx = CIRCLE_CX_U + (kotlin.math.cos(angleRad) * HEX_R_U).toFloat()
+            val hy = CIRCLE_CY_V + (sin(angleRad) * HEX_R_U).toFloat()
+            if (i == 0) hexagonPath.moveTo(hx, hy) else hexagonPath.lineTo(hx, hy)
+        }
+        hexagonPath.close()
+
+        // Flush bottom-left cat silhouette positioned identically to ZukuWire (extends past bottom edge y=104)
+        catPath.reset()
+        catPath.moveTo(-2f, 104f)
+        catPath.lineTo(-2f, 47.6f)
+        catPath.cubicTo(2.4f, 46.8f, 5.4f, 45.9f, 7.2f, 44.6f)
+        catPath.cubicTo(9.6f, 39.2f, 13.2f, 34.4f, 16.5f, 32.5f)
+        catPath.cubicTo(21.4f, 35.4f, 25.6f, 40.8f, 28.2f, 46.2f)
+        catPath.cubicTo(34.6f, 47.4f, 40.8f, 49.8f, 45.8f, 53.2f)
+        catPath.cubicTo(51.8f, 52.0f, 58.4f, 52.5f, 63.2f, 54.4f)
+        catPath.cubicTo(62.2f, 60.4f, 59.6f, 66.2f, 56.5f, 70.5f)
+        catPath.cubicTo(58.6f, 80.5f, 56.6f, 91.2f, 51.5f, 104f)
+        catPath.close()
+    }
+
     private fun buildChunkyAGlyphPath() {
         aOuterPath.reset()
         aStemPath.reset()
         aHolePath.reset()
 
-        // Pillowy rounded bowl + matching 21dp pill right stem (total height ~51dp, baseline +30.5dp)
-        ovalRect.set(-dp(24f), -dp(19.5f), dp(19f), dp(30.5f))
+        // Visually matched full-size rounded bowl + thick pill right stem (~57dp tall so the
+        // rounded oval optically matches the height and weight of x, t, and r)
+        ovalRect.set(-dp(24.5f), -dp(24.5f), dp(19.5f), dp(31.5f))
         aOuterPath.addOval(ovalRect, Path.Direction.CW)
 
-        ovalRect.set(dp(4f), -dp(19.5f), dp(25f), dp(30.5f))
-        aStemPath.addRoundRect(ovalRect, dp(10.5f), dp(10.5f), Path.Direction.CW)
+        ovalRect.set(dp(4.5f), -dp(24.0f), dp(26.0f), dp(31.5f))
+        aStemPath.addRoundRect(ovalRect, dp(10.75f), dp(10.75f), Path.Direction.CW)
         aOuterPath.op(aStemPath, Path.Op.UNION)
 
         // Crisp open center counter hole so the ultra-chunky "a" stays unmistakably legible
-        ovalRect.set(-dp(9.5f), -dp(2.5f), dp(4.5f), dp(14.5f))
+        ovalRect.set(-dp(9.5f), -dp(5.5f), dp(5.0f), dp(13.5f))
         aHolePath.addOval(ovalRect, Path.Direction.CW)
         aOuterPath.op(aHolePath, Path.Op.DIFFERENCE)
     }
@@ -494,6 +529,12 @@ class ShizukuBootSplashView @JvmOverloads constructor(
 
     private fun removeSelf() {
         (parent as? ViewGroup)?.removeView(this)
+        if (!hasNotifiedFinished) {
+            hasNotifiedFinished = true
+            val cb = onFinishedCallback
+            onFinishedCallback = null
+            cb?.invoke()
+        }
     }
 
     private fun progress(start: Float, end: Float): Float {
@@ -546,55 +587,49 @@ class ShizukuBootSplashView @JvmOverloads constructor(
         bgPaint.alpha = (255f * overallAlpha).toInt()
         canvas.drawRect(0f, 0f, w, h, bgPaint)
 
-        // Corner composition scale anchored directly to the true bottom-left corner (0, h)
-        val cornerBlockWidth = (min(w, h) * 0.72f).coerceIn(dp(230f), dp(360f))
-        val unitScale = cornerBlockWidth / SPAN_U
+        // 1:1 corner frame positioned identically to ZukuWire, anchored flush at bottom-left (0, h)
+        val frameSize = (min(w, h) * 0.84f).coerceIn(dp(275f), dp(370f))
+        val unitScale = frameSize / 100f
+        val frameTopY = h - frameSize
 
-        fun toScreenX(u: Float): Float = (u - ORIGIN_U) * unitScale
-        fun toScreenY(v: Float): Float = h + (v - ORIGIN_V) * unitScale
+        fun toScreenX(u: Float): Float = u * unitScale
+        fun toScreenY(v: Float): Float = frameTopY + v * unitScale
 
         val finalCircleCx = toScreenX(CIRCLE_CX_U)
         val finalCircleCy = toScreenY(CIRCLE_CY_V)
         val finalCircleR = CIRCLE_R_U * unitScale
 
-        // 1. Large theme circle pops up first from the bottom-left corner (0, h)
+        // 1. Large theme circle positioned like ZukuWire (pops up cleanly with subtle slide)
         val circleRaw = progress(CIRCLE_START, CIRCLE_END)
         if (circleRaw > 0f) {
-            val circleScale = (0.05f + 0.95f * overshootCircle.getInterpolation(circleRaw))
-                .coerceAtLeast(0.01f)
+            val circleEase = overshootCircle.getInterpolation(circleRaw)
+            val circleScale = (0.78f + 0.22f * circleEase).coerceAtLeast(0.01f)
+            val circleSlideDy = (1f - decelerate.getInterpolation(circleRaw)) * (frameSize * 0.08f)
             val circleAlpha = (circleRaw * 3f).coerceIn(0f, 1f) * overallAlpha
 
             canvas.withSave {
-                canvas.translate(0f, h)
-                canvas.scale(circleScale, circleScale)
-                canvas.translate(0f, -h)
-
+                canvas.translate(0f, circleSlideDy)
                 circlePaint.alpha = (255f * circleAlpha).toInt()
-                canvas.drawCircle(finalCircleCx, finalCircleCy, finalCircleR, circlePaint)
+                canvas.drawCircle(finalCircleCx, finalCircleCy, finalCircleR * circleScale, circlePaint)
 
-                // 2. Hexagon pops up next from the bottom-left corner inside the circle
+                // 2. Flat-top lighter theme hexagon centered concentrically inside the outer circle
                 val hexRaw = progress(HEX_START, HEX_END)
                 if (hexRaw > 0f) {
                     val hexEase = overshootHex.getInterpolation(hexRaw)
-                    val hexSlideT = decelerate.getInterpolation(hexRaw)
+                    val hexSlideDy = (1f - decelerate.getInterpolation(hexRaw)) * (frameSize * 0.08f)
+                    val hexScale = 0.82f + 0.18f * hexEase
                     val hexAlpha = (hexRaw * 2.4f).coerceIn(0f, 1f) * overallAlpha
 
                     circleClipPath.reset()
-                    circleClipPath.addCircle(finalCircleCx, finalCircleCy, finalCircleR, Path.Direction.CW)
+                    circleClipPath.addCircle(finalCircleCx, finalCircleCy, finalCircleR * circleScale, Path.Direction.CW)
 
                     canvas.withClip(circleClipPath) {
                         canvas.withSave {
-                            canvas.translate(0f, h)
+                            canvas.translate(0f, frameTopY + hexSlideDy)
                             canvas.scale(unitScale, unitScale)
-                            canvas.translate(-ORIGIN_U, -ORIGIN_V)
-
-                            val hexTx = -26f * (1f - hexSlideT)
-                            val hexTy = 26f * (1f - hexSlideT)
-                            val hexScale = 0.55f + 0.45f * hexEase
-                            canvas.translate(hexTx, hexTy)
-                            canvas.translate(ORIGIN_U, ORIGIN_V)
+                            canvas.translate(CIRCLE_CX_U, CIRCLE_CY_V)
                             canvas.scale(hexScale, hexScale)
-                            canvas.translate(-ORIGIN_U, -ORIGIN_V)
+                            canvas.translate(-CIRCLE_CX_U, -CIRCLE_CY_V)
 
                             hexagonPaint.alpha = (255f * hexAlpha).toInt()
                             canvas.drawPath(hexagonPath, hexagonPaint)
@@ -613,7 +648,7 @@ class ShizukuBootSplashView @JvmOverloads constructor(
             else -> 0f
         }
 
-        // 3. 3/4 second (750ms) later, the pure-white Shizuku cat emerges from the bottom-left corner
+        // 3. 3/4 second (750ms) later, pure-white Shizuku cat glides up flush in the bottom-left corner
         val catRaw = progress(CAT_START, CAT_END)
         if (catRaw > 0f) {
             val catEase = overshootCat.getInterpolation(catRaw)
@@ -634,21 +669,19 @@ class ShizukuBootSplashView @JvmOverloads constructor(
             val headTilt = -1.6f * meowWave + (1.8f + 0.8f * aEdgeGlance) * lookEase
 
             canvas.withSave {
-                canvas.translate(0f, h)
+                val catTx = (1f - catSlideT) * (-20f)
+                val catTy = (1f - catSlideT) * 56f
+                val catScale = 0.88f + 0.12f * catEase
+
+                canvas.translate(0f, frameTopY)
                 canvas.scale(unitScale, unitScale)
-                canvas.translate(-ORIGIN_U, -ORIGIN_V)
-
-                val catTx = -42f * (1f - catSlideT)
-                val catTy = 42f * (1f - catSlideT)
-                val catScale = 0.78f + 0.22f * catEase
-
                 canvas.translate(catTx, catTy + headBobY)
-                canvas.translate(ORIGIN_U, ORIGIN_V)
+                canvas.translate(0f, 100f)
                 canvas.scale(catScale, catScale)
                 canvas.rotate(headTilt)
-                canvas.translate(-ORIGIN_U, -ORIGIN_V)
+                canvas.translate(0f, -100f)
 
-                // Subtle edge shadow for clean depth against the circle & hexagon
+                // Subtle edge shadow for clean depth against the circle & hexagon (Shizuku Xtra style)
                 catShadowPaint.alpha = (38f * catAlpha).toInt()
                 canvas.withSave {
                     canvas.translate(0.9f, 0.7f)
@@ -675,8 +708,8 @@ class ShizukuBootSplashView @JvmOverloads constructor(
                 )
 
                 // Cat looks up-right toward "Xtra" and tracks "a" bouncing off the right edge
-                val eyeLookDx = (1.65f + 0.95f * aEdgeGlance) * lookEase
-                val eyeLookDy = (-1.85f - 0.15f * aEdgeGlance) * lookEase
+                val eyeLookDx = (2.0f + 1.15f * aEdgeGlance) * lookEase
+                val eyeLookDy = (-2.2f - 0.2f * aEdgeGlance) * lookEase
 
                 faceDetailPaint.alpha = (255f * catAlpha).toInt()
                 drawCatEye(canvas, LEFT_EYE_X + eyeLookDx, LEFT_EYE_Y + eyeLookDy, eyeScaleY)

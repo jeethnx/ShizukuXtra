@@ -146,7 +146,7 @@ object SystemScoreEngine {
         domains.add(
             DomainResult(
                 id = "authority",
-                title = "Authority & Privilege",
+                title = "Authority and Privilege",
                 score = authScore,
                 weightPct = 15,
                 statusLabel = authStatus,
@@ -173,12 +173,12 @@ object SystemScoreEngine {
         domains.add(
             DomainResult(
                 id = "privacy",
-                title = "Privacy & Anti-Features",
+                title = "Privacy and Anti-Features",
                 score = privacyScore,
                 weightPct = 20,
                 statusLabel = "$activeAnti/$totalAnti Active",
                 detail = if (countermeasures != null) {
-                    "$activeAnti of $totalAnti telemetry, IMSI/2G, clipboard & fingerprint shields active"
+                    "$activeAnti of $totalAnti telemetry, IMSI/2G, clipboard and fingerprint shields active"
                 } else {
                     "Unable to query countermeasures — check Shizuku connection"
                 },
@@ -191,7 +191,7 @@ object SystemScoreEngine {
                 Recommendation(
                     title = "Enable Remaining Privacy Shields",
                     reason = "${totalAnti - activeAnti} of $totalAnti Anti-Features countermeasures are currently inactive.",
-                    potentialGain = "Hardens RF, clipboard & telemetry",
+                    potentialGain = "Hardens RF, clipboard and telemetry",
                     activityClass = AntiFeaturesActivity::class.java
                 )
             )
@@ -234,7 +234,7 @@ object SystemScoreEngine {
         domains.add(
             DomainResult(
                 id = "network",
-                title = "Network, Firewall & DNS",
+                title = "Network, Firewall and DNS",
                 score = netScore,
                 weightPct = 20,
                 statusLabel = if (fwActive) "Shielded" else "Partial",
@@ -274,12 +274,12 @@ object SystemScoreEngine {
         val polDetail = if (policySnap != null) {
             "Boot: ${policySnap.verifiedBootState} · Lock: ${policySnap.flashLocked} · ${policySnap.admins.size} admin(s) · ${policySnap.restrictions.count { it.isActive }} restriction(s)"
         } else {
-            "Start Shizuku to audit Device Admins, Verified Boot & UserManager restrictions"
+            "Start Shizuku to audit Device Admins, Verified Boot and UserManager restrictions"
         }
         domains.add(
             DomainResult(
                 id = "policy",
-                title = "OS Policy & Boot Integrity",
+                title = "OS Policy and Boot Integrity",
                 score = polScore,
                 weightPct = 15,
                 statusLabel = polStatus,
@@ -324,7 +324,7 @@ object SystemScoreEngine {
         domains.add(
             DomainResult(
                 id = "certs",
-                title = "CA Trust & Keystore",
+                title = "CA Trust and Keystore",
                 score = certScore,
                 weightPct = 10,
                 statusLabel = certStatus,
@@ -358,7 +358,7 @@ object SystemScoreEngine {
         val hookDetail = if (watchdogSnap != null && shizukuOnline) {
             "${watchdogSnap.totalHooks} active OS hooks (Accessibility / Notif / IME / Autofill) · ${watchdogSnap.thirdPartyRiskCount} third-party"
         } else {
-            "Start Shizuku to audit active Accessibility, Notification Listener & IME hooks"
+            "Start Shizuku to audit active Accessibility, Notification Listener and IME hooks"
         }
         domains.add(
             DomainResult(
@@ -391,7 +391,7 @@ object SystemScoreEngine {
         domains.add(
             DomainResult(
                 id = "stability",
-                title = "Health & Crash Forensics",
+                title = "Health and Crash Forensics",
                 score = stabilityScore,
                 weightPct = 10,
                 statusLabel = stabilityStatus,

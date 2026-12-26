@@ -45,6 +45,8 @@ dependencyResolutionManagement {
     }
 }
 
+rootProject.name = "Shizuku Xtra"
+
 include ":server", ":starter", ":shell", ":manager", ":common"
 
 def root = "api"

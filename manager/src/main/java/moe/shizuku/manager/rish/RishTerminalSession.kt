@@ -389,6 +389,9 @@ class RishTerminalSession(
 
     private suspend fun discoverWirelessAdbPort(): Pair<String, Int>? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        val cached = moe.shizuku.manager.adb.WadbAutoFetcher.getReachableCachedPort()
+        if (cached != null) return AdbMdns.LOOPBACK_HOST to cached
+        if (!moe.shizuku.manager.adb.WadbAutoFetcher.hasLocalNetworkPermission(context)) return null
         val deferred = CompletableDeferred<Pair<String, Int>>()
         val observer = Observer<Pair<String, Int>> { pair ->
             if (pair.first.isNotEmpty() && pair.second > 0 && !deferred.isCompleted) {
@@ -397,10 +400,11 @@ class RishTerminalSession(
         }
         var mdns: AdbMdns? = null
         return try {
-            withContext(Dispatchers.Main) {
+            val started = withContext(Dispatchers.Main) {
                 mdns = AdbMdns(context, AdbMdns.TLS_CONNECT, observer)
-                mdns?.start()
+                mdns?.start() == true
             }
+            if (!started) return null
             withTimeoutOrNull(4500L) { deferred.await() }
         } finally {
             withContext(Dispatchers.Main) {

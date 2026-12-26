@@ -227,7 +227,7 @@ class ShizukuBridgeActivity : AppBarActivity() {
             }.toTypedArray()
             runCatching {
                 MaterialAlertDialogBuilder(this@ShizukuBridgeActivity)
-                    .setTitle("Multi-User & Work Profile Bridge (${users.size})")
+                    .setTitle("Multi-User and Work Profile Bridge (${users.size})")
                     .setItems(labels) { _, which ->
                         val u = users.getOrNull(which) ?: return@setItems
                         val opts = arrayOf(
@@ -384,7 +384,7 @@ class ShizukuBridgeActivity : AppBarActivity() {
             val sc = ScrollView(this@ShizukuBridgeActivity).apply { addView(tv) }
             runCatching {
                 MaterialAlertDialogBuilder(this@ShizukuBridgeActivity)
-                    .setTitle("Verified App Links & Domain Handlers")
+                    .setTitle("Verified App Links and Domain Handlers")
                     .setView(sc)
                     .setPositiveButton("Re-Verify All Links") { _, _ ->
                         lifecycleScope.launch {
@@ -414,7 +414,7 @@ class ShizukuBridgeActivity : AppBarActivity() {
             val sc = ScrollView(this@ShizukuBridgeActivity).apply { addView(tv) }
             runCatching {
                 MaterialAlertDialogBuilder(this@ShizukuBridgeActivity)
-                    .setTitle("Logcat Ring Buffer & ANR Traces")
+                    .setTitle("Logcat Ring Buffer and ANR Traces")
                     .setView(sc)
                     .setPositiveButton("Tune Buffer Size…") { _, _ ->
                         val sizes = arrayOf("256K (Minimal RAM)", "1M (Compact)", "4M (Balanced)", "8M (Developer)", "16M (Deep Capture)")

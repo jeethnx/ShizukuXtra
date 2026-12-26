@@ -188,7 +188,7 @@ object DeviceInfoEngine {
                 if (!h.isNaN() && h >= 0f) String.format(Locale.US, " · headroom10s=%.2f", h) else ""
             } else ""
             val doze = if (Build.VERSION.SDK_INT >= 23) powerMgr.isDeviceIdleMode else false
-            add("Power & Thermal", "Thermal Headroom / Doze", "thermal=$thermalStr$headroomStr · powerSave=${powerMgr.isPowerSaveMode} · doze=$doze", InfoTab.OVERVIEW)
+            add("Power and Thermal", "Thermal Headroom / Doze", "thermal=$thermalStr$headroomStr · powerSave=${powerMgr.isPowerSaveMode} · doze=$doze", InfoTab.OVERVIEW)
         }
 
         // ART Runtime & WebView
@@ -479,10 +479,10 @@ object DeviceInfoEngine {
         val widthIn = dm.widthPixels / dm.xdpi.coerceAtLeast(1f)
         val heightIn = dm.heightPixels / dm.ydpi.coerceAtLeast(1f)
         val diagIn = hypot(widthIn.toDouble(), heightIn.toDouble())
-        add("Display", "Resolution & Physical Size", "${dm.widthPixels} × ${dm.heightPixels} px · ${String.format(Locale.US, "%.2f", diagIn)}\" · ${dm.densityDpi} dpi (${dm.density}x)", InfoTab.DISPLAY)
-        add("Foldable & Window", "Current Window Metrics", "${winCfg.screenWidthDp} × ${winCfg.screenHeightDp} dp (sw=${winCfg.smallestScreenWidthDp}dp · ${AdaptiveLayoutHelper.homeSpanCount(context)} col)", InfoTab.DISPLAY)
+        add("Display", "Resolution and Physical Size", "${dm.widthPixels} × ${dm.heightPixels} px · ${String.format(Locale.US, "%.2f", diagIn)}\" · ${dm.densityDpi} dpi (${dm.density}x)", InfoTab.DISPLAY)
+        add("Foldable and Window", "Current Window Metrics", "${winCfg.screenWidthDp} × ${winCfg.screenHeightDp} dp (sw=${winCfg.smallestScreenWidthDp}dp · ${AdaptiveLayoutHelper.homeSpanCount(context)} col)", InfoTab.DISPLAY)
         val hasHinge = Build.VERSION.SDK_INT >= 30 && pm.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE)
-        add("Foldable & Window", "Foldable Hinge Sensor", if (hasHinge) "Supported (Foldable Hardware)" else "Non-foldable / Not reported", InfoTab.DISPLAY)
+        add("Foldable and Window", "Foldable Hinge Sensor", if (hasHinge) "Supported (Foldable Hardware)" else "Non-foldable / Not reported", InfoTab.DISPLAY)
         runCatching {
             val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
             @Suppress("DEPRECATION")
@@ -510,7 +510,7 @@ object DeviceInfoEngine {
                         hdrCaps.desiredMinLuminance
                     )
                 } else ""
-                add("Display", "HDR & Wide Color Gamut", "${hdr.ifEmpty { "SDR" }} · WCG=${if (Build.VERSION.SDK_INT >= 26) display.isWideColorGamut else false}$lumStr", InfoTab.DISPLAY)
+                add("Display", "HDR and Wide Color Gamut", "${hdr.ifEmpty { "SDR" }} · WCG=${if (Build.VERSION.SDK_INT >= 26) display.isWideColorGamut else false}$lumStr", InfoTab.DISPLAY)
             }
         }
 
@@ -608,7 +608,7 @@ object DeviceInfoEngine {
                     line.startsWith("WM_DENSITY|") -> add("Display Config", "wm density", line.substringAfter("|"), InfoTab.DISPLAY)
                     line.startsWith("DEV_STATE|") -> {
                         val ds = line.substringAfter("|").trim()
-                        if (ds.isNotEmpty()) add("Foldable & Window", "DeviceStateManager Posture", ds, InfoTab.DISPLAY)
+                        if (ds.isNotEmpty()) add("Foldable and Window", "DeviceStateManager Posture", ds, InfoTab.DISPLAY)
                     }
                     line.startsWith("THERM|") -> {
                         val p = line.split("|")
@@ -743,7 +743,7 @@ object DeviceInfoEngine {
         val hasAppAttest = Build.VERSION.SDK_INT >= 31 && pm.hasSystemFeature(PackageManager.FEATURE_KEYSTORE_APP_ATTEST_KEY)
         val hasDeviceIdAttest = Build.VERSION.SDK_INT >= 31 && pm.hasSystemFeature(PackageManager.FEATURE_HARDWARE_KEYSTORE)
         val kmHal = DeviceProfileDetector.getProp("ro.hardware.gatekeeper").ifEmpty { "default" }
-        add("Security", "KeyMint & Attestation Extensions", "AppAttestKey=$hasAppAttest · HardwareKeystore=$hasDeviceIdAttest · Gatekeeper=$kmHal", InfoTab.SECURITY)
+        add("Security", "KeyMint and Attestation Extensions", "AppAttestKey=$hasAppAttest · HardwareKeystore=$hasDeviceIdAttest · Gatekeeper=$kmHal", InfoTab.SECURITY)
 
         val biometrics = listOfNotNull(
             if (pm.hasSystemFeature(PackageManager.FEATURE_FINGERPRINT)) "Fingerprint" else null,
@@ -811,7 +811,7 @@ object DeviceInfoEngine {
                     sSec == "ADMINS" && t.isNotEmpty() -> add("Device Admins", "Active Admin", t, InfoTab.SECURITY)
                     sSec == "SOCKETS" && t.isNotEmpty() && !t.startsWith("Netid") && !t.startsWith("PROTO") && !t.startsWith("...") && !t.startsWith("(") ->
                         add("Open Socket", "Listening Port", t, InfoTab.SECURITY)
-                    t.startsWith("SELINUX|") -> add("SELinux", "Mode & Policy Version", t.substringAfter("|"), InfoTab.SECURITY)
+                    t.startsWith("SELINUX|") -> add("SELinux", "Mode and Policy Version", t.substringAfter("|"), InfoTab.SECURITY)
                     t.startsWith("ID_Z|") -> add("SELinux", "Shell Context", t.substringAfter("|"), InfoTab.SECURITY)
                     t.startsWith("ADB|") -> add("Attack Surface", "ADB Interfaces", t.substringAfter("|"), InfoTab.SECURITY)
                     t.startsWith("VERIFIER|") -> add("Attack Surface", "Package Verifiers", t.substringAfter("|"), InfoTab.SECURITY)
@@ -844,7 +844,7 @@ object DeviceInfoEngine {
             if (Build.VERSION.SDK_INT >= 33 && wm.isWifiStandardSupported(ScanResult.WIFI_STANDARD_11BE)) {
                 stds.add("Wi-Fi 7 (be)")
             }
-            add("Wi-Fi Capabilities", "Bands & Standards", "${bands.joinToString("/")} · ${stds.joinToString(", ").ifEmpty { "802.11n+" }}", InfoTab.RADIO)
+            add("Wi-Fi Capabilities", "Bands and Standards", "${bands.joinToString("/")} · ${stds.joinToString(", ").ifEmpty { "802.11n+" }}", InfoTab.RADIO)
         }
 
         // GNSS Hardware Info
@@ -871,7 +871,7 @@ object DeviceInfoEngine {
             if (Build.VERSION.SDK_INT >= 30 && pm.hasSystemFeature(PackageManager.FEATURE_SE_OMAPI_ESE)) append("eSE ")
             if (Build.VERSION.SDK_INT >= 30 && pm.hasSystemFeature(PackageManager.FEATURE_SE_OMAPI_UICC)) append("OMAPI-UICC ")
         }.trim().ifEmpty { "Basic" }
-        add("Hardware Radios", "Supported Transports & SE", capsSummary, InfoTab.RADIO)
+        add("Hardware Radios", "Supported Transports and SE", capsSummary, InfoTab.RADIO)
 
         val btOffload = DeviceProfileDetector.getProp("persist.bluetooth.a2dp_offload.cap").ifEmpty {
             DeviceProfileDetector.getProp("ro.bluetooth.a2dp_offload.supported").ifEmpty { "default" }
@@ -879,7 +879,7 @@ object DeviceInfoEngine {
         val leAudio = DeviceProfileDetector.getProp("ro.bluetooth.leaudio.le_audio_supported")
             .ifEmpty { DeviceProfileDetector.getProp("persist.bluetooth.leaudio.enabled").ifEmpty { "n/a" } }
         val defaultNet = DeviceProfileDetector.getProp("ro.telephony.default_network").ifEmpty { "n/a" }
-        add("Bluetooth & IMS", "BT Audio Codecs / LE Audio", "a2dp_offload=$btOffload · le_audio=$leAudio · default_net_mode=$defaultNet", InfoTab.RADIO)
+        add("Bluetooth and IMS", "BT Audio Codecs / LE Audio", "a2dp_offload=$btOffload · le_audio=$leAudio · default_net_mode=$defaultNet", InfoTab.RADIO)
 
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val activeNet = cm.activeNetwork
@@ -977,7 +977,7 @@ object DeviceInfoEngine {
                             if (p.size >= 4) {
                                 add(
                                     "UFS Flash Health",
-                                    "NAND Wear & Pre-EOL",
+                                    "NAND Wear and Pre-EOL",
                                     "SLC=${decodeUfsLife(p[1])} · TLC/MLC=${decodeUfsLife(p[2])} · Pre-EOL=${decodeUfsEol(p[3])}",
                                     InfoTab.STORAGE
                                 )

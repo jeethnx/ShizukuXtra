@@ -979,7 +979,7 @@ class RishTerminalActivity : AppBarActivity() {
         MaterialAlertDialogBuilder(this)
             .setTitle("Edit Shell Script")
             .setView(box)
-            .setPositiveButton("Save & Run") { _, _ ->
+            .setPositiveButton("Save and Run") { _, _ ->
                 val name = nameInput.text.toString().trim()
                 val body = bodyInput.text.toString()
                 lifecycleScope.launch {

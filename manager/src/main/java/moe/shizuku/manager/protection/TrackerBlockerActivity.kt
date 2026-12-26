@@ -332,7 +332,7 @@ class TrackerBlockerActivity : AppBarActivity() {
         }
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.protection_btn_block_all)
-            .setMessage("Harden tracker blocking on ${targets.size} apps (disables tracker SDK components, blocks background/clipboard/location AppOps & sets Restricted Standby bucket)?")
+            .setMessage("Harden tracker blocking on ${targets.size} apps (disables tracker SDK components, blocks background/clipboard/location AppOps and sets Restricted Standby bucket)?")
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 progressBar.visibility = View.VISIBLE
                 lifecycleScope.launch {
@@ -701,6 +701,101 @@ class TrackerBlockerActivity : AppBarActivity() {
                 refreshReposUi()
                 renderLiveFeed()
             }
+            holder.itemView.setOnClickListener {
+                showInspectRepoDialog(status)
+            }
         }
+    }
+
+    private fun showInspectRepoDialog(status: ThreatIntelRepository.RepoStatus) {
+        val src = status.source
+        val dp = resources.displayMetrics.density
+        fun d(v: Int) = (v * dp).toInt()
+
+        val root = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(d(18), d(8), d(18), d(4))
+        }
+        val metaText = TextView(this).apply {
+            val countStr = NumberFormat.getIntegerInstance().format(status.entryCount)
+            val syncStr = if (status.lastSyncedMs > 0L) {
+                DateUtils.getRelativeTimeSpanString(status.lastSyncedMs)
+            } else "Not synced yet"
+            text = "${src.description}\n\nCategory: ${src.feedType.label}\nStatus: ${if (status.enabled) "Enabled" else "Disabled"} · $countStr rules · $syncStr\nSource: ${src.url}"
+            textSize = 12f
+            setTextColor(resolveAttrColor(android.R.attr.textColorSecondary))
+        }
+        root.addView(metaText)
+
+        val searchBox = EditText(this).apply {
+            hint = "Filter domains/rules in this list…"
+            textSize = 13.5f
+            setSingleLine(true)
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = d(10) }
+        }
+        root.addView(searchBox)
+
+        val previewText = TextView(this).apply {
+            text = "Loading cached rules…"
+            textSize = 11.5f
+            typeface = android.graphics.Typeface.MONOSPACE
+            setPadding(0, d(8), 0, d(4))
+            setTextColor(resolveAttrColor(android.R.attr.textColorPrimary))
+        }
+        val scroll = android.widget.ScrollView(this).apply {
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                d(240)
+            )
+            addView(previewText)
+        }
+        root.addView(scroll)
+
+        fun loadPreview(query: String) {
+            lifecycleScope.launch {
+                val (total, entries) = ThreatIntelRepository.inspectRepoEntries(
+                    applicationContext,
+                    src.id,
+                    query,
+                    limit = 120
+                )
+                previewText.text = if (entries.isEmpty()) {
+                    if (status.entryCount == 0) "Not synced yet — tap 'Sync Lists' to download latest entries."
+                    else "No entries matched \"$query\"."
+                } else {
+                    val header = "Showing ${entries.size} of ${NumberFormat.getIntegerInstance().format(total)} matching entries:\n\n"
+                    header + entries.joinToString("\n")
+                }
+            }
+        }
+
+        searchBox.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                loadPreview(s?.toString().orEmpty())
+            }
+        })
+        loadPreview("")
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle(src.name)
+            .setView(root)
+            .setPositiveButton(if (status.enabled) "Disable List" else "Enable List") { _, _ ->
+                ThreatIntelRepository.setRepoEnabled(applicationContext, src.id, !status.enabled)
+                refreshReposUi()
+                renderLiveFeed()
+                Toast.makeText(
+                    this,
+                    "${src.name} ${if (!status.enabled) "enabled" else "disabled"}",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            .setNeutralButton("Sync Lists") { _, _ -> syncAllRepositories() }
+            .setNegativeButton(android.R.string.ok, null)
+            .show()
     }
 }

@@ -284,7 +284,12 @@ object AutomationEngine {
         val startMs = System.currentTimeMillis()
         val outputText: String
         val exitCode: Int
-        if (!ShizukuShell.isAvailable()) {
+        val isAutoDnsRule = rule.id == "preset_dns_privacy_lock" &&
+            !triggerSource.equals("Manual", ignoreCase = true)
+        if (isAutoDnsRule && !ShizukuSettings.getAutoDnsOverrideEnabled()) {
+            exitCode = 0
+            outputText = "[Skipped — Automatic DNS overrides are OFF (enable in Settings or run manually)]"
+        } else if (!ShizukuShell.isAvailable()) {
             exitCode = -2
             outputText = "[Shizuku not connected — cannot execute privileged automation]"
         } else {
@@ -697,7 +702,7 @@ object AutomationEngine {
             ),
             AutomationRule(
                 id = "preset_selinux_avc_audit",
-                name = "SELinux & Kernel Fault Sweep",
+                name = "SELinux and Kernel Fault Sweep",
                 description = "Audits recent kernel ring/logcat AVC denials, OOM kills, and thermal throttle warnings.",
                 category = AutomationCategory.PRESET,
                 trigger = AutomationTrigger.MANUAL,
@@ -712,7 +717,7 @@ object AutomationEngine {
             ),
             AutomationRule(
                 id = "preset_wake_lock_audit",
-                name = "WakeLock & Alarm Audit",
+                name = "WakeLock and Alarm Audit",
                 description = "Inspects held kernel/partial WakeLocks and top alarm-firing packages draining battery in the background.",
                 category = AutomationCategory.PRESET,
                 trigger = AutomationTrigger.MANUAL,
@@ -784,7 +789,7 @@ object AutomationEngine {
             ),
             AutomationRule(
                 id = "preset_pixel_fold_display",
-                name = "Pixel & Foldable Workspace Polish",
+                name = "Pixel and Foldable Workspace Polish",
                 description = "Enables Freeform multi-window, forces activities resizable for unfolded displays, and optimizes window transitions to 0.75x.",
                 category = AutomationCategory.PRESET,
                 trigger = AutomationTrigger.MANUAL,
@@ -803,8 +808,8 @@ object AutomationEngine {
             ),
             AutomationRule(
                 id = "preset_net_flush_dns",
-                name = "DNS & Socket Latency Probe",
-                description = "Inspects active Private DNS resolver, flushes netd resolver stats, prints active routes & tests TLS/HTTPS latency.",
+                name = "DNS and Socket Latency Probe",
+                description = "Inspects active Private DNS resolver, flushes netd resolver stats, prints active routes and tests TLS/HTTPS latency.",
                 category = AutomationCategory.PRESET,
                 trigger = AutomationTrigger.MANUAL,
                 enabled = false,
@@ -822,7 +827,7 @@ object AutomationEngine {
             ),
             AutomationRule(
                 id = "preset_standby_optimizer",
-                name = "Standby Bucket & Doze Balancer",
+                name = "Standby Bucket and Doze Balancer",
                 description = "Keeps Shizuku Xtra active and Doze-exempt while pushing idle third-party bloat into working_set/rare buckets.",
                 category = AutomationCategory.PRESET,
                 trigger = AutomationTrigger.PERIODIC_6H,
@@ -841,7 +846,7 @@ object AutomationEngine {
             ),
             AutomationRule(
                 id = "preset_authority_selfcheck",
-                name = "Authority & Watchdog Self-Check",
+                name = "Authority and Watchdog Self-Check",
                 description = "Verifies Shizuku UID, SELinux, Doze whitelist, NetPolicy whitelist, and Phantom Killer protection in one sweep.",
                 category = AutomationCategory.PRESET,
                 trigger = AutomationTrigger.ON_SHIZUKU_CONNECT,

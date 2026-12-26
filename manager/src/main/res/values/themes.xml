@@ -10,6 +10,7 @@
         <item name="android:forceDarkAllowed">false</item>
 
         <item name="preferenceTheme">@style/AppTheme.PreferenceThemeOverlay</item>
+        <item name="materialAlertDialogTheme">@style/AppTheme.MaterialAlertDialog</item>
 
         <item name="appColorPrimary">@color/app_color_light</item>
 
@@ -30,7 +31,8 @@
         <item name="android:forceDarkAllowed">false</item>
 
         <item name="preferenceTheme">@style/AppTheme.PreferenceThemeOverlay</item>
-        
+        <item name="materialAlertDialogTheme">@style/AppTheme.MaterialAlertDialog</item>
+
         <item name="appColorPrimary">@color/app_color_dark</item>
 
         <item name="android:windowActionBar">false</item>
@@ -43,6 +45,30 @@
 
     <style name="AppTheme.PreferenceThemeOverlay" parent="@style/PreferenceThemeOverlay.Rikka.Material3">
         <item name="switchPreferenceCompatStyle">@style/Preference.Rikka.MateriaSwitchPreference</item>
+    </style>
+
+    <style name="AppTheme.MaterialAlertDialog" parent="@style/ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.App.Dialog.Rounded</item>
+        <item name="backgroundTint">?attr/colorSurfaceContainerHigh</item>
+        <item name="buttonBarPositiveButtonStyle">@style/Widget.App.Dialog.Button</item>
+        <item name="buttonBarNegativeButtonStyle">@style/Widget.App.Dialog.Button.Text</item>
+        <item name="buttonBarNeutralButtonStyle">@style/Widget.App.Dialog.Button.Text</item>
+    </style>
+
+    <style name="ShapeAppearanceOverlay.App.Dialog.Rounded" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">30dp</item>
+    </style>
+
+    <style name="Widget.App.Dialog.Button" parent="@style/Widget.Material3.Button.TextButton.Dialog">
+        <item name="cornerRadius">999dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="Widget.App.Dialog.Button.Text" parent="@style/Widget.Material3.Button.TextButton.Dialog">
+        <item name="cornerRadius">999dp</item>
+        <item name="android:textAllCaps">false</item>
     </style>
 
 </resources>

@@ -98,7 +98,7 @@ class ActivityLauncherActivity : AppBarActivity() {
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         supportActionBar?.title = getString(R.string.home_activity_launcher_title)
         supportActionBar?.subtitle = if (ShizukuShell.isAvailable()) {
-            "Direct Shizuku Mode · Launch Hidden & Exported Activities"
+            "Direct Shizuku Mode · Launch Hidden and Exported Activities"
         } else {
             "Standard Mode (Start Shizuku for Non-Exported Activities)"
         }
@@ -173,7 +173,7 @@ class ActivityLauncherActivity : AppBarActivity() {
 
     private fun loadActivities() {
         progress.visibility = View.VISIBLE
-        summaryText.text = "Scanning installed user & system packages for all activities…"
+        summaryText.text = "Scanning installed user and system packages for all activities…"
         lifecycleScope.launch {
             val groups = ActivityLauncherEngine.loadInstalledAppGroups(applicationContext)
             allGroups.clear()

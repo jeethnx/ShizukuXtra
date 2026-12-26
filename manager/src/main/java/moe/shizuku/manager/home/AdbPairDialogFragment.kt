@@ -11,6 +11,7 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.isVisible
@@ -40,6 +41,11 @@ class AdbPairDialogFragment : DialogFragment() {
 
     private val viewModel: ViewModel by activityViewModels()
 
+    private val localNetworkPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) viewModel.startDiscovery()
+        }
+
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         val context = requireContext()
         binding = AdbPairDialogBinding.inflate(LayoutInflater.from(context))
@@ -58,6 +64,13 @@ class AdbPairDialogFragment : DialogFragment() {
     }
 
     private fun onDialogShow(dialog: AlertDialog) {
+        val perm = WadbAutoFetcher.localNetworkPermission()
+        if (perm != null && !WadbAutoFetcher.hasLocalNetworkPermission(dialog.context)) {
+            localNetworkPermissionLauncher.launch(perm)
+        } else {
+            viewModel.startDiscovery()
+        }
+
         binding.pairingCode.editText?.doAfterTextChanged {
             binding.pairingCode.error = null
         }
@@ -168,7 +181,7 @@ class ViewModel(application: Application) : AndroidViewModel(application) {
         _port.postValue(it.second)
     }
 
-    init {
+    fun startDiscovery() {
         adbMdns.start()
     }
 

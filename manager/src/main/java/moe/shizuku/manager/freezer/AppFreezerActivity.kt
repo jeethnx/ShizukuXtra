@@ -151,16 +151,23 @@ class AppFreezerActivity : AppBarActivity() {
     }
 
     private fun showAppActions(item: FreezerAppItem) {
-        val actions = if (item.isFrozen) {
+        val actions = if (item.isHidden) {
+            arrayOf(
+                "Unhide App (Restore to Launcher)",
+                "Force-Stop and Restrict Standby"
+            )
+        } else if (item.isFrozen) {
             arrayOf(
                 "Unfreeze / Resume App",
-                "Force-Stop & Restrict Standby"
+                "Hide App (Remove from Launcher completely)",
+                "Force-Stop and Restrict Standby"
             )
         } else {
             arrayOf(
                 "Soft Freeze (Suspend — keeps icon, 0% background)",
-                "Deep Freeze (Disable — hides icon & kills receivers)",
-                "Force-Stop & Restrict Standby Only"
+                "Deep Freeze (Disable — kills receivers)",
+                "Hide App (Remove from Launcher completely)",
+                "Force-Stop and Restrict Standby Only"
             )
         }
 
@@ -169,15 +176,22 @@ class AppFreezerActivity : AppBarActivity() {
             .setItems(actions) { _, which ->
                 lifecycleScope.launch {
                     progress.visibility = View.VISIBLE
-                    val res = if (item.isFrozen) {
+                    val res = if (item.isHidden) {
+                        when (which) {
+                            0 -> AppFreezerManager.hidePackage(item.packageName, hide = false)
+                            else -> AppFreezerManager.forceStopAndTrim(item.packageName)
+                        }
+                    } else if (item.isFrozen) {
                         when (which) {
                             0 -> AppFreezerManager.deepFreezePackage(item.packageName, freeze = false)
+                            1 -> AppFreezerManager.hidePackage(item.packageName, hide = true)
                             else -> AppFreezerManager.forceStopAndTrim(item.packageName)
                         }
                     } else {
                         when (which) {
                             0 -> AppFreezerManager.suspendPackage(item.packageName, suspend = true)
                             1 -> AppFreezerManager.deepFreezePackage(item.packageName, freeze = true)
+                            2 -> AppFreezerManager.hidePackage(item.packageName, hide = true)
                             else -> AppFreezerManager.forceStopAndTrim(item.packageName)
                         }
                     }
@@ -223,6 +237,10 @@ class AppFreezerActivity : AppBarActivity() {
             val primaryColor = resolveAttrColor(android.R.attr.colorPrimary)
             val secondaryColor = resolveAttrColor(android.R.attr.textColorSecondary)
             when {
+                item.isHidden -> {
+                    holder.badge.text = "HIDDEN"
+                    holder.badge.setTextColor(primaryColor)
+                }
                 item.isDisabled -> {
                     holder.badge.text = "DEEP FROZEN"
                     holder.badge.setTextColor(primaryColor)
@@ -242,11 +260,17 @@ class AppFreezerActivity : AppBarActivity() {
             }
 
             holder.btn.visibility = View.VISIBLE
-            holder.btn.text = if (item.isFrozen) "Unfreeze" else "Freeze"
+            holder.btn.text = when {
+                item.isHidden -> "Unhide"
+                item.isFrozen -> "Unfreeze"
+                else -> "Freeze"
+            }
             holder.btn.setOnClickListener {
                 lifecycleScope.launch {
                     progress.visibility = View.VISIBLE
-                    if (item.isFrozen) {
+                    if (item.isHidden) {
+                        AppFreezerManager.hidePackage(item.packageName, hide = false)
+                    } else if (item.isFrozen) {
                         AppFreezerManager.deepFreezePackage(item.packageName, freeze = false)
                     } else {
                         AppFreezerManager.suspendPackage(item.packageName, suspend = true)

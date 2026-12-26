@@ -279,7 +279,7 @@ object PrivilegeEscalator {
         val nice = kv["NICE"].orEmpty().ifBlank { "0" }
 
         val summary = buildString {
-            appendLine("Shizuku Xtra Priority & Integration Verified")
+            appendLine("Shizuku Xtra Priority and Integration Verified")
             appendLine("App PID: $myPid (UID $myUid) · Server PID: $srvPid")
             appendLine("Standby Bucket: $bucket")
             appendLine("Doze Whitelisted: $dozeOk · NetPolicy Exempt: $netpolOk")

@@ -59,10 +59,10 @@ data class KernelSnapshot(
         appendLine("Build      : $fullVersionString")
         appendLine("SELinux    : $selinuxMode · Entropy: $entropyAvail bits")
         appendLine()
-        appendLine("[Boot, Identity, LSM & File Descriptors]")
+        appendLine("[Boot, Identity, LSM and File Descriptors]")
         appendLine(bootIdentitySummary)
         appendLine()
-        appendLine("[GPU Clocks, Load & Memory]")
+        appendLine("[GPU Clocks, Load and Memory]")
         appendLine(gpuTelemetrySummary)
         appendLine()
         appendLine("[Memory, ZRAM & Buddy Allocator]")
@@ -74,40 +74,40 @@ data class KernelSnapshot(
         appendLine("[PSI Stalls]")
         appendLine(psiSummary)
         appendLine()
-        appendLine("[VM Paging & OOM Counters]")
+        appendLine("[VM Paging and OOM Counters]")
         appendLine(vmstatSummary)
         appendLine()
-        appendLine("[CPU Cores, Clusters & Scaling Governors]")
+        appendLine("[CPU Cores, Clusters and Scaling Governors]")
         appendLine(cpuFreqSummary)
         appendLine()
-        appendLine("[CPU Cache Hierarchy & Idle States]")
+        appendLine("[CPU Cache Hierarchy and Idle States]")
         appendLine(cpuCacheIdleSummary)
         appendLine()
-        appendLine("[Scheduler, CPU Stat & Top Interrupts]")
+        appendLine("[Scheduler, CPU Stat and Top Interrupts]")
         appendLine(cpuStatIrqSummary)
         appendLine()
-        appendLine("[Clocksources, HW RNG, SoftIRQs, DMA-BUF & Locks]")
+        appendLine("[Clocksources, HW RNG, SoftIRQs, DMA-BUF and Locks]")
         appendLine(clocksRngSoftirqSummary)
         appendLine()
-        appendLine("[CPU Frequency Policies & Thermal Cooling Devices]")
+        appendLine("[CPU Frequency Policies and Thermal Cooling Devices]")
         appendLine(coolingPolicySummary)
         appendLine()
-        appendLine("[Thermal Sensors & Throttling]")
+        appendLine("[Thermal Sensors and Throttling]")
         appendLine(thermalSummary)
         appendLine()
-        appendLine("[Hardware Crypto, Suspend & Wake Locks]")
+        appendLine("[Hardware Crypto, Suspend and Wake Locks]")
         appendLine(cryptoPowerSummary)
         appendLine()
-        appendLine("[Kernel Network Stack, TCP/BPF & Interfaces]")
+        appendLine("[Kernel Network Stack, TCP/BPF and Interfaces]")
         appendLine(networkStackSummary)
         appendLine()
-        appendLine("[Block I/O, Mounts & Loaded Modules]")
+        appendLine("[Block I/O, Mounts and Loaded Modules]")
         appendLine(storageModulesSummary)
         appendLine()
-        appendLine("[Kernel Hardening, Seccomp & Cgroups]")
+        appendLine("[Kernel Hardening, Seccomp and Cgroups]")
         appendLine(hardeningCgroupsSummary)
         appendLine()
-        appendLine("[Kernel Cmdline & Build Config Flags]")
+        appendLine("[Kernel Cmdline and Build Config Flags]")
         appendLine(cmdlineConfigSummary)
         appendLine()
         appendLine("[USB Gadget]")
@@ -124,7 +124,7 @@ data class KernelSnapshot(
         }
         if (dmesgAlerts.isNotEmpty()) {
             appendLine()
-            appendLine("[Kernel Faults & AVC Denials]")
+            appendLine("[Kernel Faults and AVC Denials]")
             dmesgAlerts.forEach { appendLine(it) }
         }
     }
@@ -548,7 +548,7 @@ object KernelTunerEngine {
         val cpuStatIrqFormatted = buildString {
             val stat = section("CPUSTAT")
             if (stat.isNotBlank()) {
-                appendLine("-- Scheduler & /proc/stat --")
+                appendLine("-- Scheduler and /proc/stat --")
                 appendLine(stat)
             }
             val irqs = section("IRQS")
@@ -557,7 +557,7 @@ object KernelTunerEngine {
                 appendLine("-- Top Hardware Interrupts (/proc/interrupts) --")
                 append(irqs)
             }
-        }.trim().ifBlank { "CPU stat & IRQ counters restricted" }
+        }.trim().ifBlank { "CPU stat and IRQ counters restricted" }
 
         val clocksRaw = section("CLOCKS")
         val clocksRngSoftirqFormatted = buildString {
@@ -578,7 +578,7 @@ object KernelTunerEngine {
                 appendLine("-- Software Interrupts (/proc/softirqs) --")
                 append(sirq)
             }
-        }.trim().ifBlank { "Clocksources, HW RNG & SoftIRQs restricted on this kernel" }
+        }.trim().ifBlank { "Clocksources, HW RNG and SoftIRQs restricted on this kernel" }
 
         val coolingRaw = section("COOLING")
         val coolingPolicyFormatted = buildString {
@@ -604,7 +604,7 @@ object KernelTunerEngine {
                 appendLine("-- Thermal Cooling Devices (Throttling State) --")
                 append(coolPart)
             }
-        }.trim().ifBlank { "CPU frequency policies & cooling devices restricted" }
+        }.trim().ifBlank { "CPU frequency policies and cooling devices restricted" }
 
         val gpuRaw = section("GPU")
         val gpuFormatted = buildString {
@@ -662,12 +662,12 @@ object KernelTunerEngine {
                 if (isNotEmpty()) appendLine("\n-- Android Thermal Service --")
                 append(thermalSvc)
             }
-        }.trim().ifBlank { "Thermal zones & service unavailable on this kernel" }
+        }.trim().ifBlank { "Thermal zones and service unavailable on this kernel" }
 
-        val cryptoPowerFormatted = section("CRYPTOPWR").ifBlank { "Crypto & suspend stats unavailable" }
+        val cryptoPowerFormatted = section("CRYPTOPWR").ifBlank { "Crypto and suspend stats unavailable" }
         val netStackFormatted = section("NETSTACK").ifBlank { "Kernel network stack sysctls unavailable" }
-        val storageModulesFormatted = section("STORMOD").ifBlank { "Block I/O & module sysfs unavailable" }
-        val hardeningFormatted = section("HARDENING").ifBlank { "Kernel hardening & cgroups unavailable" }
+        val storageModulesFormatted = section("STORMOD").ifBlank { "Block I/O and module sysfs unavailable" }
+        val hardeningFormatted = section("HARDENING").ifBlank { "Kernel hardening and cgroups unavailable" }
 
         val cmdlineRaw = section("CMDLINE")
         val cmdlineFormatted = buildString {
@@ -781,17 +781,17 @@ object KernelTunerEngine {
             vmstatSummary = "Start Shizuku for /proc/vmstat counters",
             vmSysctlSummary = "Start Shizuku for /proc/sys/vm sysctls",
             cpuFreqSummary = "Cores: ${Runtime.getRuntime().availableProcessors()} (start Shizuku for per-core clocks & governors)",
-            cpuCacheIdleSummary = "Start Shizuku for CPU cache & cpuidle telemetry",
-            cpuStatIrqSummary = "Start Shizuku for scheduler & IRQ telemetry",
-            clocksRngSoftirqSummary = "Start Shizuku for clocksources, HW RNG, SoftIRQs & DMA-BUF telemetry",
-            coolingPolicySummary = "Start Shizuku for CPU frequency policies & thermal cooling states",
-            gpuTelemetrySummary = "Start Shizuku for live GPU clocks & SurfaceFlinger telemetry",
+            cpuCacheIdleSummary = "Start Shizuku for CPU cache and cpuidle telemetry",
+            cpuStatIrqSummary = "Start Shizuku for scheduler and IRQ telemetry",
+            clocksRngSoftirqSummary = "Start Shizuku for clocksources, HW RNG, SoftIRQs and DMA-BUF telemetry",
+            coolingPolicySummary = "Start Shizuku for CPU frequency policies and thermal cooling states",
+            gpuTelemetrySummary = "Start Shizuku for live GPU clocks and SurfaceFlinger telemetry",
             thermalSummary = "Start Shizuku for thermal zones",
-            cryptoPowerSummary = "Start Shizuku for hardware crypto & wake locks",
+            cryptoPowerSummary = "Start Shizuku for hardware crypto and wake locks",
             networkStackSummary = "Start Shizuku for TCP/BPF/sockstat stack",
-            storageModulesSummary = "Start Shizuku for block I/O & kernel modules",
-            hardeningCgroupsSummary = "Start Shizuku for kernel hardening sysctls & cgroups",
-            cmdlineConfigSummary = "Start Shizuku for /proc/cmdline & build config",
+            storageModulesSummary = "Start Shizuku for block I/O and kernel modules",
+            hardeningCgroupsSummary = "Start Shizuku for kernel hardening sysctls and cgroups",
+            cmdlineConfigSummary = "Start Shizuku for /proc/cmdline and build config",
             usbState = "Shizuku required",
             usbFunctions = "Shizuku required",
             slabs = emptyList(),
@@ -818,7 +818,7 @@ object KernelTunerEngine {
             "pm trim-caches 512M 2>/dev/null; am kill-all 2>/dev/null; echo 'Trimmed app caches & reclaimed idle background RAM'"
         }
         val res = ShizukuShell.exec(cmd, timeoutMs = 15_000L)
-        DiagnosticsLogStore.record(TAG, "Kernel memory trim & compact (ok=${res.isSuccess})")
+        DiagnosticsLogStore.record(TAG, "Kernel memory trim and compact (ok=${res.isSuccess})")
         res
     }
 

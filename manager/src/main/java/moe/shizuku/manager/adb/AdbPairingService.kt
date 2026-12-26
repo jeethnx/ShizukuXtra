@@ -188,6 +188,7 @@ class AdbPairingService : Service() {
         if (success) {
             Log.i(tag, "Pair succeed")
             ShizukuSettings.setAdbPaired(true)
+            moe.shizuku.manager.about.AboutActivity.recordWadbLinked()
             moe.shizuku.manager.utils.DiagnosticsLogStore.record(tag, "Wireless ADB pairing succeeded; auto-starting Shizuku")
             stopSearch()
 

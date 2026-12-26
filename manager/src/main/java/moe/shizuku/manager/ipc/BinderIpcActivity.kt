@@ -335,7 +335,7 @@ class BinderIpcActivity : AppBarActivity() {
                 }
             }
             if (!isFinishing && !isDestroyed) {
-                showMonospaceDialog("Binderfs & Transaction Stats", report)
+                showMonospaceDialog("Binderfs and Transaction Stats", report)
             }
         }
     }

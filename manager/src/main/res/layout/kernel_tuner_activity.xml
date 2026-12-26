@@ -23,7 +23,7 @@
             android:layout_height="wrap_content"
             android:clickable="true"
             android:focusable="true"
-            app:cardCornerRadius="20dp"
+            app:cardCornerRadius="24dp"
             app:cardElevation="0dp"
             app:strokeWidth="0dp"
             app:cardBackgroundColor="?attr/colorSurfaceContainerHigh">
@@ -56,7 +56,7 @@
                     android:layout_marginTop="8dp"
                     android:fontFamily="monospace"
                     android:textSize="11.5sp"
-                    android:text="Inspecting kernel version, Boot ID, LSM stack, GKI build, uptime &amp; Verified Boot…" />
+                    android:text="Inspecting kernel version, Boot ID, LSM stack, GKI build, uptime and Verified Boot…" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -227,7 +227,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:layout_marginBottom="6dp"
-            android:text="CPU Frequency Policies &amp; Thermal Cooling Devices"
+            android:text="CPU Frequency Policies and Thermal Cooling Devices"
             android:textAppearance="?attr/textAppearanceTitleSmall"
             android:textStyle="bold" />
 
@@ -242,7 +242,7 @@
             android:fontFamily="monospace"
             android:padding="12dp"
             android:textSize="11.5sp"
-            android:text="Sampling cpufreq policy domains &amp; thermal cooling states…" />
+            android:text="Sampling cpufreq policy domains and thermal cooling states…" />
 
         <!-- CPU Cache Hierarchy & Idle States -->
         <TextView
@@ -266,7 +266,7 @@
             android:fontFamily="monospace"
             android:padding="12dp"
             android:textSize="11.5sp"
-            android:text="Sampling CPU cache topology &amp; deep idle states…" />
+            android:text="Sampling CPU cache topology and deep idle states…" />
 
         <!-- Clocksources, HW RNG, SoftIRQs, DMA-BUF & Binder -->
         <TextView
@@ -275,7 +275,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:layout_marginBottom="6dp"
-            android:text="Clocksources, HW RNG, SoftIRQs, DMA-BUF &amp; Binder"
+            android:text="Clocksources, HW RNG, SoftIRQs, DMA-BUF and Binder"
             android:textAppearance="?attr/textAppearanceTitleSmall"
             android:textStyle="bold" />
 
@@ -290,7 +290,7 @@
             android:fontFamily="monospace"
             android:padding="12dp"
             android:textSize="11.5sp"
-            android:text="Sampling clocksources, HW RNG, /proc/softirqs, DMA-BUF &amp; /dev/binderfs…" />
+            android:text="Sampling clocksources, HW RNG, /proc/softirqs, DMA-BUF and /dev/binderfs…" />
 
         <!-- Hardware Crypto, Suspend & Wake Locks -->
         <TextView
@@ -323,7 +323,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:layout_marginBottom="6dp"
-            android:text="Kernel Network Stack, TCP/BPF, Conntrack &amp; Sockets"
+            android:text="Kernel Network Stack, TCP/BPF, Conntrack and Sockets"
             android:textAppearance="?attr/textAppearanceTitleSmall"
             android:textStyle="bold" />
 
@@ -410,7 +410,7 @@
             android:fontFamily="monospace"
             android:padding="12dp"
             android:textSize="11.5sp"
-            android:text="Sampling /proc/cmdline &amp; /proc/config.gz hardening flags…" />
+            android:text="Sampling /proc/cmdline and /proc/config.gz hardening flags…" />
 
         <!-- USB Gadget Role Card -->
         <com.google.android.material.card.MaterialCardView
@@ -420,7 +420,7 @@
             android:layout_marginTop="16dp"
             android:clickable="true"
             android:focusable="true"
-            app:cardCornerRadius="18dp"
+            app:cardCornerRadius="24dp"
             app:cardElevation="0dp"
             app:strokeWidth="0dp"
             app:cardBackgroundColor="?attr/colorSurfaceContainerLow">

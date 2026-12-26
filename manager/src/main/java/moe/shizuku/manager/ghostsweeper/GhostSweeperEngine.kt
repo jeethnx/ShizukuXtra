@@ -54,7 +54,7 @@ object GhostSweeperEngine {
         if (!ShizukuShell.isAvailable()) {
             return@withContext GhostSweepSnapshot(
                 headline = "Shizuku Offline",
-                subline = "Start Shizuku to scan ghost packages, orphaned /Android/data & OBB dirs, and hibernated apps.",
+                subline = "Start Shizuku to scan ghost packages, orphaned /Android/data and OBB dirs, and hibernated apps.",
                 items = emptyList()
             )
         }
@@ -131,7 +131,7 @@ object GhostSweeperEngine {
                     title = dir,
                     target = fullPath,
                     badge = "ORPHAN DATA",
-                    detail = "Leftover folder at $fullPath. Tap to view files inside & delete."
+                    detail = "Leftover folder at $fullPath. Tap to view files inside and delete."
                 )
             )
         }
@@ -147,7 +147,7 @@ object GhostSweeperEngine {
                     title = dir,
                     target = fullPath,
                     badge = "ORPHAN OBB",
-                    detail = "Leftover OBB folder at $fullPath. Tap to view files inside & delete."
+                    detail = "Leftover OBB folder at $fullPath. Tap to view files inside and delete."
                 )
             )
         }
@@ -160,7 +160,7 @@ object GhostSweeperEngine {
                     title = pkg,
                     target = pkg,
                     badge = "HIBERNATED",
-                    detail = "App currently auto-hibernated by Android OS. Tap to inspect & wake."
+                    detail = "App currently auto-hibernated by Android OS. Tap to inspect and wake."
                 )
             )
         }
@@ -177,7 +177,7 @@ object GhostSweeperEngine {
                         title = name,
                         target = fullPath,
                         badge = "TMP FILE",
-                        detail = "Stale temporary file at $fullPath. Tap to inspect & delete."
+                        detail = "Stale temporary file at $fullPath. Tap to inspect and delete."
                     )
                 )
             }
@@ -349,7 +349,7 @@ object GhostSweeperEngine {
             if (removeItem(it).first) removed++
         }
         ShizukuShell.exec("pm trim-caches 4G 2>/dev/null")
-        "Swept $removed orphan folder(s)/temp file(s) & trimmed system caches"
+        "Swept $removed orphan folder(s)/temp file(s) and trimmed system caches"
     }
 
     suspend fun quickScanSummary(): String {

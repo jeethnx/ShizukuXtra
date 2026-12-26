@@ -31,6 +31,8 @@ object AdbStarter {
             command(cmd) { log?.invoke(String(it)) }
         }
 
+        var succeeded = false
+        var activePort = port
         try {
             ShizukuStateMachine.set(ShizukuStateMachine.State.STARTING)
             log?.invoke("Starting with wireless adb...\n")
@@ -42,7 +44,6 @@ object AdbStarter {
                         else throw AdbKeyException(it)
                     }
 
-                var activePort = port
                 val tcpMode = ShizukuSettings.getTcpMode()
                 val tcpPort = ShizukuSettings.getTcpPort()
                 if (tcpMode && activePort != tcpPort) {
@@ -69,8 +70,11 @@ object AdbStarter {
                     client.runCommand("shell:${Starter.internalCommand}")
                 }
             }
+            succeeded = true
+            WadbAutoFetcher.cachePort(activePort)
         } finally {
-            if (!ShizukuSettings.getKeepWirelessAdbEnabled() &&
+            if (succeeded &&
+                !ShizukuSettings.getKeepWirelessAdbEnabled() &&
                 context.checkSelfPermission(WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
             ) {
                 runCatching {
@@ -84,8 +88,10 @@ object AdbStarter {
         runCatching {
             val cr = context.contentResolver
             if (context.checkSelfPermission(WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED) {
-                Settings.Global.putInt(cr, Settings.Global.ADB_ENABLED, 1)
-                Settings.Global.putLong(cr, "adb_allowed_connection_time", 0L)
+                runCatching {
+                    Settings.Global.putInt(cr, Settings.Global.ADB_ENABLED, 1)
+                    Settings.Global.putLong(cr, "adb_allowed_connection_time", 0L)
+                }
             }
 
             val adbEnabled = Settings.Global.getInt(cr, Settings.Global.ADB_ENABLED, 0)

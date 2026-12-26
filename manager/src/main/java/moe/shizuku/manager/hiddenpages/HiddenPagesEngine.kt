@@ -55,8 +55,8 @@ object HiddenPagesEngine {
     // Cross-OEM metadata dictionary used to enrich dynamically discovered codes AND provide curated fallbacks
     private val KNOWN_SECRET_CODES: Map<String, KnownCodeMeta> = linkedMapOf(
         "4636" to KnownCodeMeta(
-            "Phone Info & Radio Testing",
-            "Preferred 5G/LTE network types, IMS status, signal dBm & usage stats",
+            "Phone Info and Radio Testing",
+            "Preferred 5G/LTE network types, IMS status, signal dBm and usage stats",
             listOf(
                 "com.android.phone/.settings.RadioInfo",
                 "com.android.settings/.RadioInfo",
@@ -66,31 +66,31 @@ object HiddenPagesEngine {
         ),
         "426" to KnownCodeMeta(
             "FCM Push Diagnostics",
-            "Inspect Google Firebase Cloud Messaging socket, heartbeats & push events",
+            "Inspect Google Firebase Cloud Messaging socket, heartbeats and push events",
             listOf("com.google.android.gms/.gcm.GcmDiagnostics")
         ),
         "2432546" to KnownCodeMeta(
             "Google Play Services Check-in",
             "Force immediate Google Play Services device checkin trigger"
         ),
-        "2846" to KnownCodeMeta("Android Bugreport / Diagnostics", "Trigger system diagnostics & telemetry check"),
+        "2846" to KnownCodeMeta("Android Bugreport / Diagnostics", "Trigger system diagnostics and telemetry check"),
         "0011" to KnownCodeMeta(
             "Samsung ServiceMode",
-            "Live 5G NR / LTE carrier aggregation, PCI, RSRP & channel telemetry",
+            "Live 5G NR / LTE carrier aggregation, PCI, RSRP and channel telemetry",
             listOf("com.sec.android.RilServiceModeApp/.ServiceModeApp", "com.sec.android.app.servicemodeapp/.ServiceModeApp"),
             restricted = true,
             oem = OemFamily.SAMSUNG_ONEUI
         ),
         "0*" to KnownCodeMeta(
             "Samsung Hardware Diagnostic",
-            "Display, touch digitizer, sensors, vibration, speaker & camera tests",
+            "Display, touch digitizer, sensors, vibration, speaker and camera tests",
             listOf("com.sec.android.app.hwmoduletest/.HwModuleTest"),
             restricted = true,
             oem = OemFamily.SAMSUNG_ONEUI
         ),
         "9900" to KnownCodeMeta(
             "Samsung SysDump",
-            "Kernel dumpstate, modem debug level, battery stats reset & silent logging",
+            "Kernel dumpstate, modem debug level, battery stats reset and silent logging",
             listOf("com.sec.android.app.servicemodeapp/.SysDump"),
             restricted = true,
             oem = OemFamily.SAMSUNG_ONEUI
@@ -104,7 +104,7 @@ object HiddenPagesEngine {
         ),
         "2263" to KnownCodeMeta(
             "RF Band Selection",
-            "Lock or inspect specific LTE & 5G NR cellular bands",
+            "Lock or inspect specific LTE and 5G NR cellular bands",
             listOf(
                 "com.samsung.android.app.telephonyui/.hiddennetworksetting.MainActivity",
                 "com.sec.android.RilServiceModeApp/.ServiceModeApp"
@@ -114,33 +114,33 @@ object HiddenPagesEngine {
         ),
         "0228" to KnownCodeMeta(
             "Battery Fuel Gauge Status",
-            "Voltage mV, ADC readings & fuel-gauge recalibration",
+            "Voltage mV, ADC readings and fuel-gauge recalibration",
             listOf("com.sec.android.app.servicemodeapp/.BatteryStatus"),
             restricted = true,
             oem = OemFamily.SAMSUNG_ONEUI
         ),
         "2663" to KnownCodeMeta(
             "Touchscreen Firmware",
-            "TSP / digitizer firmware version & check",
+            "TSP / digitizer firmware version and check",
             listOf("com.sec.android.app.factorykeystring/.TspFirmware"),
             restricted = true,
             oem = OemFamily.SAMSUNG_ONEUI
         ),
         "7353" to KnownCodeMeta(
             "Quick Hardware Test Menu",
-            "Rapid audio, vibration, camera, Bluetooth & sensor test list",
+            "Rapid audio, vibration, camera, Bluetooth and sensor test list",
             restricted = true,
             oem = OemFamily.SAMSUNG_ONEUI
         ),
         "3646633" to KnownCodeMeta(
             "MediaTek EngineerMode",
-            "MTK telephony, connectivity, baseband & hardware engineer menu",
+            "MTK telephony, connectivity, baseband and hardware engineer menu",
             listOf("com.mediatek.engineermode/.EngineerMode"),
             restricted = true
         ),
         "6484" to KnownCodeMeta(
             "Xiaomi CIT Hardware Test",
-            "Factory CIT sensor, display & component test suite",
+            "Factory CIT sensor, display and component test suite",
             listOf("com.miui.cit/.CitLauncherActivity"),
             restricted = true,
             oem = OemFamily.XIAOMI_HYPEROS
@@ -164,14 +164,14 @@ object HiddenPagesEngine {
         ),
         "808" to KnownCodeMeta(
             "OnePlus / OPPO Engineering Mode",
-            "Manual hardware, RF & sensor testing suite",
+            "Manual hardware, RF and sensor testing suite",
             listOf("com.oplus.engineermode/.EngineerModeMain", "com.oneplus.factorymode/.ManualTest"),
             restricted = true,
             oem = OemFamily.OPLUS_COLOROS
         ),
         "899" to KnownCodeMeta(
             "ColorOS / OxygenOS Engineer Menu",
-            "Full PCB, software version, GPS & manual factory test",
+            "Full PCB, software version, GPS and manual factory test",
             listOf("com.oplus.engineermode/.EngineerModeMain"),
             restricted = true,
             oem = OemFamily.OPLUS_COLOROS
@@ -185,39 +185,39 @@ object HiddenPagesEngine {
         ),
         "7378423" to KnownCodeMeta(
             "Sony Service Menu (*#*#SERVICE#*#*)",
-            "Sony Xperia Service Info, Service Tests & Customization",
+            "Sony Xperia Service Info, Service Tests and Customization",
             listOf("com.sonyericsson.android.servicemenu/.ServiceMainMenu"),
             restricted = true,
             oem = OemFamily.SONY
         ),
         "7287" to KnownCodeMeta(
-            "Pixel Repair & Diagnostics",
+            "Pixel Repair and Diagnostics",
             "Google Pixel official hardware diagnostics suite",
             oem = OemFamily.GOOGLE_PIXEL
         ),
         "2846579" to KnownCodeMeta(
             "HONOR / Huawei ProjectMenu",
-            "Background settings, veneer info & network diagnostics",
+            "Background settings, veneer info and network diagnostics",
             restricted = true,
             oem = OemFamily.HONOR_HUAWEI
         ),
         "558" to KnownCodeMeta(
             "vivo / iQOO Factory Test",
-            "Engineering test & calibration menu",
+            "Engineering test and calibration menu",
             restricted = true,
             oem = OemFamily.VIVO_IQOO
         ),
         "9434" to KnownCodeMeta(
             "Nothing Diagnostics Menu",
-            "Nothing OS Glyph, display & sensor diagnostic menu",
+            "Nothing OS Glyph, display and sensor diagnostic menu",
             oem = OemFamily.NOTHING
         )
     )
 
     val CURATED_SYSTEM_PAGES: List<HiddenPageEntry> = listOf(
         HiddenPageEntry(
-            title = "Notification History & Hidden Log",
-            subtitle = "View dismissed, silent & snoozed notifications directly",
+            title = "Notification History and Hidden Log",
+            subtitle = "View dismissed, silent and snoozed notifications directly",
             type = HiddenEntryType.SYSTEM_PAGE,
             intentAction = "android.settings.NOTIFICATION_HISTORY",
             fallbackComponents = listOf(
@@ -227,7 +227,7 @@ object HiddenPagesEngine {
         ),
         HiddenPageEntry(
             title = "SystemUI Tuner / Demo Mode",
-            subtitle = "Hidden AOSP status bar & Do Not Disturb tuner",
+            subtitle = "Hidden AOSP status bar and Do Not Disturb tuner",
             type = HiddenEntryType.SYSTEM_PAGE,
             component = "com.android.systemui/.DemoMode",
             fallbackComponents = listOf("com.android.systemui/.tuner.TunerActivity"),
@@ -248,7 +248,7 @@ object HiddenPagesEngine {
         ),
         HiddenPageEntry(
             title = "Running Services & RAM Usage",
-            subtitle = "Inspect live cached & active system services memory breakdown",
+            subtitle = "Inspect live cached and active system services memory breakdown",
             type = HiddenEntryType.SYSTEM_PAGE,
             component = "com.android.settings/.Settings\$RunningServicesActivity",
             fallbackComponents = listOf("com.android.settings/.RunningServices"),
@@ -262,21 +262,21 @@ object HiddenPagesEngine {
             isRestricted = true
         ),
         HiddenPageEntry(
-            title = "Device Diagnostics & Test Menu",
-            subtitle = "Android 15/16 built-in Device Diagnostics (battery health & screen test)",
+            title = "Device Diagnostics and Test Menu",
+            subtitle = "Android 15/16 built-in Device Diagnostics (battery health and screen test)",
             type = HiddenEntryType.SYSTEM_PAGE,
             component = "com.android.devicediagnostics/.MainActivity",
             fallbackComponents = listOf("com.android.settings/.Settings\$DeviceDiagnosticsActivity")
         ),
         HiddenPageEntry(
-            title = "App Standby & Usage Access",
-            subtitle = "Special usage access & restricted background controls",
+            title = "App Standby and Usage Access",
+            subtitle = "Special usage access and restricted background controls",
             type = HiddenEntryType.SYSTEM_PAGE,
             intentAction = "android.settings.USAGE_ACCESS_SETTINGS"
         ),
         HiddenPageEntry(
             title = "Samsung Band / Hidden Network Settings",
-            subtitle = "One UI hidden 5G/LTE band & network mode switcher",
+            subtitle = "One UI hidden 5G/LTE band and network mode switcher",
             type = HiddenEntryType.SYSTEM_PAGE,
             component = "com.samsung.android.app.telephonyui/.hiddennetworksetting.MainActivity",
             fallbackComponents = listOf("com.android.phone/.settings.RadioInfo"),
@@ -284,8 +284,8 @@ object HiddenPagesEngine {
             targetOem = OemFamily.SAMSUNG_ONEUI
         ),
         HiddenPageEntry(
-            title = "Xiaomi Hidden Settings & Radio Info",
-            subtitle = "HyperOS / MIUI hidden hardware, battery & network controls",
+            title = "Xiaomi Hidden Settings and Radio Info",
+            subtitle = "HyperOS / MIUI hidden hardware, battery and network controls",
             type = HiddenEntryType.SYSTEM_PAGE,
             component = "com.android.phone/.settings.RadioInfo",
             fallbackComponents = listOf("com.miui.cit/.CitLauncherActivity"),
@@ -294,7 +294,7 @@ object HiddenPagesEngine {
         ),
         HiddenPageEntry(
             title = "Oplus / OnePlus Engineer Mode",
-            subtitle = "Hidden ColorOS / OxygenOS factory diagnostic & RF controls",
+            subtitle = "Hidden ColorOS / OxygenOS factory diagnostic and RF controls",
             type = HiddenEntryType.SYSTEM_PAGE,
             component = "com.oplus.engineermode/.EngineerModeMain",
             fallbackComponents = listOf("com.oneplus.factorymode/.ManualTest"),

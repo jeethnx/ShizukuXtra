@@ -49,7 +49,7 @@
             style="@style/DialogCard"
             android:layout_marginTop="8dp"
             android:visibility="gone"
-            app:cardBackgroundColor="?colorErrorContainer"
+            app:cardBackgroundColor="?colorErrorContainer" app:cardCornerRadius="24dp" app:cardElevation="0dp"
             tools:visibility="visible">
 
             <ImageView

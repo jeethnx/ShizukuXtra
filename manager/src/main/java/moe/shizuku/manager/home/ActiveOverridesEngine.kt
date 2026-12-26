@@ -284,9 +284,9 @@ object ActiveOverridesEngine {
                     iconRes = R.drawable.ic_refresh_lines_24,
                     label = if (appRefreshRunning) "Scanning" else "Refresh",
                     detail = when {
-                        appRefreshRunning -> "Refreshing app & running all system audits and health checks…"
-                        refreshVerdict != null -> "Last scan: Refreshed · Rescanned · $refreshVerdict · Tap to rescan"
-                        else -> "Tap to refresh app & run all system audits and health checks"
+                        appRefreshRunning -> "Refreshing app and running all system audits and health checks…"
+                        refreshVerdict != null -> "Last scan: Refreshed · $refreshVerdict · Tap to rescan"
+                        else -> "Tap to refresh app and run all system audits and health checks"
                     },
                     isActive = appRefreshRunning,
                     isOutlineWhiteOnly = false,

@@ -26,13 +26,15 @@ import kotlinx.coroutines.launch
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.app.AppBarActivity
+import moe.shizuku.manager.firewall.FirewallManager
+import moe.shizuku.manager.firewall.NetUsageEngine
 import moe.shizuku.manager.rish.RishTerminalActivity
 import moe.shizuku.manager.utils.ShizukuShell
 import java.util.Locale
 
 class BatteryMonitorActivity : AppBarActivity() {
 
-    private enum class Tab { DRAINERS, WAKELOCKS, WHITELIST }
+    private enum class Tab { DRAINERS, HEALTH_STATS, DATA_USAGE, WAKELOCKS, WHITELIST }
 
     private lateinit var levelPct: TextView
     private lateinit var statusLine: TextView
@@ -57,7 +59,9 @@ class BatteryMonitorActivity : AppBarActivity() {
         val detail: String,
         val badge: String,
         val packageName: String,
-        val isWarning: Boolean = false
+        val isWarning: Boolean = false,
+        val uid: Int = -1,
+        val isBlocked: Boolean = false
     )
 
     private val rows = mutableListOf<RowItem>()
@@ -145,6 +149,8 @@ class BatteryMonitorActivity : AppBarActivity() {
 
         tabGroup.setOnCheckedStateChangeListener { _, checkedIds ->
             currentTab = when (checkedIds.firstOrNull()) {
+                R.id.bat_chip_health -> Tab.HEALTH_STATS
+                R.id.bat_chip_data -> Tab.DATA_USAGE
                 R.id.bat_chip_wakelocks -> Tab.WAKELOCKS
                 R.id.bat_chip_whitelist -> Tab.WHITELIST
                 else -> Tab.DRAINERS
@@ -181,7 +187,7 @@ class BatteryMonitorActivity : AppBarActivity() {
 
     private fun reloadAll() {
         progressBar.visibility = View.VISIBLE
-        listSummary.text = "Reading hardware & batterystats via Shizuku…"
+        listSummary.text = "Reading hardware and batterystats via Shizuku…"
         lifecycleScope.launch {
             val full = BatteryMonitorEngine.loadFullReport(applicationContext)
             report = full
@@ -236,11 +242,45 @@ class BatteryMonitorActivity : AppBarActivity() {
                             detail = d.detail.ifEmpty { if (d.isSystem) "System component" else "User app" },
                             badge = String.format(Locale.US, "%.1f mAh", d.estimatedMah),
                             packageName = d.packageName,
-                            isWarning = d.estimatedMah >= 50.0
+                            isWarning = d.estimatedMah >= 50.0,
+                            uid = d.uid
                         )
                     )
                 }
                 listSummary.text = "${rows.size} power consumers since last full charge · tap to restrict"
+            }
+            Tab.HEALTH_STATS -> {
+                for (m in rep.expandedHealthStats) {
+                    rows.add(
+                        RowItem(
+                            title = m.title,
+                            subtitle = m.subtitle,
+                            detail = m.detail,
+                            badge = m.badge,
+                            packageName = "",
+                            isWarning = m.isWarning
+                        )
+                    )
+                }
+                listSummary.text = "${rows.size} deep hardware health and batterystats metrics collected"
+            }
+            Tab.DATA_USAGE -> {
+                for (u in rep.dataConsumers) {
+                    val blockTag = if (u.isBlocked) " · FIREWALL BLOCKED" else ""
+                    rows.add(
+                        RowItem(
+                            title = u.appLabel,
+                            subtitle = "${u.packageName}$blockTag",
+                            detail = "Wi-Fi ${NetUsageEngine.formatBytes(u.wifiBytes)} · Mobile ${NetUsageEngine.formatBytes(u.mobileBytes)}",
+                            badge = NetUsageEngine.formatBytes(u.totalBytes),
+                            packageName = u.packageName,
+                            isWarning = u.isBlocked,
+                            uid = u.uid,
+                            isBlocked = u.isBlocked
+                        )
+                    )
+                }
+                listSummary.text = "${rows.size} top network data consumers (netstats) · tap to block or restrict"
             }
             Tab.WAKELOCKS -> {
                 for (w in rep.wakeLocks) {
@@ -263,7 +303,7 @@ class BatteryMonitorActivity : AppBarActivity() {
                         RowItem(
                             title = desc,
                             subtitle = pkg,
-                            detail = "Exempt from Android Deep Doze & background standby limits",
+                            detail = "Exempt from Android Deep Doze and background standby limits",
                             badge = "EXEMPT",
                             packageName = pkg,
                             isWarning = false
@@ -277,20 +317,29 @@ class BatteryMonitorActivity : AppBarActivity() {
     }
 
     private fun onRowClick(row: RowItem) {
+        if (currentTab == Tab.HEALTH_STATS) {
+            Toast.makeText(this, "${row.title}: ${row.badge}", Toast.LENGTH_SHORT).show()
+            return
+        }
         val pkg = row.packageName
         if (!pkg.contains('.') || pkg == packageName) {
             Toast.makeText(this, "${row.title}: system/protected entry", Toast.LENGTH_SHORT).show()
             return
         }
-        val actions = if (currentTab == Tab.WHITELIST) {
-            arrayOf(
+        val actions = when (currentTab) {
+            Tab.WHITELIST -> arrayOf(
                 "Remove from Doze Whitelist",
                 "Restrict App Drain",
                 "Force Stop App",
                 "Inspect in Terminal"
             )
-        } else {
-            arrayOf(
+            Tab.DATA_USAGE -> arrayOf(
+                if (row.isBlocked) "Unblock in Firewall" else "Block Internet in Firewall",
+                "Restrict App Battery Drain",
+                "Force Stop App",
+                "Inspect Battery Stats in Terminal"
+            )
+            else -> arrayOf(
                 "Restrict App Drain",
                 "Force Stop App",
                 "Add to Doze Whitelist",
@@ -301,16 +350,23 @@ class BatteryMonitorActivity : AppBarActivity() {
         MaterialAlertDialogBuilder(this)
             .setTitle(row.title)
             .setItems(actions) { _, which ->
-                if (currentTab == Tab.WHITELIST) {
-                    when (which) {
+                when (currentTab) {
+                    Tab.WHITELIST -> when (which) {
                         0 -> runAction("Removed from Doze whitelist") { BatteryMonitorEngine.toggleDozeWhitelist(pkg, false) }
                         1 -> runAction("Restricted $pkg") { BatteryMonitorEngine.restrictDrainingApp(pkg) }
                         2 -> runAction("Force-stopped $pkg") { ShizukuShell.exec("am force-stop ${ShizukuShell.shellQuote(pkg)}") }
                         3 -> startActivity(RishTerminalActivity.createIntent(this, "dumpsys batterystats --charged $pkg | head -n 60"))
                     }
-                } else {
-                    when (which) {
-                        0 -> runAction("Restricted standby & WakeLock for $pkg") { BatteryMonitorEngine.restrictDrainingApp(pkg) }
+                    Tab.DATA_USAGE -> when (which) {
+                        0 -> runAction(if (row.isBlocked) "Unblocked ${row.title}" else "Blocked ${row.title} in Firewall") {
+                            FirewallManager.setPackageBlocked(applicationContext, pkg, row.uid, !row.isBlocked)
+                        }
+                        1 -> runAction("Restricted standby and WakeLock for $pkg") { BatteryMonitorEngine.restrictDrainingApp(pkg) }
+                        2 -> runAction("Force-stopped $pkg") { ShizukuShell.exec("am force-stop ${ShizukuShell.shellQuote(pkg)}") }
+                        3 -> startActivity(RishTerminalActivity.createIntent(this, "dumpsys batterystats --charged $pkg | head -n 60"))
+                    }
+                    else -> when (which) {
+                        0 -> runAction("Restricted standby and WakeLock for $pkg") { BatteryMonitorEngine.restrictDrainingApp(pkg) }
                         1 -> runAction("Force-stopped $pkg") { ShizukuShell.exec("am force-stop ${ShizukuShell.shellQuote(pkg)}") }
                         2 -> runAction("Added $pkg to Doze whitelist") { BatteryMonitorEngine.toggleDozeWhitelist(pkg, true) }
                         3 -> startActivity(RishTerminalActivity.createIntent(this, "dumpsys batterystats --charged $pkg | head -n 60"))

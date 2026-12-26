@@ -68,7 +68,7 @@ class FreezerTileService : TileService() {
         val running = ShizukuShell.isAvailable()
         tile.state = if (running && count > 0) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            tile.subtitle = if (count > 0) "$count managed · Hibernate" else "Tap to trim & stop"
+            tile.subtitle = if (count > 0) "$count managed · Hibernate" else "Tap to trim and stop"
         }
         tile.updateTile()
     }

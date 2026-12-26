@@ -100,7 +100,7 @@
         <Preference
             android:key="action_emergency_kill_switch"
             android:title="Emergency Kill Switch"
-            android:summary="Halt all app functions, monitors, workers, firewall/proxy overrides &amp; daemon" />
+            android:summary="Halt all app functions, monitors, workers, firewall/proxy overrides and daemon" />
 
         <moe.shizuku.manager.settings.MaterialSliderPreference
             android:defaultValue="30"
@@ -176,6 +176,17 @@
             android:title="@string/settings_debloater_hardened"
             android:summary="@string/settings_debloater_hardened_summary"
             android:defaultValue="true" />
+
+        <SwitchPreferenceCompat
+            android:key="auto_dns_override_enabled"
+            android:title="@string/settings_auto_dns_override"
+            android:summary="@string/settings_auto_dns_override_summary"
+            android:defaultValue="false" />
+
+        <rikka.preference.SimpleMenuPreference
+            android:key="preferred_dns_preset_id"
+            android:defaultValue="adguard"
+            android:title="@string/settings_preferred_dns_profile" />
 
         <SwitchPreferenceCompat
             android:key="auto_harden_privacy_on_connect"
@@ -262,6 +273,15 @@
         android:key="category_ui"
         android:title="@string/settings_user_interface">
 
+        <moe.shizuku.manager.settings.AppIconPreviewPreference
+            android:key="action_app_icon" />
+
+        <SwitchPreferenceCompat
+            android:key="auto_match_icon_theme"
+            android:defaultValue="false"
+            android:title="Auto-Match Icon with Theme"
+            android:summary="Automatically switch the launcher icon whenever you change the app color theme" />
+
         <rikka.preference.SimpleMenuPreference
             android:defaultValue="shizuku"
             android:entries="@array/accent_palette_entries"
@@ -287,6 +307,14 @@
             android:key="black_night_theme"
             android:summary="@string/settings_black_night_theme_summary"
             android:title="@string/settings_black_night_theme" />
+
+        <rikka.preference.SimpleMenuPreference
+            android:defaultValue="system"
+            android:entries="@array/ui_font_entries"
+            android:entryValues="@array/ui_font_values"
+            android:key="ui_font"
+            android:summary="%s"
+            android:title="App Font" />
 
         <Preference
             android:key="action_manage_home_sections"
@@ -316,6 +344,29 @@
             android:defaultValue="true"
             android:title="App Haptic Feedback"
             android:summary="Subtle tactile feedback on buttons, section headers, and controls" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        android:key="category_app_security"
+        android:title="App Lock and Privacy">
+
+        <SwitchPreferenceCompat
+            android:key="app_lock_enabled"
+            android:defaultValue="false"
+            android:title="Biometric / PIN App Lock"
+            android:summary="Require PIN or biometrics to enter Shizuku Xtra; wrong PIN silently opens classic Standard Shizuku" />
+
+        <Preference
+            android:key="action_set_app_lock_pin"
+            android:title="Set or Change App Lock PIN"
+            android:summary="Configure your private unlock PIN (wrong PIN opens Standard Shizuku)" />
+
+        <SwitchPreferenceCompat
+            android:key="app_lock_biometric"
+            android:defaultValue="true"
+            android:title="Unlock with Biometrics"
+            android:summary="Allow fingerprint or face unlock alongside your PIN" />
 
     </PreferenceCategory>
 
@@ -432,6 +483,17 @@
             android:key="legacy_pairing"
             android:summary="@string/settings_legacy_pairing_summary"
             android:title="@string/settings_legacy_pairing" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        android:key="category_about_info"
+        android:title="About">
+
+        <Preference
+            android:key="action_open_about"
+            android:title="About"
+            android:summary="App info, Shell 2000 report and official links" />
 
     </PreferenceCategory>
 

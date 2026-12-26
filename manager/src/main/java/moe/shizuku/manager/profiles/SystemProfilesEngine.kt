@@ -45,10 +45,10 @@ object SystemProfilesEngine {
             iconRes = R.drawable.ic_system_profiles_24,
             tagline = "Cleanly revert all profile overrides back to your saved pre-profile baseline.",
             actionsSummary = listOf(
-                "Restore original animation scales, refresh rate & fixed performance mode",
-                "Restore original Battery Saver, Deep Doze, background data & screen timeout",
-                "Restore original Private DNS, telemetry, radio scans & captive portal",
-                "Restore original Monochrome display, DND & heads-up notifications"
+                "Restore original animation scales, refresh rate and fixed performance mode",
+                "Restore original Battery Saver, Deep Doze, background data and screen timeout",
+                "Restore original Private DNS, telemetry, radio scans and captive portal",
+                "Restore original Monochrome display, DND and heads-up notifications"
             )
         ),
         GAMING(
@@ -56,12 +56,12 @@ object SystemProfilesEngine {
             title = "Gaming",
             shortLabel = "Gaming",
             iconRes = R.drawable.ic_privilege_bolt_24,
-            tagline = "Fixed performance mode, native max Hz lock, 0.25x animations, zero popups & RAM/cache purge.",
+            tagline = "Fixed performance mode, native max Hz lock, 0.25x animations, zero popups and RAM/cache purge.",
             actionsSummary = listOf(
-                "Enable Android Fixed Performance Mode (CPU/GPU sustained clocks) & disable Battery Saver",
-                "Lock display to device maximum supported refresh rate & set 0.25x animations",
-                "Disable Phantom Process Killer & silence distracting heads-up banners",
-                "Purge cached background processes, trim 512MB caches & hibernate managed freezer apps"
+                "Enable Android Fixed Performance Mode (CPU/GPU sustained clocks) and disable Battery Saver",
+                "Lock display to device maximum supported refresh rate and set 0.25x animations",
+                "Disable Phantom Process Killer and silence distracting heads-up banners",
+                "Purge cached background processes, trim 512MB caches and hibernate managed freezer apps"
             )
         ),
         BATTERY(
@@ -69,11 +69,11 @@ object SystemProfilesEngine {
             title = "Battery Ultra",
             shortLabel = "Battery",
             iconRes = R.drawable.ic_battery_monitor_24,
-            tagline = "Sticky Battery Saver, 60Hz cap, Deep Doze, background data restriction & zero passive scans.",
+            tagline = "Sticky Battery Saver, 60Hz cap, Deep Doze, background data restriction and zero passive scans.",
             actionsSummary = listOf(
-                "Enable Sticky Battery Saver (low_power + low_power_sticky) & trigger Deep Doze",
-                "Cap refresh rate to 60Hz, set 0.5x animations & 30s screen-off timeout",
-                "Restrict OS background metered data & disable Wi-Fi/BLE passive scanning",
+                "Enable Sticky Battery Saver (low_power + low_power_sticky) and trigger Deep Doze",
+                "Cap refresh rate to 60Hz, set 0.5x animations and 30s screen-off timeout",
+                "Restrict OS background metered data and disable Wi-Fi/BLE passive scanning",
                 "Hibernate managed App Freezer list to eliminate background wakeups"
             )
         ),
@@ -82,12 +82,12 @@ object SystemProfilesEngine {
             title = "Privacy Lockdown",
             shortLabel = "Privacy",
             iconRes = R.drawable.ic_privacy_24,
-            tagline = "Quad9 DoT DNS, ad/telemetry kill, silent radios, hardened firewall & clipboard shield.",
+            tagline = "Ad/telemetry kill, silent radios, hardened firewall and clipboard shield (+ optional DoT DNS).",
             actionsSummary = listOf(
-                "Enforce encrypted Private DNS (dns.quad9.net)",
-                "Disable ad tracking, OS error uploads, activity logs & content capture",
-                "Disable Wi-Fi/BLE always-on scanning, Wi-Fi wakeup & captive portal pings",
-                "Re-enforce Native Firewall rules & block background clipboard reads (keeps Wireless ADB safe)"
+                "Enforce encrypted Private DNS (only when Automatic DNS overrides is enabled in Settings)",
+                "Disable ad tracking, OS error uploads, activity logs and content capture",
+                "Disable Wi-Fi/BLE always-on scanning, Wi-Fi wakeup and captive portal pings",
+                "Re-enforce Native Firewall rules and block background clipboard reads (keeps Wireless ADB safe)"
             )
         ),
         FOCUS(
@@ -95,12 +95,12 @@ object SystemProfilesEngine {
             title = "Focus",
             shortLabel = "Focus",
             iconRes = R.drawable.ic_notifications_ctrl_24,
-            tagline = "Monochrome grayscale screen, Priority DND, muted heads-up banners & calm battery throttling.",
+            tagline = "Monochrome grayscale screen, Priority DND, muted heads-up banners and calm battery throttling.",
             actionsSummary = listOf(
                 "Enable system-wide Monochrome (grayscale) display mode",
-                "Activate Priority Do Not Disturb & silence heads-up notification popups",
-                "Set 0.5x animations, 60s screen timeout & Battery Saver throttling",
-                "Disable Wi-Fi wakeup / passive scans & hibernate distracting frozen apps"
+                "Activate Priority Do Not Disturb and silence heads-up notification popups",
+                "Set 0.5x animations, 60s screen timeout and Battery Saver throttling",
+                "Disable Wi-Fi wakeup / passive scans and hibernate distracting frozen apps"
             )
         );
 
@@ -362,20 +362,23 @@ object SystemProfilesEngine {
                 dumpsys deviceidle step 2>/dev/null || true
             """.trimIndent()
 
-            ProfileId.PRIVACY -> """
-                settings put global private_dns_mode hostname
-                settings put global private_dns_specifier dns.quad9.net
-                settings put global wifi_scan_always_enabled 0
-                settings put global ble_scan_always_enabled 0
-                settings put global wifi_wakeup_enabled 0
-                settings put global captive_portal_mode 0
-                settings put secure content_capture_enabled 0
-                settings put secure limit_ad_tracking 1
-                settings put global send_action_app_error 0
-                settings put secure upload_log_pref 0
-                settings put global activity_starts_logging_enabled 0
-                settings put system samsung_errorlog_agree 0
-            """.trimIndent()
+            ProfileId.PRIVACY -> buildString {
+                if (ShizukuSettings.getAutoDnsOverrideEnabled()) {
+                    val host = moe.shizuku.manager.protection.TrackerCatalog.getPreferredBlockingPreset().hostname
+                    appendLine("settings put global private_dns_mode hostname")
+                    appendLine("settings put global private_dns_specifier ${ShizukuShell.shellQuote(host)}")
+                }
+                appendLine("settings put global wifi_scan_always_enabled 0")
+                appendLine("settings put global ble_scan_always_enabled 0")
+                appendLine("settings put global wifi_wakeup_enabled 0")
+                appendLine("settings put global captive_portal_mode 0")
+                appendLine("settings put secure content_capture_enabled 0")
+                appendLine("settings put secure limit_ad_tracking 1")
+                appendLine("settings put global send_action_app_error 0")
+                appendLine("settings put secure upload_log_pref 0")
+                appendLine("settings put global activity_starts_logging_enabled 0")
+                append("settings put system samsung_errorlog_agree 0")
+            }
 
             ProfileId.FOCUS -> """
                 settings put secure accessibility_display_daltonizer_enabled 1

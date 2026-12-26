@@ -143,6 +143,10 @@ object DeviceProtectionEngine {
             }
         }
         val res = ShizukuShell.exec(cmd)
+        if (res.isSuccess && preset.mode == "hostname" && preset.hostname.isNotBlank() && preset.id.isNotBlank()) {
+            ShizukuSettings.setPreferredDnsPresetId(preset.id)
+        }
+        moe.shizuku.manager.home.ActiveOverridesEngine.invalidateCache()
         DiagnosticsLogStore.record("Protection", "Private DNS -> ${preset.title} (exit=${res.exitCode})")
         return res
     }
@@ -154,6 +158,7 @@ object DeviceProtectionEngine {
         }
         val quoted = ShizukuShell.shellQuote(clean)
         val res = ShizukuShell.exec("settings put global private_dns_mode hostname && settings put global private_dns_specifier $quoted")
+        moe.shizuku.manager.home.ActiveOverridesEngine.invalidateCache()
         DiagnosticsLogStore.record("Protection", "Custom Private DNS -> $clean (exit=${res.exitCode})")
         return res
     }
@@ -171,7 +176,7 @@ object DeviceProtectionEngine {
             "settings put global activity_starts_logging_enabled $v"
         ).joinToString("; ")
         val res = ShizukuShell.exec(cmd)
-        DiagnosticsLogStore.record("Protection", "Telemetry & Beacon Shield=${if (enable) "ON" else "OFF"}")
+        DiagnosticsLogStore.record("Protection", "Telemetry and Beacon Shield=${if (enable) "ON" else "OFF"}")
         return res
     }
 
@@ -346,9 +351,9 @@ object DeviceProtectionEngine {
         )
 
         if (disabledNow > 0) {
-            "Disabled $disabledNow/${report.components.size} tracker components + AppOps & Standby Restricted shield"
+            "Disabled $disabledNow/${report.components.size} tracker components + AppOps and Standby Restricted shield"
         } else {
-            "Applied hardened AppOps & Restricted Standby shield (pair with DNS/Hosts Tracker Blocker for full network blocking)"
+            "Applied hardened AppOps and Restricted Standby shield (pair with DNS/Hosts Tracker Blocker for full network blocking)"
         }
     }
 
@@ -380,7 +385,7 @@ object DeviceProtectionEngine {
         saveShieldedTrackerApps(updated)
 
         DiagnosticsLogStore.record("TrackerBlocker", "Restored ${report.packageName}")
-        "Restored tracker components & default AppOps/Standby for ${report.appLabel}"
+        "Restored tracker components and default AppOps/Standby for ${report.appLabel}"
     }
 
     /**
@@ -667,16 +672,28 @@ object DeviceProtectionEngine {
      * telemetry & Wi-Fi/BLE beacon shield, and Clipboard Privacy Guard.
      */
     suspend fun applyRecommendedProtection(context: Context): String {
-        val dnsMode = ShizukuShell.exec("settings get global private_dns_mode").stdout.trim()
-        val dnsHost = ShizukuShell.exec("settings get global private_dns_specifier").stdout.trim()
-        if (dnsMode != "hostname" || !TrackerCatalog.isBlockingDnsHost(dnsHost)) {
-            setPrivateDns(TrackerCatalog.DNS_PRESETS.first()) // AdGuard DNS
+        val dnsNote = if (ShizukuSettings.getAutoDnsOverrideEnabled()) {
+            val dnsMode = ShizukuShell.exec("settings get global private_dns_mode").stdout.trim()
+            val dnsHost = ShizukuShell.exec("settings get global private_dns_specifier").stdout.trim()
+            if (dnsMode != "hostname" || !TrackerCatalog.isBlockingDnsHost(dnsHost)) {
+                val preset = TrackerCatalog.getPreferredBlockingPreset()
+                setPrivateDns(preset)
+                "DNS Tracker Blocker (${preset.title}), "
+            } else {
+                "DNS Tracker Blocker, "
+            }
+        } else {
+            ""
         }
         setTelemetryAndBeaconShield(true)
         setPackageVerifierEnabled(true)
         val (clipOk, _) = setClipboardPrivacyGuard(context, true)
-        DiagnosticsLogStore.record("Protection", "Applied recommended Device Protection suite ($clipOk clipboard-guarded)")
-        return "Protection enabled: DNS Tracker Blocker, Telemetry/Beacon Shield, Package Verifier & Clipboard Guard ($clipOk apps)"
+        DiagnosticsLogStore.record("Protection", "Applied recommended Device Protection suite ($clipOk clipboard-guarded, autoDns=${ShizukuSettings.getAutoDnsOverrideEnabled()})")
+        return if (dnsNote.isNotEmpty()) {
+            "Protection enabled: ${dnsNote}Telemetry/Beacon Shield, Package Verifier and Clipboard Guard ($clipOk apps)"
+        } else {
+            "Protection enabled: Telemetry/Beacon Shield, Package Verifier and Clipboard Guard ($clipOk apps) · DNS unchanged (Auto DNS overrides OFF)"
+        }
     }
 
     /**
@@ -1020,7 +1037,7 @@ object DeviceProtectionEngine {
             hasVpn && mode == "opportunistic" -> "VPN ACTIVE (verify resolver matches VPN tunnel below)"
             else -> "POTENTIAL CLEARTEXT DNS LEAK (mode=$mode)"
         }
-        "=== DNS Leak & Split-Tunnel Audit ===\nVerdict: $verdict\n\n$out"
+        "=== DNS Leak and Split-Tunnel Audit ===\nVerdict: $verdict\n\n$out"
     }
 
     suspend fun scanArpNeighbors(): String = withContext(Dispatchers.IO) {

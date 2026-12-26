@@ -31,7 +31,7 @@ object SensorLabEngine {
         if (!ShizukuShell.isAvailable()) {
             return@withContext SensorLabSnapshot(
                 headline = "Shizuku Offline",
-                subline = "Start Shizuku to read live Sensor HAL, Wakeup Alarms, Thermal Zones & USB-PD telemetry.",
+                subline = "Start Shizuku to read live Sensor HAL, Wakeup Alarms, Thermal Zones and USB-PD telemetry.",
                 items = emptyList()
             )
         }
@@ -208,8 +208,8 @@ object SensorLabEngine {
         val ok = mic.isSuccess || cam.isSuccess
         ok to when {
             !ok -> "SensorPrivacy failed: ${(mic.combined.ifBlank { cam.combined }).take(90)}"
-            enabled -> "Global Mic & Camera sensor kill-switch ENABLED"
-            else -> "Global Mic & Camera sensors RESTORED"
+            enabled -> "Global Mic and Camera sensor kill-switch ENABLED"
+            else -> "Global Mic and Camera sensors RESTORED"
         }
     }
 }

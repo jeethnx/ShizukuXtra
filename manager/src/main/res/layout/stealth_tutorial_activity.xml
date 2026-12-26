@@ -36,7 +36,7 @@
                 android:clickable="true"
                 android:focusable="true"
                 app:cardBackgroundColor="?colorErrorContainer"
-                app:cardCornerRadius="20dp"
+                app:cardCornerRadius="24dp"
                 app:cardElevation="0dp"
                 app:strokeWidth="0dp">
 
@@ -80,7 +80,7 @@
                             android:clickable="true"
                             android:focusable="true"
                             app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
-                            app:cardCornerRadius="16dp"
+                            app:cardCornerRadius="24dp"
                             app:cardElevation="0dp"
                             app:strokeWidth="0dp">
 
@@ -140,7 +140,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
-                            app:cardCornerRadius="16dp"
+                            app:cardCornerRadius="24dp"
                             app:cardElevation="0dp"
                             app:strokeWidth="0dp">
 
@@ -182,7 +182,7 @@
                 android:clickable="true"
                 android:focusable="true"
                 app:cardBackgroundColor="?colorSecondaryContainer"
-                app:cardCornerRadius="20dp"
+                app:cardCornerRadius="24dp"
                 app:cardElevation="0dp"
                 app:strokeWidth="0dp">
 
@@ -223,7 +223,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginBottom="10dp"
                             app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
-                            app:cardCornerRadius="16dp"
+                            app:cardCornerRadius="24dp"
                             app:cardElevation="0dp"
                             app:strokeWidth="0dp">
 
@@ -282,7 +282,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
-                            app:cardCornerRadius="16dp"
+                            app:cardCornerRadius="24dp"
                             app:cardElevation="0dp"
                             app:strokeWidth="0dp">
 
@@ -321,7 +321,7 @@
                 style="?attr/materialCardViewFilledStyle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                app:cardCornerRadius="20dp">
+                app:cardCornerRadius="24dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"

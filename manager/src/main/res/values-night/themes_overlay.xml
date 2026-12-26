@@ -97,4 +97,148 @@
         <item name="colorOnSecondaryContainer">#E6D3EB</item>
         <item name="colorTertiary">#D4A6B8</item>
     </style>
+
+    <style name="ThemeOverlay.Pastel.MonoBw">
+        <item name="colorPrimary">#E4E6EB</item>
+        <item name="android:colorPrimary">#E4E6EB</item>
+        <item name="colorOnPrimary">#14161A</item>
+        <item name="colorPrimaryContainer">#2E3138</item>
+        <item name="colorOnPrimaryContainer">#F2F4F8</item>
+        <item name="colorSecondary">#B5B9C2</item>
+        <item name="colorSecondaryContainer">#24272D</item>
+        <item name="colorOnSecondaryContainer">#E4E6EB</item>
+        <item name="colorTertiary">#CFD3DC</item>
+    </style>
+
+    <style name="ThemeOverlay.Pastel.AmoledObsidian">
+        <item name="colorPrimary">#CBD2DF</item>
+        <item name="android:colorPrimary">#CBD2DF</item>
+        <item name="colorOnPrimary">#0E1014</item>
+        <item name="colorPrimaryContainer">#262A33</item>
+        <item name="colorOnPrimaryContainer">#ECEFF4</item>
+        <item name="colorSecondary">#9EA6B8</item>
+        <item name="colorSecondaryContainer">#1E2128</item>
+        <item name="colorOnSecondaryContainer">#DCE1EB</item>
+        <item name="colorTertiary">#B7C0D1</item>
+    </style>
+
+    <style name="ThemeOverlay.Pastel.InvertedMono">
+        <item name="colorPrimary">#F2F4F8</item>
+        <item name="android:colorPrimary">#F2F4F8</item>
+        <item name="colorOnPrimary">#121317</item>
+        <item name="colorPrimaryContainer">#32353D</item>
+        <item name="colorOnPrimaryContainer">#FFFFFF</item>
+        <item name="colorSecondary">#C2C6D0</item>
+        <item name="colorSecondaryContainer">#272A31</item>
+        <item name="colorOnSecondaryContainer">#ECEEF2</item>
+        <item name="colorTertiary">#DCE0E8</item>
+    </style>
+
+    <style name="ThemeOverlay.Pastel.Crimson">
+        <item name="colorPrimary">#E58C9A</item>
+        <item name="android:colorPrimary">#E58C9A</item>
+        <item name="colorOnPrimary">#460B17</item>
+        <item name="colorPrimaryContainer">#5E1927</item>
+        <item name="colorOnPrimaryContainer">#FFDCE1</item>
+        <item name="colorSecondary">#D19DA5</item>
+        <item name="colorSecondaryContainer">#4A2027</item>
+        <item name="colorOnSecondaryContainer">#F7D8DD</item>
+        <item name="colorTertiary">#E0A08A</item>
+    </style>
+
+    <style name="ThemeOverlay.Pastel.OceanTeal">
+        <item name="colorPrimary">#7BC8D9</item>
+        <item name="android:colorPrimary">#7BC8D9</item>
+        <item name="colorOnPrimary">#042B36</item>
+        <item name="colorPrimaryContainer">#164757</item>
+        <item name="colorOnPrimaryContainer">#D2F3FA</item>
+        <item name="colorSecondary">#7EB7C4</item>
+        <item name="colorSecondaryContainer">#143945</item>
+        <item name="colorOnSecondaryContainer">#C9ECF2</item>
+        <item name="colorTertiary">#91B8E0</item>
+    </style>
+
+    <style name="ThemeOverlay.Pastel.Emerald">
+        <item name="colorPrimary">#7FD1A6</item>
+        <item name="android:colorPrimary">#7FD1A6</item>
+        <item name="colorOnPrimary">#062D19</item>
+        <item name="colorPrimaryContainer">#17472F</item>
+        <item name="colorOnPrimaryContainer">#CCF5DF</item>
+        <item name="colorSecondary">#84BDA0</item>
+        <item name="colorSecondaryContainer">#143826</item>
+        <item name="colorOnSecondaryContainer">#C4EBDA</item>
+        <item name="colorTertiary">#95CCB8</item>
+    </style>
+
+    <style name="ThemeOverlay.Pastel.SunsetGlow">
+        <item name="colorPrimary">#F2A088</item>
+        <item name="android:colorPrimary">#F2A088</item>
+        <item name="colorOnPrimary">#42160A</item>
+        <item name="colorPrimaryContainer">#5E2528</item>
+        <item name="colorOnPrimaryContainer">#FFE0D6</item>
+        <item name="colorSecondary">#E6A975</item>
+        <item name="colorSecondaryContainer">#4E2D1A</item>
+        <item name="colorOnSecondaryContainer">#FCE3CE</item>
+        <item name="colorTertiary">#EB8E9D</item>
+    </style>
+
+    <style name="ThemeOverlay.Pastel.MidnightNavy">
+        <item name="colorPrimary">#8FA8E0</item>
+        <item name="android:colorPrimary">#8FA8E0</item>
+        <item name="colorOnPrimary">#0C1A3A</item>
+        <item name="colorPrimaryContainer">#1F335E</item>
+        <item name="colorOnPrimaryContainer">#DCE6FF</item>
+        <item name="colorSecondary">#7E95C7</item>
+        <item name="colorSecondaryContainer">#1A2A4D</item>
+        <item name="colorOnSecondaryContainer">#D2DFFA</item>
+        <item name="colorTertiary">#A5BCEB</item>
+    </style>
+
+    <style name="ThemeOverlay.Pastel.GoldPrestige">
+        <item name="colorPrimary">#E0C26B</item>
+        <item name="android:colorPrimary">#E0C26B</item>
+        <item name="colorOnPrimary">#2E2304</item>
+        <item name="colorPrimaryContainer">#473A18</item>
+        <item name="colorOnPrimaryContainer">#FAF0CF</item>
+        <item name="colorSecondary">#C9B684</item>
+        <item name="colorSecondaryContainer">#3A3016</item>
+        <item name="colorOnSecondaryContainer">#EFE3BF</item>
+        <item name="colorTertiary">#FAF6EA</item>
+    </style>
+
+    <style name="ThemeOverlay.Pastel.GlacierBlue">
+        <item name="colorPrimary">#89D0ED</item>
+        <item name="android:colorPrimary">#89D0ED</item>
+        <item name="colorOnPrimary">#032B3D</item>
+        <item name="colorPrimaryContainer">#164966</item>
+        <item name="colorOnPrimaryContainer">#D6F3FF</item>
+        <item name="colorSecondary">#8BB9CE</item>
+        <item name="colorSecondaryContainer">#183C4F</item>
+        <item name="colorOnSecondaryContainer">#CFEBF8</item>
+        <item name="colorTertiary">#A5DEFA</item>
+    </style>
+
+    <style name="ThemeOverlay.Pastel.Terracotta">
+        <item name="colorPrimary">#E69A82</item>
+        <item name="android:colorPrimary">#E69A82</item>
+        <item name="colorOnPrimary">#421608</item>
+        <item name="colorPrimaryContainer">#5C2919</item>
+        <item name="colorOnPrimaryContainer">#FFE0D6</item>
+        <item name="colorSecondary">#D1A395</item>
+        <item name="colorSecondaryContainer">#4A261B</item>
+        <item name="colorOnSecondaryContainer">#F7DCD4</item>
+        <item name="colorTertiary">#E8B090</item>
+    </style>
+
+    <style name="ThemeOverlay.Pastel.RoyalPlum">
+        <item name="colorPrimary">#CC9BE6</item>
+        <item name="android:colorPrimary">#CC9BE6</item>
+        <item name="colorOnPrimary">#330E47</item>
+        <item name="colorPrimaryContainer">#481F5E</item>
+        <item name="colorOnPrimaryContainer">#F4DFFF</item>
+        <item name="colorSecondary">#B99AC9</item>
+        <item name="colorSecondaryContainer">#3A1E4A</item>
+        <item name="colorOnSecondaryContainer">#EAD6F5</item>
+        <item name="colorTertiary">#DFACF7</item>
+    </style>
 </resources>

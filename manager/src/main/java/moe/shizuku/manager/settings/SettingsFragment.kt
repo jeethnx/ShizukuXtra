@@ -123,6 +123,7 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
     private lateinit var advancedCategory: PreferenceCategory
 
     private lateinit var batteryOptimizationListener: ActivityResultLauncher<Intent>
+    private var appIconPreference: AppIconPreviewPreference? = null
     private var batteryOptimizationContinuation: CancellableContinuation<Boolean>? = null
     private var killSwitchPref: Preference? = null
     private val baselinePreferenceVisibility = HashMap<Preference, Boolean>()
@@ -411,12 +412,52 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
             true
         }
 
-        // Charcoal & Dark Pastel Accent customization — instant hot-reload
-        findPreference<ListPreference>(KEY_ACCENT_PALETTE)?.setOnPreferenceChangeListener { _, _ ->
+        // App Icon Theme Picker (17 selectable themes synced 1:1 with accent palettes)
+        appIconPreference = findPreference("action_app_icon")
+        val autoMatchPref = findPreference<TwoStatePreference>(KEY_AUTO_MATCH_ICON_THEME)
+        autoMatchPref?.isChecked = ShizukuSettings.isAutoMatchIconThemeEnabled()
+        autoMatchPref?.setOnPreferenceChangeListener { _, newValue ->
+            val enabled = newValue as? Boolean ?: false
+            ShizukuSettings.setAutoMatchIconThemeEnabled(enabled)
+            if (enabled) {
+                val matched = AppIconManager.syncIconToAccentPalette(
+                    context.applicationContext,
+                    ShizukuSettings.getAccentPalette()
+                )
+                refreshAppIconPreferenceSummary()
+                if (matched != null) {
+                    Toast.makeText(
+                        context,
+                        "Auto-match ON · Icon synced to ${matched.displayName}",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+            true
+        }
+        refreshAppIconPreferenceSummary()
+        appIconPreference?.setOnPreferenceClickListener {
+            val act = activity ?: return@setOnPreferenceClickListener true
+            showAppIconChoiceDialog(act, autoMatchPref)
+            true
+        }
+
+        // Charcoal & Dark Pastel Accent customization — instant hot-reload (+ optional icon auto-match)
+        findPreference<ListPreference>(KEY_ACCENT_PALETTE)?.setOnPreferenceChangeListener { _, newValue ->
+            val palette = newValue as? String
+            if (ShizukuSettings.isAutoMatchIconThemeEnabled()) {
+                AppIconManager.syncIconToAccentPalette(context.applicationContext, palette)
+            }
             view?.post { activity?.recreate() }
             true
         }
         findPreference<TwoStatePreference>(KEY_CHARCOAL_SURFACE)?.setOnPreferenceChangeListener { _, _ ->
+            view?.post { activity?.recreate() }
+            true
+        }
+        findPreference<ListPreference>(KEY_UI_FONT)?.setOnPreferenceChangeListener { _, newValue ->
+            val fontId = newValue as? String ?: moe.shizuku.manager.app.AppFontHelper.FONT_SYSTEM
+            ShizukuSettings.setUiFont(fontId)
             view?.post { activity?.recreate() }
             true
         }
@@ -448,6 +489,64 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
             }
         }
 
+        // App Lock (Biometric + PIN with silent wrong-PIN Standard Shizuku fallback)
+        val appLockSwitch = findPreference<TwoStatePreference>(KEY_APP_LOCK_ENABLED)
+        val setPinPref = findPreference<Preference>("action_set_app_lock_pin")
+        val bioSwitch = findPreference<TwoStatePreference>(KEY_APP_LOCK_BIOMETRIC)
+
+        fun refreshAppLockSummary() {
+            appLockSwitch?.isChecked = ShizukuSettings.isAppLockEnabled()
+            setPinPref?.summary = if (ShizukuSettings.hasAppLockPin()) {
+                "PIN configured · tap to change (wrong PIN silently opens Standard Shizuku)"
+            } else {
+                "No PIN set yet · tap to create your unlock PIN"
+            }
+            bioSwitch?.isChecked = ShizukuSettings.isAppLockBiometricEnabled()
+            bioSwitch?.isEnabled = ShizukuSettings.isAppLockEnabled()
+        }
+        refreshAppLockSummary()
+
+        appLockSwitch?.setOnPreferenceChangeListener { _, newValue ->
+            val enable = newValue as? Boolean ?: false
+            val act = activity ?: return@setOnPreferenceChangeListener false
+            if (enable && !ShizukuSettings.hasAppLockPin()) {
+                moe.shizuku.manager.app.AppExperienceController.showSetPinDialog(act) { saved ->
+                    refreshAppLockSummary()
+                    if (!saved) {
+                        ShizukuSettings.setAppLockEnabled(false)
+                        appLockSwitch.isChecked = false
+                    }
+                }
+                return@setOnPreferenceChangeListener false
+            }
+            ShizukuSettings.setAppLockEnabled(enable)
+            refreshAppLockSummary()
+            true
+        }
+
+        setPinPref?.setOnPreferenceClickListener {
+            val act = activity ?: return@setOnPreferenceClickListener true
+            moe.shizuku.manager.app.AppExperienceController.showSetPinDialog(act) {
+                refreshAppLockSummary()
+            }
+            true
+        }
+
+        bioSwitch?.setOnPreferenceChangeListener { _, newValue ->
+            val enable = newValue as? Boolean ?: true
+            ShizukuSettings.setAppLockBiometricEnabled(enable)
+            true
+        }
+
+        // About entry — tapping opens AboutActivity (5-tapping the About header card switches Standard <-> Xtra)
+        val openAboutPref = findPreference<Preference>("action_open_about")
+        val isStdInit = moe.shizuku.manager.app.AppExperienceController.isEffectiveStandardMode()
+        openAboutPref?.title = if (isStdInit) "About Shizuku" else "About Shizuku Xtra"
+        openAboutPref?.setOnPreferenceClickListener {
+            startActivity(Intent(context, moe.shizuku.manager.about.AboutActivity::class.java))
+            true
+        }
+
         // Self-Healing & Privileges actionable settings
         killSwitchPref = findPreference("action_emergency_kill_switch")
         killSwitchPref?.setOnPreferenceClickListener {
@@ -463,6 +562,11 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
             val min = (newValue as? String)?.toIntOrNull() ?: 30
             view?.post { HealthCheckWorker.syncSchedule(context.applicationContext) }
             Toast.makeText(context, "Self-healing interval updated to ${min}m", Toast.LENGTH_SHORT).show()
+            true
+        }
+
+        findPreference<TwoStatePreference>(KEY_AUTO_SYNC_THREAT_LISTS)?.setOnPreferenceChangeListener { _, _ ->
+            view?.post { moe.shizuku.manager.protection.ThreatFeedSyncWorker.syncSchedule(context.applicationContext) }
             true
         }
 
@@ -484,10 +588,38 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
             if (newValue == true && ShizukuShell.isAvailable()) {
                 lifecycleScope.launch {
                     PrivilegeEscalator.optimizeShizukuSystemPriority(context.applicationContext)
-                    Toast.makeText(context, "Low-Power Standby & Doze exemption applied", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Low-Power Standby and Doze exemption applied", Toast.LENGTH_SHORT).show()
                 }
             }
             true
+        }
+
+        findPreference<ListPreference>(KEY_PREFERRED_DNS_PRESET_ID)?.apply {
+            val dnsPresets = moe.shizuku.manager.protection.TrackerCatalog.DNS_PRESETS
+                .filter { it.mode == "hostname" && it.hostname.isNotBlank() }
+            entries = dnsPresets.map { "${it.title} (${it.hostname})" }.toTypedArray()
+            entryValues = dnsPresets.map { it.id }.toTypedArray()
+            val savedId = ShizukuSettings.getPreferredDnsPresetId()
+                .takeIf { id -> dnsPresets.any { it.id == id } }
+                ?: dnsPresets.first().id
+            value = savedId
+            summaryProvider = SummaryProvider<ListPreference> { pref ->
+                val chosen = dnsPresets.firstOrNull { it.id == pref.value }
+                if (chosen != null) "${chosen.title} · ${chosen.hostname}" else pref.entry ?: "Not set"
+            }
+            setOnPreferenceChangeListener { _, newValue ->
+                val id = newValue as? String ?: return@setOnPreferenceChangeListener false
+                ShizukuSettings.setPreferredDnsPresetId(id)
+                val chosen = dnsPresets.firstOrNull { it.id == id }
+                if (chosen != null) {
+                    Toast.makeText(
+                        context,
+                        "Preferred DNS profile: ${chosen.title}",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+                true
+            }
         }
 
         legacyPairingPreference.apply {
@@ -499,6 +631,196 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
 
         setupAdvancedRuntimeActions(context)
         applyExperimentalSettingsState()
+    }
+
+    private fun showAppIconChoiceDialog(act: android.app.Activity, autoMatchPref: TwoStatePreference?) {
+        val dp = act.resources.displayMetrics.density
+        fun d(v: Int) = (v * dp).toInt()
+
+        val primary = com.google.android.material.color.MaterialColors.getColor(
+            act, androidx.appcompat.R.attr.colorPrimary, 0xFF6B7AE8.toInt()
+        )
+        val primaryLight = androidx.core.graphics.ColorUtils.blendARGB(primary, android.graphics.Color.WHITE, 0.32f)
+        val container = com.google.android.material.color.MaterialColors.getColor(
+            act, com.google.android.material.R.attr.colorPrimaryContainer, 0x336B7AE8
+        )
+        val cardBg = com.google.android.material.color.MaterialColors.getColor(
+            act, com.google.android.material.R.attr.colorSurfaceContainerLow, 0xFF191C24.toInt()
+        )
+        val onSurface = com.google.android.material.color.MaterialColors.getColor(
+            act, com.google.android.material.R.attr.colorOnSurface, android.graphics.Color.WHITE
+        )
+        val onSurfaceVar = com.google.android.material.color.MaterialColors.getColor(
+            act, com.google.android.material.R.attr.colorOnSurfaceVariant, 0xFFA3AAB5.toInt()
+        )
+
+        val root = android.widget.LinearLayout(act).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(d(20), d(18), d(20), d(10))
+        }
+        root.addView(android.widget.TextView(act).apply {
+            text = "App Icon"
+            textSize = 20f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(onSurface)
+            setPadding(d(4), 0, d(4), d(2))
+        })
+        root.addView(android.widget.TextView(act).apply {
+            text = "Choose how to customize your launcher icon"
+            textSize = 13f
+            setTextColor(onSurfaceVar)
+            setPadding(d(4), 0, d(4), d(14))
+        })
+
+        var dialogRef: androidx.appcompat.app.AlertDialog? = null
+
+        fun buildOptionCard(
+            title: String,
+            subtitle: String,
+            badgeText: String,
+            leadingView: View,
+            onClick: () -> Unit
+        ): com.google.android.material.card.MaterialCardView {
+            val card = com.google.android.material.card.MaterialCardView(act).apply {
+                radius = d(26).toFloat()
+                cardElevation = 0f
+                strokeWidth = 0
+                setCardBackgroundColor(cardBg)
+                isClickable = true
+                isFocusable = true
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = d(10) }
+                setOnClickListener {
+                    dialogRef?.dismiss()
+                    onClick()
+                }
+            }
+            val row = android.widget.LinearLayout(act).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(d(16), d(14), d(16), d(14))
+            }
+            val col = android.widget.LinearLayout(act).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                layoutParams = android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = d(14)
+                    marginEnd = d(8)
+                }
+            }
+            val titleRow = android.widget.LinearLayout(act).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+            }
+            titleRow.addView(android.widget.TextView(act).apply {
+                text = title
+                textSize = 15.5f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setTextColor(onSurface)
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = d(8) }
+            })
+            titleRow.addView(android.widget.TextView(act).apply {
+                text = badgeText
+                textSize = 10f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setTextColor(primaryLight)
+                setPadding(d(8), d(2), d(8), d(2))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                    cornerRadius = 999f
+                    setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(primary, 36))
+                }
+            })
+            col.addView(titleRow)
+            col.addView(android.widget.TextView(act).apply {
+                text = subtitle
+                textSize = 12.5f
+                setTextColor(onSurfaceVar)
+                setPadding(0, d(3), 0, 0)
+            })
+            row.addView(leadingView)
+            row.addView(col)
+            card.addView(row)
+            return card
+        }
+
+        val current = AppIconManager.getCurrentOption(act)
+        val shape = AppIconManager.IconPreviewShape.fromId(ShizukuSettings.getIconPreviewShape())
+
+        val studioIconWrap = android.widget.FrameLayout(act).apply {
+            layoutParams = android.widget.LinearLayout.LayoutParams(d(50), d(50))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                this.shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(container)
+            }
+            addView(android.widget.ImageView(act).apply {
+                setImageResource(R.drawable.ic_overlay_studio_24)
+                setColorFilter(primaryLight)
+                layoutParams = android.widget.FrameLayout.LayoutParams(d(26), d(26), android.view.Gravity.CENTER)
+            })
+        }
+
+        val galleryIconView = android.widget.ImageView(act).apply {
+            layoutParams = android.widget.LinearLayout.LayoutParams(d(50), d(50))
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            val bmp = AppIconManager.renderShapedPreviewBitmap(act, current.previewRes, shape, 200)
+            if (bmp != null) setImageBitmap(bmp) else setImageResource(current.previewRes)
+        }
+
+        root.addView(
+            buildOptionCard(
+                title = "Icon Studio",
+                subtitle = "Shape, colors, borders, and badges",
+                badgeText = "CUSTOM",
+                leadingView = studioIconWrap
+            ) {
+                moe.shizuku.manager.cloner.ShortcutIconStudio.showNativeAppIconStudioDialog(act) {
+                    refreshAppIconPreferenceSummary()
+                }
+            }
+        )
+        root.addView(
+            buildOptionCard(
+                title = "Icon Gallery",
+                subtitle = "21 built-in launcher icon themes",
+                badgeText = "PRESETS",
+                leadingView = galleryIconView
+            ) {
+                AppIconManager.showIconPickerDialog(act) {
+                    moe.shizuku.manager.cloner.ShortcutIconStudio.clearCustomNativeIcon(act)
+                    autoMatchPref?.isChecked = ShizukuSettings.isAutoMatchIconThemeEnabled()
+                    refreshAppIconPreferenceSummary()
+                }
+            }
+        )
+
+        val scrollWrap = android.widget.ScrollView(act).apply {
+            isVerticalScrollBarEnabled = true
+            addView(root)
+        }
+
+        dialogRef = MaterialAlertDialogBuilder(act)
+            .setView(scrollWrap)
+            .setNegativeButton("Cancel", null)
+            .create()
+        dialogRef?.setOnShowListener {
+            moe.shizuku.manager.app.AppFontHelper.applyToView(act, dialogRef?.window?.decorView)
+        }
+        dialogRef?.show()
+    }
+
+    private fun refreshAppIconPreferenceSummary() {
+        val pref = appIconPreference ?: return
+        val ctx = context ?: return
+        val isStd = moe.shizuku.manager.app.AppExperienceController.isEffectiveStandardMode()
+        val current = if (isStd) AppIconManager.STANDARD_OPTION else AppIconManager.getCurrentOption(ctx)
+        val customBmp = if (isStd) null else moe.shizuku.manager.cloner.ShortcutIconStudio.loadCustomNativeIconBitmap(ctx)
+        val label = if (customBmp != null) "${current.displayName} · Icon Studio" else current.displayName
+        pref.updatePreview(current.previewRes, label, customBmp)
     }
 
     private fun setupAdvancedRuntimeActions(context: Context) {
@@ -620,7 +942,7 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
                         DiagnosticsLogStore.record("Settings", "Unified reset ok=${res.isSuccess}; $labMsg; $unfreezeMsg")
                         Toast.makeText(
                             context,
-                            "All system & lab overrides reset. $unfreezeMsg",
+                            "All system and lab overrides reset. $unfreezeMsg",
                             Toast.LENGTH_LONG
                         ).show()
                     }
@@ -631,8 +953,8 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
                     .setTitle("Reset All Shizuku Xtra System Overrides?")
                     .setMessage(
                         "Restores stock Android defaults via Shizuku:\n" +
-                            "• System animations → 1.0× & Refresh rate → Dynamic\n" +
-                            "• Private DNS → Automatic & HTTP proxy → Cleared\n" +
+                            "• System animations → 1.0× and Refresh rate → Dynamic\n" +
+                            "• Private DNS → Automatic and HTTP proxy → Cleared\n" +
                             "• Secret Lab overrides (DPI/size, battery spoof, Doze, status bar, Wi-Fi scan, heads-up, stay-awake)\n" +
                             "• Managed App Freezer apps → Unfrozen"
                     )
@@ -880,7 +1202,7 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
             val baseText = if (EmergencyKillSwitchEngine.isHalted()) {
                 "App is currently halted — tap to open Revival Options"
             } else {
-                "Halt all app functions, monitors, workers, firewall/proxy overrides & daemon"
+                "Halt all app functions, monitors, workers, firewall/proxy overrides and daemon"
             }
             originalPlainSummaries["action_emergency_kill_switch"] = baseText
             summary = formatExperimentalSummary(baseText, themePrimary)
@@ -900,16 +1222,65 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
             }
         }
 
+        val isStandardMode = moe.shizuku.manager.app.AppExperienceController.isEffectiveStandardMode()
+        val standardOnlyCategories = setOf(
+            "category_behavior",
+            "category_ui",
+            "category_language",
+            "category_advanced",
+            "category_about_info"
+        )
+        val xtraOnlyPrefsInSharedCategories = setOf(
+            // behavior extras
+            "firewall_auto_reapply",
+            "run_connect_automations",
+            "automation_notifications",
+            // ui extras
+            "action_app_icon",
+            "auto_match_icon_theme",
+            "accent_palette",
+            "charcoal_surface",
+            "action_manage_home_sections",
+            "keep_screen_on_in_app",
+            "active_overrides_drawer_enabled",
+            "confirm_destructive_actions",
+            "app_haptic_feedback",
+            // advanced extras
+            "shell_timeout_sec",
+            "activity_monitor_interval_ms",
+            "live_log_max_lines",
+            "authority_boot_scan",
+            "auto_trim_ram_on_connect",
+            "auto_hibernate_on_connect",
+            "apk_install_auto_grant",
+            "monitor_include_kernel_threads",
+            "action_export_diagnostics",
+            "action_reset_app_settings_only",
+            "action_reset_all_overrides"
+        )
+
+        findPreference<Preference>("action_open_about")?.title =
+            if (isStandardMode) "About Shizuku" else "About Shizuku Xtra"
+
         for (i in 0 until screen.preferenceCount) {
             val item = screen.getPreference(i)
             if (item is PreferenceGroup) {
+                val catKey = item.key
+                if (isStandardMode && catKey != null && !standardOnlyCategories.contains(catKey)) {
+                    item.isVisible = false
+                    continue
+                }
                 var visibleCount = 0
                 for (j in 0 until item.preferenceCount) {
                     val child = item.getPreference(j)
                     val key = child.key
+                    if (isStandardMode && key != null && xtraOnlyPrefsInSharedCategories.contains(key)) {
+                        child.isVisible = false
+                        continue
+                    }
                     val isExp = key != null && EXPERIMENTAL_PREF_KEYS.contains(key)
                     if (isExp) {
-                        val allowed = isExperimentalPrefAllowed(key)
+                        val allowed = !isStandardMode && isExperimentalPrefAllowed(key)
                         baselinePreferenceVisibility[child] = allowed
                         child.isVisible = allowed
                         if (allowed && key != "action_emergency_kill_switch") {
@@ -937,7 +1308,7 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
             } else {
                 val key = item.key
                 if (key != null && EXPERIMENTAL_PREF_KEYS.contains(key)) {
-                    val allowed = isExperimentalPrefAllowed(key)
+                    val allowed = !isStandardMode && isExperimentalPrefAllowed(key)
                     baselinePreferenceVisibility[item] = allowed
                     item.isVisible = allowed
                 }
@@ -963,6 +1334,25 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
         val tokens = query.split(Regex("\\s+")).filter { it.isNotBlank() }
         var totalMatches = 0
 
+        val isStandardMode = moe.shizuku.manager.app.AppExperienceController.isEffectiveStandardMode()
+        val standardOnlyCategories = setOf(
+            "category_behavior",
+            "category_ui",
+            "category_language",
+            "category_advanced",
+            "category_about_info"
+        )
+        val xtraOnlyPrefsInSharedCategories = setOf(
+            "firewall_auto_reapply", "run_connect_automations", "automation_notifications",
+            "action_app_icon", "auto_match_icon_theme", "accent_palette", "charcoal_surface",
+            "action_manage_home_sections", "keep_screen_on_in_app", "active_overrides_drawer_enabled",
+            "confirm_destructive_actions", "app_haptic_feedback",
+            "shell_timeout_sec", "activity_monitor_interval_ms", "live_log_max_lines",
+            "authority_boot_scan", "auto_trim_ram_on_connect", "auto_hibernate_on_connect",
+            "apk_install_auto_grant", "monitor_include_kernel_threads",
+            "action_export_diagnostics", "action_reset_app_settings_only", "action_reset_all_overrides"
+        )
+
         for (i in 0 until screen.preferenceCount) {
             val item = screen.getPreference(i)
             if (item.key == "empty") {
@@ -970,11 +1360,20 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
                 continue
             }
             if (item is PreferenceGroup) {
+                if (isStandardMode && item.key != null && !standardOnlyCategories.contains(item.key)) {
+                    item.isVisible = false
+                    continue
+                }
                 val catTitle = item.title?.toString().orEmpty().lowercase(Locale.ROOT)
                 var visibleInGroup = 0
                 for (j in 0 until item.preferenceCount) {
                     val child = item.getPreference(j)
-                    val allowed = isExperimentalPrefAllowed(child.key) &&
+                    if (isStandardMode && child.key != null && xtraOnlyPrefsInSharedCategories.contains(child.key)) {
+                        child.isVisible = false
+                        continue
+                    }
+                    val allowed = (!isStandardMode || !EXPERIMENTAL_PREF_KEYS.contains(child.key)) &&
+                        isExperimentalPrefAllowed(child.key) &&
                         (baselinePreferenceVisibility[child] ?: true)
                     if (!allowed) {
                         child.isVisible = false
@@ -1101,40 +1500,36 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
         }
         ViewCompat.requestApplyInsets(recyclerView)
 
-        recyclerView.fixEdgeEffect()
+        recyclerView.itemAnimator = null
+        recyclerView.setHasFixedSize(false)
+        recyclerView.overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
 
-        val touchSlop = ViewConfiguration.get(requireContext()).scaledTouchSlop
-        val expandThresholdPx = 40f * resources.displayMetrics.density
-        var downY = 0f
-        var startedAtTop = false
-        recyclerView.addOnItemTouchListener(object : RecyclerView.SimpleOnItemTouchListener() {
-            override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
-                when (e.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> {
-                        downY = e.y
-                        startedAtTop = !rv.canScrollVertically(-1)
-                    }
-                    MotionEvent.ACTION_MOVE -> {
-                        val dy = e.y - downY
-                        if (startedAtTop && !isSettingsSearchExpanded && dy > expandThresholdPx && dy > touchSlop) {
-                            startedAtTop = false
-                            expandSettingsSearch(focusInput = false)
-                        }
-                    }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        startedAtTop = false
-                    }
-                }
-                return false
-            }
-        })
-        recyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
-                if (dy > 14 && isSettingsSearchExpanded && currentSearchQuery.isBlank()) {
-                    collapseSettingsSearch(clearQuery = false)
+        moe.shizuku.manager.app.AppFontHelper.attachToRecyclerView(requireContext(), recyclerView)
+
+        // Add clean visual breathing room (gap) between Settings subsections (PreferenceCategory headers)
+        val sectionGapPx = (22f * resources.displayMetrics.density).toInt()
+        recyclerView.addItemDecoration(object : RecyclerView.ItemDecoration() {
+            override fun getItemOffsets(
+                outRect: android.graphics.Rect,
+                view: View,
+                parent: RecyclerView,
+                state: RecyclerView.State
+            ) {
+                val pos = parent.getChildAdapterPosition(view)
+                if (pos <= 1) return
+                // PreferenceCategory headers are non-clickable rows without a summary/widget frame,
+                // or explicitly carry a TextView title inside a header layout.
+                if (!view.isClickable && view.findViewById<View>(android.R.id.summary) == null &&
+                    view.findViewById<View>(android.R.id.title) != null
+                ) {
+                    outRect.top = sectionGapPx
                 }
             }
         })
+
+        // Sync AppBarLayout lift state smoothly with the preference RecyclerView
+        activity?.findViewById<com.google.android.material.appbar.AppBarLayout>(R.id.toolbar_container)
+            ?.setLiftOnScrollTargetView(recyclerView)
 
         return recyclerView
     }

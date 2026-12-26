@@ -109,6 +109,20 @@ public class ShizukuSettings {
         public static final String KEY_ACTIVE_OVERRIDES_DRAWER_ENABLED = "active_overrides_drawer_enabled";
         public static final String KEY_ACTIVE_SYSTEM_PROFILE = "active_system_profile_id";
         public static final String KEY_SYSTEM_PROFILE_SNAPSHOT_JSON = "system_profile_snapshot_json";
+        public static final String KEY_AUTO_DNS_OVERRIDE_ENABLED = "auto_dns_override_enabled";
+        public static final String KEY_PREFERRED_DNS_PRESET_ID = "preferred_dns_preset_id";
+        public static final String KEY_LAST_KNOWN_WADB_PORT = "last_known_wadb_port";
+        public static final String KEY_APP_ICON_ID = "app_icon_id";
+        public static final String KEY_AUTO_MATCH_ICON_THEME = "auto_match_icon_theme";
+        public static final String KEY_PENDING_ICON_APPLY = "pending_icon_apply";
+        public static final String KEY_ICON_PREVIEW_SHAPE = "icon_preview_shape";
+        public static final String KEY_LAST_XTRA_ICON_ID = "last_xtra_icon_id";
+        public static final String KEY_EXPERIENCE_MODE = "experience_mode";
+        public static final String KEY_FIRST_BOOT_CHOOSER_COMPLETED = "first_boot_chooser_completed";
+        public static final String KEY_APP_LOCK_ENABLED = "app_lock_enabled";
+        public static final String KEY_APP_LOCK_BIOMETRIC = "app_lock_biometric";
+        public static final String KEY_APP_LOCK_PIN_HASH = "app_lock_pin_hash";
+        public static final String KEY_UI_FONT = "ui_font";
     }
 
     public static class UpdateMode {
@@ -366,6 +380,62 @@ public class ShizukuSettings {
         getPreferences().edit().putBoolean(Keys.KEY_AUTO_HEAL_ENABLED, enable).apply();
     }
 
+    public static boolean getAutoDnsOverrideEnabled() {
+        return getPreferences().getBoolean(Keys.KEY_AUTO_DNS_OVERRIDE_ENABLED, false);
+    }
+
+    public static void setAutoDnsOverrideEnabled(boolean enable) {
+        getPreferences().edit().putBoolean(Keys.KEY_AUTO_DNS_OVERRIDE_ENABLED, enable).apply();
+    }
+
+    @NonNull
+    public static String getPreferredDnsPresetId() {
+        String raw = getPreferences().getString(Keys.KEY_PREFERRED_DNS_PRESET_ID, "");
+        return raw != null ? raw : "";
+    }
+
+    public static void setPreferredDnsPresetId(@NonNull String presetId) {
+        getPreferences().edit().putString(Keys.KEY_PREFERRED_DNS_PRESET_ID, presetId).apply();
+    }
+
+    public static int getLastKnownWadbPort() {
+        return getPreferences().getInt(Keys.KEY_LAST_KNOWN_WADB_PORT, -1);
+    }
+
+    public static void setLastKnownWadbPort(int port) {
+        if (port >= 1 && port <= 65535) {
+            getPreferences().edit().putInt(Keys.KEY_LAST_KNOWN_WADB_PORT, port).apply();
+        } else {
+            getPreferences().edit().remove(Keys.KEY_LAST_KNOWN_WADB_PORT).apply();
+        }
+    }
+
+    @NonNull
+    public static String getAppIconId() {
+        String raw = getPreferences().getString(Keys.KEY_APP_ICON_ID, "classic");
+        return (raw != null && !raw.isEmpty()) ? raw : "classic";
+    }
+
+    public static void setAppIconId(@NonNull String iconId) {
+        getPreferences().edit().putString(Keys.KEY_APP_ICON_ID, iconId).apply();
+    }
+
+    public static boolean isAutoMatchIconThemeEnabled() {
+        return getPreferences().getBoolean(Keys.KEY_AUTO_MATCH_ICON_THEME, false);
+    }
+
+    public static void setAutoMatchIconThemeEnabled(boolean enabled) {
+        getPreferences().edit().putBoolean(Keys.KEY_AUTO_MATCH_ICON_THEME, enabled).apply();
+    }
+
+    public static boolean isPendingIconApply() {
+        return getPreferences().getBoolean(Keys.KEY_PENDING_ICON_APPLY, false);
+    }
+
+    public static void setPendingIconApply(boolean pending) {
+        getPreferences().edit().putBoolean(Keys.KEY_PENDING_ICON_APPLY, pending).apply();
+    }
+
     public static int getAutoHealIntervalMin() {
         try {
             return Integer.parseInt(getPreferences().getString(Keys.KEY_AUTO_HEAL_INTERVAL_MIN, "30"));
@@ -608,6 +678,8 @@ public class ShizukuSettings {
         SharedPreferences prefs = getPreferences();
         String adbKey = prefs.getString("adbkey", null);
         boolean powerUnlocked = isPowerUserUnlocked();
+        boolean firstBootDone = isFirstBootChooserCompleted();
+        String savedMode = getExperienceMode();
         SharedPreferences.Editor editor = prefs.edit().clear();
         if (adbKey != null) {
             editor.putString("adbkey", adbKey);
@@ -615,7 +687,130 @@ public class ShizukuSettings {
         if (powerUnlocked) {
             editor.putBoolean(Keys.KEY_POWER_USER_UNLOCKED, true);
         }
+        if (firstBootDone) {
+            editor.putBoolean(Keys.KEY_FIRST_BOOT_CHOOSER_COMPLETED, true);
+            editor.putString(Keys.KEY_EXPERIENCE_MODE, savedMode);
+        }
         editor.commit();
+    }
+
+    public static final String MODE_UNSELECTED = "unselected";
+    public static final String MODE_STANDARD = "standard";
+    public static final String MODE_XTRA = "xtra";
+
+    public static boolean isFirstBootChooserCompleted() {
+        return getPreferences().getBoolean(Keys.KEY_FIRST_BOOT_CHOOSER_COMPLETED, false);
+    }
+
+    public static void markFirstBootChooserCompleted() {
+        getPreferences().edit().putBoolean(Keys.KEY_FIRST_BOOT_CHOOSER_COMPLETED, true).commit();
+    }
+
+    @NonNull
+    public static String getExperienceMode() {
+        String raw = getPreferences().getString(Keys.KEY_EXPERIENCE_MODE, MODE_UNSELECTED);
+        return raw != null ? raw : MODE_UNSELECTED;
+    }
+
+    public static void setExperienceMode(@NonNull String mode) {
+        getPreferences().edit()
+            .putString(Keys.KEY_EXPERIENCE_MODE, mode)
+            .putBoolean(Keys.KEY_FIRST_BOOT_CHOOSER_COMPLETED, true)
+            .commit();
+    }
+
+    public static boolean isExperienceModeSelected() {
+        String m = getExperienceMode();
+        return MODE_STANDARD.equals(m) || MODE_XTRA.equals(m);
+    }
+
+    public static boolean isStandardMode() {
+        return MODE_STANDARD.equals(getExperienceMode());
+    }
+
+    @NonNull
+    public static String getIconPreviewShape() {
+        String raw = getPreferences().getString(Keys.KEY_ICON_PREVIEW_SHAPE, "circle");
+        return raw != null && !raw.isEmpty() ? raw : "circle";
+    }
+
+    public static void setIconPreviewShape(@NonNull String shape) {
+        getPreferences().edit().putString(Keys.KEY_ICON_PREVIEW_SHAPE, shape).apply();
+    }
+
+    @NonNull
+    public static String getLastXtraIconId() {
+        String raw = getPreferences().getString(Keys.KEY_LAST_XTRA_ICON_ID, "classic");
+        if (raw == null || raw.isEmpty() || "standard".equals(raw)) {
+            return "classic";
+        }
+        return raw;
+    }
+
+    public static void setLastXtraIconId(@NonNull String iconId) {
+        if (!"standard".equals(iconId) && !iconId.isEmpty()) {
+            getPreferences().edit().putString(Keys.KEY_LAST_XTRA_ICON_ID, iconId).apply();
+        }
+    }
+
+    public static boolean isAppLockEnabled() {
+        return getPreferences().getBoolean(Keys.KEY_APP_LOCK_ENABLED, false);
+    }
+
+    public static void setAppLockEnabled(boolean enabled) {
+        getPreferences().edit().putBoolean(Keys.KEY_APP_LOCK_ENABLED, enabled).apply();
+    }
+
+    public static boolean isAppLockBiometricEnabled() {
+        return getPreferences().getBoolean(Keys.KEY_APP_LOCK_BIOMETRIC, true);
+    }
+
+    public static void setAppLockBiometricEnabled(boolean enabled) {
+        getPreferences().edit().putBoolean(Keys.KEY_APP_LOCK_BIOMETRIC, enabled).apply();
+    }
+
+    public static boolean hasAppLockPin() {
+        String hash = getPreferences().getString(Keys.KEY_APP_LOCK_PIN_HASH, "");
+        return hash != null && !hash.isEmpty();
+    }
+
+    @NonNull
+    private static String hashPin(@NonNull String pin) {
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] bytes = md.digest(("shizuku_xtra_pin_v1:" + pin).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder(bytes.length * 2);
+            for (byte b : bytes) {
+                sb.append(String.format(Locale.US, "%02x", b));
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            return String.valueOf(("shizuku_xtra_pin_v1:" + pin).hashCode());
+        }
+    }
+
+    public static void setAppLockPin(@NonNull String pin) {
+        getPreferences().edit().putString(Keys.KEY_APP_LOCK_PIN_HASH, hashPin(pin)).apply();
+    }
+
+    public static void clearAppLockPin() {
+        getPreferences().edit().remove(Keys.KEY_APP_LOCK_PIN_HASH).apply();
+    }
+
+    public static boolean verifyAppLockPin(@NonNull String candidate) {
+        String stored = getPreferences().getString(Keys.KEY_APP_LOCK_PIN_HASH, "");
+        if (stored == null || stored.isEmpty()) return false;
+        return stored.equals(hashPin(candidate));
+    }
+
+    @NonNull
+    public static String getUiFont() {
+        String raw = getPreferences().getString(Keys.KEY_UI_FONT, "system");
+        return raw != null && !raw.isEmpty() ? raw : "system";
+    }
+
+    public static void setUiFont(@NonNull String fontId) {
+        getPreferences().edit().putString(Keys.KEY_UI_FONT, fontId).apply();
     }
 
     /**

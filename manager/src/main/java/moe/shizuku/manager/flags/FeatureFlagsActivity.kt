@@ -117,7 +117,7 @@ class FeatureFlagsActivity : AppBarActivity() {
             return
         }
         progress.visibility = View.VISIBLE
-        summaryText.text = "Scanning device_config, hidden settings, props & OEM feature XMLs…"
+        summaryText.text = "Scanning device_config, hidden settings, props and OEM feature XMLs…"
         lifecycleScope.launch {
             val result = FeatureFlagsEngine.loadAllFlags()
             progress.visibility = View.GONE

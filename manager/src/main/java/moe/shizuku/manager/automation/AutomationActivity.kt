@@ -231,7 +231,7 @@ class AutomationActivity : AppBarActivity() {
         val options = arrayOf(
             "Run Now with Shizuku",
             "Pin Shortcut to Home Screen",
-            "Edit Script & Trigger",
+            "Edit Script and Trigger",
             "Duplicate as Custom",
             "View Last Output",
             "Export as .sh File",

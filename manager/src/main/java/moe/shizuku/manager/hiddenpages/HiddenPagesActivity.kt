@@ -128,7 +128,7 @@ class HiddenPagesActivity : AppBarActivity() {
                     applyFilter()
                 } else {
                     progress.visibility = View.VISIBLE
-                    summaryText.text = "${profile.shortBadge}\nHunting hidden OEM, engineering & diagnostic screens…"
+                    summaryText.text = "${profile.shortBadge}\nHunting hidden OEM, engineering and diagnostic screens…"
                     lifecycleScope.launch {
                         val list = HiddenPagesEngine.discoverHiddenSystemPages(applicationContext)
                         cachedHiddenPages = list
@@ -146,18 +146,18 @@ class HiddenPagesActivity : AppBarActivity() {
                 val cached = cachedHiddenSettings
                 if (cached != null) {
                     currentSource = cached
-                    summaryText.text = "${profile.shortBadge}\n${cached.size} hidden OEM & system settings discovered · Tap any to edit"
+                    summaryText.text = "${profile.shortBadge}\n${cached.size} hidden OEM and system settings discovered · Tap any to edit"
                     applyFilter()
                 } else {
                     progress.visibility = View.VISIBLE
-                    summaryText.text = "${profile.shortBadge}\nScanning global, secure & system namespaces for hidden OEM settings…"
+                    summaryText.text = "${profile.shortBadge}\nScanning global, secure and system namespaces for hidden OEM settings…"
                     lifecycleScope.launch {
                         val list = HiddenPagesEngine.discoverHiddenDeviceSettings()
                         cachedHiddenSettings = list
                         progress.visibility = View.GONE
                         if (activeTabId == R.id.chip_hid_oem_settings) {
                             currentSource = list
-                            summaryText.text = "${profile.shortBadge}\n${list.size} hidden OEM & system settings discovered · Tap any to edit"
+                            summaryText.text = "${profile.shortBadge}\n${list.size} hidden OEM and system settings discovered · Tap any to edit"
                             applyFilter()
                         }
                     }
@@ -165,7 +165,7 @@ class HiddenPagesActivity : AppBarActivity() {
             }
             R.id.chip_hid_keys -> {
                 currentSource = HiddenPagesEngine.KEY_TRIGGER_PAGES
-                summaryText.text = "${profile.shortBadge}\n${currentSource.size} hardware key-combo & system gesture triggers"
+                summaryText.text = "${profile.shortBadge}\n${currentSource.size} hardware key-combo and system gesture triggers"
                 applyFilter()
             }
             R.id.chip_hid_restricted -> {

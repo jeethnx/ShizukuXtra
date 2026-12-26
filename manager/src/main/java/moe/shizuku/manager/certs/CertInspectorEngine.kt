@@ -115,7 +115,7 @@ object CertInspectorEngine {
                 validFrom = "Boot",
                 validUntil = "Verified",
                 sha256 = "ro.boot.verifiedbootstate=$verifiedBoot | vbmeta=$vbmetaState",
-                keyInfo = if (verifiedBoot.equals("green", true)) "Locked & cryptographically verified" else "Unlocked or custom boot state",
+                keyInfo = if (verifiedBoot.equals("green", true)) "Locked and cryptographically verified" else "Unlocked or custom boot state",
                 serialHex = "N/A",
                 isExpired = false,
                 isExpiringSoon = false,

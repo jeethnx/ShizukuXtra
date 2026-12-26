@@ -180,7 +180,7 @@ class ShizukuSecretLabActivity : AppBarActivity() {
         findViewById<MaterialButton>(R.id.btn_lab_cloak_audit).setOnClickListener {
             if (!requireShizuku()) return@setOnClickListener
             lifecycleScope.launch {
-                showReportDialog("Stealth & Cloak Posture Audit", ShizukuSecretLabEngine.runCloakPostureAudit())
+                showReportDialog("Stealth and Cloak Posture Audit", ShizukuSecretLabEngine.runCloakPostureAudit())
             }
         }
 
@@ -188,28 +188,28 @@ class ShizukuSecretLabActivity : AppBarActivity() {
         findViewById<MaterialButton>(R.id.btn_lab_recon_sockets).setOnClickListener {
             if (!requireShizuku()) return@setOnClickListener
             lifecycleScope.launch {
-                showReportDialog("Live Network Sockets & Routes", ShizukuSecretLabEngine.reconNetworkSockets())
+                showReportDialog("Live Network Sockets and Routes", ShizukuSecretLabEngine.reconNetworkSockets())
             }
         }
 
         findViewById<MaterialButton>(R.id.btn_lab_recon_spysensors).setOnClickListener {
             if (!requireShizuku()) return@setOnClickListener
             lifecycleScope.launch {
-                showReportDialog("Spy Sensors, Listeners & WakeLocks", ShizukuSecretLabEngine.reconSpySensorsAndListeners())
+                showReportDialog("Spy Sensors, Listeners and WakeLocks", ShizukuSecretLabEngine.reconSpySensorsAndListeners())
             }
         }
 
         findViewById<MaterialButton>(R.id.btn_lab_recon_surface).setOnClickListener {
             if (!requireShizuku()) return@setOnClickListener
             lifecycleScope.launch {
-                showReportDialog("Exported Attack Surface & Services", ShizukuSecretLabEngine.reconExportedAttackSurface())
+                showReportDialog("Exported Attack Surface and Services", ShizukuSecretLabEngine.reconExportedAttackSurface())
             }
         }
 
         findViewById<MaterialButton>(R.id.btn_lab_recon_radio).setOnClickListener {
             if (!requireShizuku()) return@setOnClickListener
             lifecycleScope.launch {
-                showReportDialog("Wi-Fi & Cellular Radio Recon", ShizukuSecretLabEngine.reconRadioEnvironment())
+                showReportDialog("Wi-Fi and Cellular Radio Recon", ShizukuSecretLabEngine.reconRadioEnvironment())
             }
         }
 
@@ -223,7 +223,7 @@ class ShizukuSecretLabActivity : AppBarActivity() {
             if (!requireShizuku()) return@setOnClickListener
             lifecycleScope.launch {
                 ShizukuSecretLabEngine.resetDisplay()
-                Toast.makeText(this@ShizukuSecretLabActivity, "Display size & DPI reset to stock", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@ShizukuSecretLabActivity, "Display size and DPI reset to stock", Toast.LENGTH_SHORT).show()
                 refreshState()
             }
         }
@@ -247,7 +247,7 @@ class ShizukuSecretLabActivity : AppBarActivity() {
             if (!requireShizuku()) return@setOnClickListener
             val items = arrayOf(
                 "Android OS Easter Egg (PlatLogo)" to "easter_egg",
-                "Hidden Radio & Phone Testing (*#*#4636#*#*)" to "radio_testing",
+                "Hidden Radio and Phone Testing (*#*#4636#*#*)" to "radio_testing",
                 "Hidden SystemUI Demo Mode Panel" to "systemui_tuner",
                 "Android Notification History Log" to "notif_log"
             )
@@ -385,10 +385,10 @@ class ShizukuSecretLabActivity : AppBarActivity() {
 
         findViewById<MaterialButton>(R.id.btn_lab_batch_art).setOnClickListener {
             if (!requireShizuku()) return@setOnClickListener
-            val modes = arrayOf("speed-profile (Fast & Balanced)", "speed (Maximum Runtime Speed)", "everything (Full AOT)")
+            val modes = arrayOf("speed-profile (Fast and Balanced)", "speed (Maximum Runtime Speed)", "everything (Full AOT)")
             val modeKeys = arrayOf("speed-profile", "speed", "everything")
             MaterialAlertDialogBuilder(this)
-                .setTitle("Batch ART & Zygote Optimizer")
+                .setTitle("Batch ART and Zygote Optimizer")
                 .setItems(modes) { _, which ->
                     Toast.makeText(this, "Running batch ART (${modeKeys[which]})…", Toast.LENGTH_LONG).show()
                     lifecycleScope.launch {
@@ -437,7 +437,7 @@ class ShizukuSecretLabActivity : AppBarActivity() {
             if (!requireShizuku()) return@setOnClickListener
             lifecycleScope.launch {
                 val report = ShizukuSecretLabEngine.getThermalAndBinderTelemetry()
-                showReportDialog("Kernel, SELinux & Thermal Telemetry", report)
+                showReportDialog("Kernel, SELinux and Thermal Telemetry", report)
             }
         }
 
@@ -445,7 +445,7 @@ class ShizukuSecretLabActivity : AppBarActivity() {
             if (!requireShizuku()) return@setOnClickListener
             MaterialAlertDialogBuilder(this)
                 .setTitle("Reset All Secret Lab Overrides?")
-                .setMessage("Restores stock display DPI/size, battery readings, Deep Doze, color filters, font scale, GPU HUD, Demo Mode & UI toggles.")
+                .setMessage("Restores stock display DPI/size, battery readings, Deep Doze, color filters, font scale, GPU HUD, Demo Mode and UI toggles.")
                 .setPositiveButton("Reset All") { _, _ ->
                     lifecycleScope.launch {
                         val msg = ShizukuSecretLabEngine.resetAllLabOverrides()

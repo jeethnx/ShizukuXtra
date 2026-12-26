@@ -157,6 +157,20 @@
                 android:text="@string/bat_tab_drainers" />
 
             <com.google.android.material.chip.Chip
+                android:id="@+id/bat_chip_health"
+                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Health and Stats" />
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/bat_chip_data"
+                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Data Usage" />
+
+            <com.google.android.material.chip.Chip
                 android:id="@+id/bat_chip_wakelocks"
                 style="@style/Widget.Material3.Chip.Filter"
                 android:layout_width="wrap_content"

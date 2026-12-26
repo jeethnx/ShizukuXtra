@@ -293,7 +293,7 @@ object BinderIpcEngine {
             """.trimIndent(),
             timeoutMs = 10_000L
         ).combined.trim()
-        DiagnosticsLogStore.record(TAG, "Inspected Binder kernel & transaction diagnostics")
+        DiagnosticsLogStore.record(TAG, "Inspected Binder kernel and transaction diagnostics")
         out.ifBlank { "No binder diagnostics returned." }
     }
 }

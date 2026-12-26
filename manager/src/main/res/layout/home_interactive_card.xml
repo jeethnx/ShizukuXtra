@@ -128,6 +128,17 @@
             android:textSize="12sp"
             android:visibility="gone" />
 
+        <ImageView
+            android:id="@+id/card_sleep_indicator"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:layout_gravity="center_vertical"
+            android:contentDescription="Xtra Space asleep"
+            android:padding="3dp"
+            android:src="@drawable/ic_space_zzz_24"
+            android:visibility="gone"
+            app:tint="?attr/colorPrimary" />
+
         <com.google.android.material.button.MaterialButton
             android:id="@+id/card_secondary_btn"
             style="?attr/materialButtonOutlinedStyle"

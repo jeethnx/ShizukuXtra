@@ -12,7 +12,8 @@ abstract class AppActivity : MaterialActivity() {
         return ThemeHelper.getTheme(this) +
             "|" + ThemeHelper.isUsingSystemColor() +
             "|" + ShizukuSettings.getAccentPalette() +
-            "|" + ShizukuSettings.isCharcoalSurfaceEnabled()
+            "|" + ShizukuSettings.isCharcoalSurfaceEnabled() +
+            "|" + ShizukuSettings.getUiFont()
     }
 
     override fun onApplyUserThemeResource(theme: Theme, isDecorView: Boolean) {

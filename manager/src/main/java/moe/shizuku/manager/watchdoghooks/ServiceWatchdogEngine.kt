@@ -42,7 +42,7 @@ object ServiceWatchdogEngine {
         if (!ShizukuShell.isAvailable()) {
             return@withContext ServiceWatchdogSnapshot(
                 headline = "Shizuku Offline",
-                subline = "Start Shizuku to audit Accessibility, Notification Listeners, Autofill, IMEs & Assistants.",
+                subline = "Start Shizuku to audit Accessibility, Notification Listeners, Autofill, IMEs and Assistants.",
                 totalHooks = 0,
                 thirdPartyRiskCount = 0,
                 items = emptyList()
@@ -98,7 +98,7 @@ object ServiceWatchdogEngine {
                     appLabel = label,
                     isSystemApp = isSys,
                     isDefaultOrActive = kv["ACC_EN"] == "1",
-                    detail = "Can read screen content, tap buttons & observe UI events · $comp",
+                    detail = "Can read screen content, tap buttons and observe UI events · $comp",
                     canDisable = true
                 )
             )
@@ -116,7 +116,7 @@ object ServiceWatchdogEngine {
                     appLabel = label,
                     isSystemApp = isSys,
                     isDefaultOrActive = true,
-                    detail = "Can read every incoming notification, 2FA OTPs & private alerts · $comp",
+                    detail = "Can read every incoming notification, 2FA OTPs and private alerts · $comp",
                     canDisable = true
                 )
             )

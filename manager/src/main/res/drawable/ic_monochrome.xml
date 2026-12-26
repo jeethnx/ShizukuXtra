@@ -11,4 +11,36 @@
   <path
       android:fillColor="#FF000000"
       android:pathData="M64,57.5a26.52,26.52 0,0 0,-4 -1,25.47 25.47,0 0,0 -9,0.5 25.48,25.48 0,0 0,-9 -5,24.92 24.92,0 0,0 -5,-1 24.8,24.8 0,0 0,-9.5 -10.5A20.55,20.55 0,0 0,21 51a26,26 0,0 0,-11 8c-1.79,2.24 -4.92,6.15 -5,11C4.83,80 17.8,87.15 23,90a51.88,51.88 0,0 0,19 6,15.21 15.21,0 0,0 9,-2c4.38,-2.64 5.92,-6.92 7,-10a27.67,27.67 0,0 0,1 -14,30.15 30.15,0 0,0 4,-8A37.08,37.08 0,0 0,64 57.5ZM28.25,63.25a1.5,1.5 0,1 1,1.5 -1.5A1.5,1.5 0,0 1,28.25 63.25ZM46.75,72a1.5,1.5 0,1 1,1.5 -1.5A1.5,1.5 0,0 1,46.75 72Z"/>
+  <!-- Lowercase chunky rounded xtra wordmark -->
+  <path
+      android:pathData="M51.03,31.83 L56.17,36.97 M56.17,31.83 L51.03,36.97"
+      android:strokeWidth="3.66"
+      android:strokeColor="#FF000000"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round"/>
+  <path
+      android:pathData="M61.56,30.03 L61.56,36.12 Q61.56,37.44 63.20,37.44"
+      android:strokeWidth="3.28"
+      android:strokeColor="#FF000000"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round"/>
+  <path
+      android:pathData="M59.68,32.45 L63.66,32.45"
+      android:strokeWidth="2.73"
+      android:strokeColor="#FF000000"
+      android:strokeLineCap="round"/>
+  <path
+      android:pathData="M68.26,32.61 L68.26,37.44"
+      android:strokeWidth="3.28"
+      android:strokeColor="#FF000000"
+      android:strokeLineCap="round"/>
+  <path
+      android:pathData="M68.26,34.32 C68.26,32.45 69.98,32.14 71.31,32.68"
+      android:strokeWidth="2.88"
+      android:strokeColor="#FF000000"
+      android:strokeLineCap="round"/>
+  <path
+      android:fillColor="#FF000000"
+      android:fillType="evenOdd"
+      android:pathData="M76.22,30.78 A3.36,4.27 0 1,0 76.22,39.32 A3.36,4.27 0 1,0 76.22,30.78 Z M78.82,30.86 L78.82,30.86 A1.68,1.68 0 0,1 80.50,32.54 L80.50,37.64 A1.68,1.68 0 0,1 78.82,39.32 A1.68,1.68 0 0,1 77.14,37.64 L77.14,32.54 A1.68,1.68 0 0,1 78.82,30.86 Z M76.38,33.65 A1.18,1.55 0 1,1 76.38,36.75 A1.18,1.55 0 1,1 76.38,33.65 Z"/>
 </vector>

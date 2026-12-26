@@ -178,7 +178,7 @@
             app:cardCornerRadius="28dp"
             app:cardElevation="0dp"
             app:strokeColor="?colorOutlineVariant"
-            app:strokeWidth="1dp">
+            app:strokeWidth="0dp">
 
             <EditText
                 android:id="@+id/tb_apps_search"

@@ -283,7 +283,7 @@ object ShizukuBridgeEngine {
         ShizukuSettings.setWatchdog(context, true)
 
         val rebuilt = ShellToolkitEngine.ensureBootstrapped(force = false)
-        DiagnosticsLogStore.record(TAG, "Hardened Shizuku infrastructure keepalive & WatchdogService (toolkit=$rebuilt)")
+        DiagnosticsLogStore.record(TAG, "Hardened Shizuku infrastructure keepalive and WatchdogService (toolkit=$rebuilt)")
         "Keepalive hardened: Doze exempted, Active bucket locked, Phantom Killer off, ADB auth never expires, Watchdog active"
     }
 
@@ -312,7 +312,7 @@ object ShizukuBridgeEngine {
         val toolkitOk = ShellToolkitEngine.ensureBootstrapped(force = true)
         val pid = res.stdout.lineSequence().firstOrNull { it.startsWith("TURBO_PID=") }?.substringAfter("=")?.trim().orEmpty()
         DiagnosticsLogStore.record(TAG, "Shizuku Xtra Turbo Upgrade applied (pid=$pid, toolkitRebuilt=$toolkitOk)")
-        "Shizuku Xtra Turbo Boost complete: priority & keepalive locked, WRITE_SECURE_SETTINGS + DUMP granted, toolkit refreshed (PID=${pid.ifBlank { "-" }})"
+        "Shizuku Xtra Turbo Boost complete: priority and keepalive locked, WRITE_SECURE_SETTINGS + DUMP granted, toolkit refreshed (PID=${pid.ifBlank { "-" }})"
     }
 
     suspend fun runBinderBenchmark(): String = withContext(Dispatchers.IO) {
@@ -349,7 +349,7 @@ object ShizukuBridgeEngine {
             appendLine("API / SDK   : Shizuku v$ver · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
             appendLine("Identity    : uid=$uid · $selinux")
             appendLine()
-            appendLine("=== KERNEL CAPABILITIES & SECURITY ===")
+            appendLine("=== KERNEL CAPABILITIES and SECURITY ===")
             append(capOut)
         }
     }
@@ -362,7 +362,7 @@ object ShizukuBridgeEngine {
         if (ok) {
             "Shizuku Binder ONLINE (Wireless ADB auto-heal verified${if (port > 0) ", port $port" else ""})"
         } else {
-            "No reachable Wireless ADB port discovered yet. Ensure Wireless Debugging is enabled & paired."
+            "No reachable Wireless ADB port discovered yet. Ensure Wireless Debugging is enabled and paired."
         }
     }
 
@@ -416,7 +416,7 @@ object ShizukuBridgeEngine {
             ShizukuShell.exec(cmd, timeoutMs = 15_000L)
         }
         DiagnosticsLogStore.record(TAG, "Locked ${targets.size} Shizuku client(s) in Active standby bucket")
-        "Kept ${targets.size} Shizuku app(s) active & Doze-whitelisted"
+        "Kept ${targets.size} Shizuku app(s) active and Doze-whitelisted"
     }
 
     suspend fun runQuickShellCommand(command: String): String = withContext(Dispatchers.IO) {

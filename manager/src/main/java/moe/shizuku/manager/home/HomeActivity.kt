@@ -83,7 +83,9 @@ abstract class HomeActivity : AppBarActivity() {
 
     private val homeModel: HomeViewModel by viewModels()
     private val appsModel: AppsViewModel by viewModels()
-    private val adapter by unsafeLazy { HomeAdapter(applicationContext, homeModel, appsModel, lifecycleScope, homeMode) }
+    private val adapter by unsafeLazy {
+        HomeAdapter(applicationContext, homeModel, appsModel, lifecycleScope, homeMode)
+    }
 
     private var searchCapsule: LinearLayout? = null
     private var searchInput: EditText? = null
@@ -321,11 +323,55 @@ abstract class HomeActivity : AppBarActivity() {
         }
 
         if (showBootSplash) {
-            ShizukuBootSplashView.attachOverlay(this, intent, savedInstanceState)
+            // Pre-attach the first-boot chooser underneath the splash view so the splash
+            // fades straight into the picker with zero flash of the Home screen.
+            if (homeMode == HomeAdapter.Mode.DEFAULT_HOME &&
+                moe.shizuku.manager.app.AppExperienceController.shouldShowFirstBootChooser()
+            ) {
+                moe.shizuku.manager.app.AppExperienceController.showFirstBootChooserOverlay(
+                    this,
+                    immediate = true
+                ) {
+                    applyExperienceModeUiRefresh()
+                }
+            }
+            ShizukuBootSplashView.attachOverlay(this, intent, savedInstanceState) {
+                if (!isFinishing && !isDestroyed) {
+                    maybeShowFirstBootOrAppLock()
+                }
+            }
+        } else {
+            maybeShowFirstBootOrAppLock()
         }
 
         ShizukuStateMachine.addListener(stateListener)
         handleLaunchIntent(intent)
+    }
+
+    private fun maybeShowFirstBootOrAppLock() {
+        if (homeMode != HomeAdapter.Mode.DEFAULT_HOME) return
+        if (moe.shizuku.manager.app.AppExperienceController.shouldShowFirstBootChooser()) {
+            moe.shizuku.manager.app.AppExperienceController.showFirstBootChooserOverlay(this, immediate = true) {
+                applyExperienceModeUiRefresh()
+            }
+        } else if (moe.shizuku.manager.app.AppExperienceController.shouldShowAppLockGate()) {
+            moe.shizuku.manager.app.AppExperienceController.showAppLockOverlay(this) {
+                applyExperienceModeUiRefresh()
+            }
+        }
+    }
+
+    private fun applyExperienceModeUiRefresh() {
+        if (isFinishing || isDestroyed) return
+        if (moe.shizuku.manager.app.AppExperienceController.isEffectiveStandardMode() && isSearchExpanded) {
+            collapseSearchCapsule(clearQuery = true)
+        }
+        updateRevivalStateUi()
+        updatePowerUserDockAppearance()
+        updateToolbarTitleWithXtraButton()
+        updateOverridesDrawerVisibility()
+        invalidateOptionsMenu()
+        adapter.updateData()
     }
 
     private fun updateRevivalStateUi() {
@@ -434,6 +480,16 @@ abstract class HomeActivity : AppBarActivity() {
             expSpeedHudContainer = speedHud
             expSpeedGraphView = graphView
             expSpeedNumbersTv = numbersTv
+            return
+        }
+        val isStandardMode = moe.shizuku.manager.app.AppExperienceController.isEffectiveStandardMode()
+        if (isStandardMode) {
+            customXtraTitleView?.let {
+                toolbar.removeView(it)
+                customXtraTitleView = null
+            }
+            supportActionBar?.setDisplayShowTitleEnabled(true)
+            supportActionBar?.title = "Shizuku"
             return
         }
         val unlocked = ShizukuSettings.isPowerUserUnlocked()
@@ -569,7 +625,9 @@ abstract class HomeActivity : AppBarActivity() {
                             bottomDragTracking = true
                             bottomDragStartY = e.rawY
                         }
-                        if (bottomDragTracking && !isPowerUserKeyVisible && !isSearchExpanded) {
+                        if (bottomDragTracking && !isPowerUserKeyVisible && !isSearchExpanded &&
+                            !moe.shizuku.manager.app.AppExperienceController.isEffectiveStandardMode()
+                        ) {
                             val pullUp = bottomDragStartY - e.rawY
                             if (pullUp >= triggerPullPx) {
                                 revealPowerUserKeyDock()
@@ -636,12 +694,12 @@ abstract class HomeActivity : AppBarActivity() {
         MaterialAlertDialogBuilder(this)
             .setTitle("Experimental Power-User Tools")
             .setMessage(
-                "Warning & Disclaimer:\n\n" +
+                "Warning and Disclaimer:\n\n" +
                     "You are about to open experimental power-user modules (System Score, Authority, Cert Lab, Radio Lab, Overlay Studio, Feature Flags, Hidden Pages, Secret Lab, and more).\n\n" +
                     "These advanced tools interact directly with deeper Android system, network, and privileged subsystems.\n\n" +
                     "Safety Recommendation: If anything ever behaves unexpectedly, use the Emergency Kill Switch (now unlocked in the top-right ⋮ menu) to halt all functions, run a tick-by-tick Deep Audit with 2-hour per-operation logs, and access Revival Options."
             )
-            .setPositiveButton("Unlock & Open") { _, _ ->
+            .setPositiveButton("Unlock and Open") { _, _ ->
                 ShizukuSettings.setPowerUserUnlocked(true)
                 updatePowerUserDockAppearance()
                 updateToolbarTitleWithXtraButton()
@@ -1148,6 +1206,9 @@ abstract class HomeActivity : AppBarActivity() {
         // Minimal frameless two-line down chevron & frameless cardless button strip
         arrowTab.background = null
         drawer.background = null
+        drawer.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            updateOverridesStripGravity()
+        }
 
         arrowTab.setOnClickListener { v ->
             if (!isOverridesAllowedHere) return@setOnClickListener
@@ -1366,6 +1427,35 @@ abstract class HomeActivity : AppBarActivity() {
             tile.addView(labelTv)
             row.addView(tile)
         }
+        row.post { updateOverridesStripGravity() }
+    }
+
+    /**
+     * Centers the header strip when all icons fit (tablets / unfolded screens), and switches to
+     * START alignment when icons overflow (phones / folded / split-screen) so neither end is ever cut off.
+     */
+    private fun updateOverridesStripGravity() {
+        val drawer = overridesDrawer ?: return
+        val row = overridesChipsRow ?: return
+        val availableWidth = drawer.width - drawer.paddingLeft - drawer.paddingRight
+        if (availableWidth <= 0) return
+
+        val lp = row.layoutParams as? android.widget.FrameLayout.LayoutParams ?: return
+        row.measure(
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        val fits = row.measuredWidth <= availableWidth
+        val targetGravity = if (fits) {
+            android.view.Gravity.CENTER_HORIZONTAL or android.view.Gravity.CENTER_VERTICAL
+        } else {
+            android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
+        }
+        if (lp.gravity != targetGravity) {
+            lp.gravity = targetGravity
+            row.layoutParams = lp
+            if (fits) drawer.scrollTo(0, 0)
+        }
     }
 
     /**
@@ -1442,18 +1532,17 @@ abstract class HomeActivity : AppBarActivity() {
                     }
 
                     val halted = EmergencyKillSwitchEngine.isHalted()
-                    val criticalChecks = healthReport?.checks?.filter {
+                    val checks = healthReport?.checks.orEmpty()
+                    val totalChecks = checks.size
+                    val healthyChecks = checks.count {
+                        it.state == moe.shizuku.manager.health.HealthMonitorEngine.HealthState.HEALTHY
+                    }
+                    val criticalChecks = checks.filter {
                         it.state == moe.shizuku.manager.health.HealthMonitorEngine.HealthState.CRITICAL
-                    }.orEmpty()
-                    val advisoryIds = setOf(
-                        moe.shizuku.manager.health.HealthMonitorEngine.ID_PRIVATE_DNS,
-                        moe.shizuku.manager.health.HealthMonitorEngine.ID_THREAT_INTEL,
-                        moe.shizuku.manager.health.HealthMonitorEngine.ID_WADB_PAIRING
-                    )
-                    val actionableDegradedChecks = healthReport?.checks?.filter {
-                        it.state == moe.shizuku.manager.health.HealthMonitorEngine.HealthState.DEGRADED &&
-                            it.id !in advisoryIds
-                    }.orEmpty()
+                    }
+                    val degradedChecks = checks.filter {
+                        it.state == moe.shizuku.manager.health.HealthMonitorEngine.HealthState.DEGRADED
+                    }
                     val criticalApps = secAudit?.first?.filter {
                         it.riskLevel == moe.shizuku.manager.protection.RiskLevel.CRITICAL
                     }.orEmpty()
@@ -1462,46 +1551,61 @@ abstract class HomeActivity : AppBarActivity() {
                         netSnap.globalHttpProxy != ":0" &&
                         !netSnap.globalHttpProxy.equals("null", true)
 
-                    val verdict = when {
-                        halted || auditErrorCount > 0 || healthReport == null || scoreReport == null || criticalChecks.isNotEmpty() -> "Error"
-                        healthReport.overallScore < 65 || actionableDegradedChecks.isNotEmpty() ||
-                            scoreReport.overallScore < 50 || criticalApps.isNotEmpty() || hasRogueProxy -> "Bad"
-                        else -> "OK"
+                    val optimalPct = when {
+                        halted -> 0
+                        healthReport != null -> healthReport.overallScore.coerceIn(0, 100)
+                        scoreReport != null -> scoreReport.overallScore.coerceIn(0, 100)
+                        else -> 0
+                    }
+
+                    val statusTag = when {
+                        halted -> "Kill Switch Active"
+                        healthReport == null && scoreReport == null -> "Audit Error"
+                        optimalPct >= 100 && criticalChecks.isEmpty() && degradedChecks.isEmpty() -> "100% Optimal"
+                        else -> "$optimalPct% Optimal"
+                    }
+
+                    val severityLevel = when {
+                        halted || (healthReport == null && scoreReport == null) || criticalChecks.isNotEmpty() -> 2
+                        optimalPct < 80 || hasRogueProxy -> 1
+                        else -> 0
                     }
 
                     val detailParts = ArrayList<String>(4)
-                    if (healthReport != null) {
-                        detailParts.add("Health ${healthReport.healthyCount}/${healthReport.totalChecks}")
+                    if (totalChecks > 0) {
+                        detailParts.add("$healthyChecks/$totalChecks modules optimal")
                     }
                     if (scoreReport != null) {
-                        detailParts.add("Score ${scoreReport.overallScore}/100 (${scoreReport.grade})")
+                        detailParts.add("Score ${scoreReport.overallScore}% (${scoreReport.grade})")
                     }
                     when {
-                        halted -> detailParts.add("Kill Switch active")
+                        halted -> detailParts.add("Overrides halted")
                         criticalChecks.isNotEmpty() -> detailParts.add("${criticalChecks.size} critical (${criticalChecks.first().title})")
-                        actionableDegradedChecks.isNotEmpty() -> detailParts.add("${actionableDegradedChecks.size} degraded (${actionableDegradedChecks.first().title})")
-                        criticalApps.isNotEmpty() -> detailParts.add("${criticalApps.size} critical app(s)")
                         hasRogueProxy -> detailParts.add("HTTP proxy active")
-                        auditErrorCount > 0 -> detailParts.add("$auditErrorCount audit failure(s)")
+                        degradedChecks.isNotEmpty() -> detailParts.add("${degradedChecks.size} partial (${degradedChecks.first().title})")
+                        criticalApps.isNotEmpty() -> detailParts.add("${criticalApps.size} app alert(s)")
+                        auditErrorCount > 0 -> detailParts.add("$auditErrorCount check error(s)")
                         else -> {
                             val hookCount = hookAudit?.thirdPartyRiskCount ?: 0
                             if (hookCount > 0) detailParts.add("$hookCount 3p hooks")
-                            else detailParts.add("All checks clean")
+                            else detailParts.add("Operating at peak capacity")
                         }
                     }
                     val summaryLine = detailParts.joinToString(" · ")
-                    DiagnosticsLogStore.record("AuditRefresh", "verdict=$verdict | $summaryLine")
+                    DiagnosticsLogStore.record("AuditRefresh", "status=$statusTag | $summaryLine")
 
-                    val targetCls: Class<*> = if (verdict == "Error" || verdict == "Bad") {
+                    val targetCls: Class<*> = if (severityLevel > 0) {
                         moe.shizuku.manager.health.HealthMonitorActivity::class.java
                     } else {
                         moe.shizuku.manager.score.SystemScoreActivity::class.java
                     }
-                    Triple(verdict, summaryLine, targetCls)
+                    Triple("$severityLevel|$statusTag", summaryLine, targetCls)
                 }
 
-                val (verdict, detailSummary, inspectActivity) = outcome
-                ActiveOverridesEngine.setAppRefreshResult(verdict)
+                val (packedStatus, detailSummary, inspectActivity) = outcome
+                val severityLevel = packedStatus.substringBefore('|').toIntOrNull() ?: 0
+                val statusTag = packedStatus.substringAfter('|', "Optimal")
+                ActiveOverridesEngine.setAppRefreshResult(statusTag)
                 if (isFinishing || isDestroyed) return@launch
 
                 // Clear probe caches again and perform a genuine UI + ViewHolder reload preserving scroll position
@@ -1539,16 +1643,17 @@ abstract class HomeActivity : AppBarActivity() {
                 updateSearchCountLabel()
                 refreshActiveOverridesAsync(forceRefresh = true)
 
-                showRefreshAuditBanner(verdict, detailSummary, inspectActivity)
+                showRefreshAuditBanner(statusTag, severityLevel, detailSummary, inspectActivity)
             } catch (ce: kotlinx.coroutines.CancellationException) {
                 ActiveOverridesEngine.setAppRefreshRunning(false)
                 throw ce
             } catch (_: Throwable) {
-                ActiveOverridesEngine.setAppRefreshResult("Error")
+                ActiveOverridesEngine.setAppRefreshResult("Audit Error")
                 if (!isFinishing && !isDestroyed) {
                     refreshActiveOverridesAsync(forceRefresh = true)
                     showRefreshAuditBanner(
-                        "Error",
+                        "Audit Error",
+                        2,
                         "Audit interrupted — tap Inspect to review diagnostics",
                         moe.shizuku.manager.health.HealthMonitorActivity::class.java
                     )
@@ -1558,7 +1663,8 @@ abstract class HomeActivity : AppBarActivity() {
     }
 
     private fun showRefreshAuditBanner(
-        verdict: String,
+        statusTag: String,
+        severityLevel: Int,
         detailLine: String,
         inspectActivity: Class<*>
     ) {
@@ -1583,14 +1689,15 @@ abstract class HomeActivity : AppBarActivity() {
             resolveThemeColor(android.R.attr.textColorSecondary, Color.LTGRAY)
         )
 
-        val statusColor = when (verdict) {
-            "OK" -> themePrimary
-            "Bad" -> moe.shizuku.manager.utils.ThemeColors.warning(this)
+        val isOptimal = severityLevel == 0
+        val statusColor = when (severityLevel) {
+            0 -> themePrimary
+            1 -> moe.shizuku.manager.utils.ThemeColors.warning(this)
             else -> moe.shizuku.manager.utils.ThemeColors.danger(this)
         }
-        val badgeIconRes = when (verdict) {
-            "OK" -> R.drawable.ic_server_ok_24dp
-            "Bad" -> R.drawable.ic_warning_24
+        val badgeIconRes = when (severityLevel) {
+            0 -> R.drawable.ic_server_ok_24dp
+            1 -> R.drawable.ic_warning_24
             else -> R.drawable.ic_server_error_24dp
         }
         val themedBannerBg = ColorUtils.setAlphaComponent(
@@ -1623,7 +1730,7 @@ abstract class HomeActivity : AppBarActivity() {
             }
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                if (verdict == "OK") {
+                if (isOptimal) {
                     setColor(themePrimary)
                     setStroke(px(1.1f).coerceAtLeast(1), ColorUtils.setAlphaComponent(Color.WHITE, 200))
                 } else {
@@ -1635,7 +1742,7 @@ abstract class HomeActivity : AppBarActivity() {
                 layoutParams = android.widget.FrameLayout.LayoutParams(px(18f), px(18f), android.view.Gravity.CENTER)
                 setImageResource(badgeIconRes)
                 imageTintList = android.content.res.ColorStateList.valueOf(
-                    if (verdict == "OK") themeOnPrimary else statusColor
+                    if (isOptimal) themeOnPrimary else statusColor
                 )
             })
         }
@@ -1645,15 +1752,15 @@ abstract class HomeActivity : AppBarActivity() {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
-        val titleLine = "Refreshed · Rescanned · $verdict"
+        val titleLine = "Refreshed · $statusTag"
         val titleSpan = android.text.SpannableString(titleLine).apply {
-            if (verdict != "OK") {
-                val idx = titleLine.lastIndexOf(verdict)
+            if (!isOptimal) {
+                val idx = titleLine.lastIndexOf(statusTag)
                 if (idx >= 0) {
                     setSpan(
                         android.text.style.ForegroundColorSpan(statusColor),
                         idx,
-                        idx + verdict.length,
+                        idx + statusTag.length,
                         android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
                     )
                 }
@@ -1688,7 +1795,7 @@ abstract class HomeActivity : AppBarActivity() {
             setPadding(px(11f), px(5f), px(11f), px(5f))
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = 12f * dp
+                cornerRadius = 22f * dp
                 setColor(themePrimary)
             }
             layoutParams = LinearLayout.LayoutParams(
@@ -2223,14 +2330,24 @@ abstract class HomeActivity : AppBarActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (homeMode == HomeAdapter.Mode.POWER_USER_HUB && !ShizukuSettings.isPowerUserUnlocked()) {
+        if (homeMode == HomeAdapter.Mode.POWER_USER_HUB &&
+            (!ShizukuSettings.isPowerUserUnlocked() || moe.shizuku.manager.app.AppExperienceController.isEffectiveStandardMode())
+        ) {
             finish()
             return
+        }
+        val rootContent = findViewById<android.view.ViewGroup>(android.R.id.content)
+        val splashActive = (0 until (rootContent?.childCount ?: 0)).any {
+            rootContent?.getChildAt(it) is ShizukuBootSplashView
+        }
+        if (!splashActive) {
+            maybeShowFirstBootOrAppLock()
         }
         updateRevivalStateUi()
         updatePowerUserDockAppearance()
         updateToolbarTitleWithXtraButton()
         updateOverridesDrawerVisibility()
+        invalidateOptionsMenu()
         if (isLiveSpeedHudVisible) startLiveSpeedSampler()
         adapter.updateData()
         checkServerStatus()
@@ -2238,17 +2355,23 @@ abstract class HomeActivity : AppBarActivity() {
 
         if (!EmergencyKillSwitchEngine.isHalted() && !ShizukuStateMachine.isRunning() && ShizukuSettings.getAutoFetchWirelessAdb()) {
             val isFirstResume = !autoFetchAttemptedOnLaunch
-            autoFetchAttemptedOnLaunch = true
-            lifecycleScope.launch {
-                val started = moe.shizuku.manager.adb.WadbAutoFetcher.tryAutoStartInBackground(
-                    applicationContext,
-                    reason = if (isFirstResume) "app_launch" else "app_resume",
-                    timeoutMs = 5_000L
-                )
-                if (started) {
-                    checkServerStatus()
-                    appsModel.load()
-                    adapter.updateData()
+            val shouldAttempt = isFirstResume ||
+                moe.shizuku.manager.adb.WadbAutoFetcher.isWirelessDebuggingEnabled(applicationContext) ||
+                moe.shizuku.manager.adb.WadbAutoFetcher.getCachedPort() > 0 ||
+                moe.shizuku.manager.utils.EnvironmentUtils.getAdbTcpPort() > 0
+            if (shouldAttempt) {
+                autoFetchAttemptedOnLaunch = true
+                lifecycleScope.launch {
+                    val started = moe.shizuku.manager.adb.WadbAutoFetcher.tryAutoStartInBackground(
+                        applicationContext,
+                        reason = if (isFirstResume) "app_launch" else "app_resume",
+                        timeoutMs = 5_000L
+                    )
+                    if (started && !isFinishing && !isDestroyed) {
+                        checkServerStatus()
+                        appsModel.load()
+                        adapter.updateData()
+                    }
                 }
             }
         }
@@ -2297,6 +2420,10 @@ abstract class HomeActivity : AppBarActivity() {
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.main, menu)
+        val isStandard = homeMode == HomeAdapter.Mode.DEFAULT_HOME &&
+            moe.shizuku.manager.app.AppExperienceController.isEffectiveStandardMode()
+        menu.findItem(R.id.action_search)?.isVisible = !isStandard
+        menu.findItem(R.id.action_terminal)?.isVisible = !isStandard
         return true
     }
 
@@ -2370,6 +2497,8 @@ abstract class HomeActivity : AppBarActivity() {
             container.addView(row)
         }
 
+        val isStandard = moe.shizuku.manager.app.AppExperienceController.isEffectiveStandardMode()
+
         addMenuRow(
             title = getString(R.string.settings_title),
             iconRes = R.drawable.ic_action_settings_24dp
@@ -2377,9 +2506,11 @@ abstract class HomeActivity : AppBarActivity() {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
 
-        val showKillSwitch = ShizukuSettings.isPowerUserUnlocked() ||
-            EmergencyKillSwitchEngine.isHalted() ||
-            homeMode == HomeAdapter.Mode.POWER_USER_HUB
+        val showKillSwitch = !isStandard && (
+            ShizukuSettings.isPowerUserUnlocked() ||
+                EmergencyKillSwitchEngine.isHalted() ||
+                homeMode == HomeAdapter.Mode.POWER_USER_HUB
+            )
         if (showKillSwitch) {
             addMenuRow(
                 title = "Kill Switch",
@@ -2394,8 +2525,10 @@ abstract class HomeActivity : AppBarActivity() {
             }
         }
 
-        addMenuRow(title = getString(R.string.action_diagnostics)) {
-            showDiagnosticsDialog()
+        if (!isStandard) {
+            addMenuRow(title = getString(R.string.action_diagnostics)) {
+                showDiagnosticsDialog()
+            }
         }
 
         addMenuRow(title = getString(R.string.action_stop)) {
@@ -2418,7 +2551,9 @@ abstract class HomeActivity : AppBarActivity() {
 
     private fun showAboutDialog() {
         if (isFinishing || isDestroyed) return
+        val isStd = moe.shizuku.manager.app.AppExperienceController.isEffectiveStandardMode()
         val binding = AboutDialogBinding.inflate(LayoutInflater.from(this), null, false)
+        binding.appName.text = if (isStd) "Shizuku" else getString(R.string.app_name)
         binding.sourceCode.movementMethod = LinkMovementMethod.getInstance()
         binding.sourceCode.text = getString(
             R.string.about_view_source_code,
@@ -2434,14 +2569,53 @@ abstract class HomeActivity : AppBarActivity() {
                 )
             )
         }
-        binding.versionName.text = runCatching {
+        binding.versionName.text = "v" + runCatching {
             packageManager.getPackageInfo(packageName, 0).versionName
         }.getOrDefault("1.0")
+        val pillContainer = com.google.android.material.color.MaterialColors.getColor(
+            this,
+            com.google.android.material.R.attr.colorPrimaryContainer,
+            0x336B7AE8
+        )
+        binding.versionName.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = 999f
+            setColor(pillContainer)
+        }
+        val closeTint = com.google.android.material.color.MaterialColors.getColor(
+            this,
+            com.google.android.material.R.attr.colorSurfaceContainerHighest,
+            0x26888888
+        )
+        binding.btnClose.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.OVAL
+            setColor(closeTint)
+        }
         binding.btnUpdate.visibility = View.GONE
 
         val dialog = MaterialAlertDialogBuilder(this)
             .setView(binding.root)
             .create()
+
+        var aboutTapCount = 0
+        var lastAboutTapMs = 0L
+        val onFiveTap = View.OnClickListener {
+            val now = android.os.SystemClock.uptimeMillis()
+            if (now - lastAboutTapMs > 3_500L) aboutTapCount = 0
+            lastAboutTapMs = now
+            aboutTapCount++
+            if (aboutTapCount >= 5) {
+                aboutTapCount = 0
+                dialog.dismiss()
+                val currentlyStd = moe.shizuku.manager.app.AppExperienceController.isEffectiveStandardMode()
+                moe.shizuku.manager.app.AppExperienceController.showModeSwitchDialog(this, currentlyStd) {
+                    applyExperienceModeUiRefresh()
+                }
+            }
+        }
+        binding.root.setOnClickListener(onFiveTap)
+        binding.appName.setOnClickListener(onFiveTap)
+        binding.versionName.setOnClickListener(onFiveTap)
 
         binding.btnClose.setOnClickListener {
             dialog.dismiss()
@@ -2449,6 +2623,9 @@ abstract class HomeActivity : AppBarActivity() {
         binding.icon.setOnClickListener {
             dialog.dismiss()
             ShizukuBootSplashView.attachOverlay(this, forcePlay = true)
+        }
+        dialog.setOnShowListener {
+            moe.shizuku.manager.app.AppFontHelper.applyToView(this, dialog.window?.decorView)
         }
         runCatching { dialog.show() }
     }

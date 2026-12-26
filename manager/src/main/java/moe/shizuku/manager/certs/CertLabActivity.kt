@@ -223,27 +223,27 @@ class CertLabActivity : AppBarActivity() {
 
         when (role) {
             CertUsageRole.ROOT_OR_SUB_CA -> {
-                labTabTitle.text = "CA Authority, CSR & CRL Engine"
+                labTabTitle.text = "CA Authority, CSR and CRL Engine"
                 labTabDesc.text = "Sign PKCS#10 Certificate Signing Requests, issue RFC 5280 X.509 v2 CRLs, and cryptographically verify certificate chains."
             }
             CertUsageRole.TLS_SERVER -> {
                 labTabTitle.text = "TLS / Local Loopback HTTPS Lab"
-                labTabDesc.text = "Run a local 127.0.0.1 HTTPS test server with your Vault cert, mint CA-signed TLS leaves, and inspect live peer TLS chains & ciphers."
+                labTabDesc.text = "Run a local 127.0.0.1 HTTPS test server with your Vault cert, mint CA-signed TLS leaves, and inspect live peer TLS chains and ciphers."
             }
             CertUsageRole.CLIENT_MTLS -> {
                 labTabTitle.text = "Mutual-TLS (mTLS) / VPN / 802.1X"
                 labTabDesc.text = "Test bidirectional client certificate authentication over loopback TLS and deploy PKCS#12 identities to Android VPN/Wi-Fi KeyChain."
             }
             CertUsageRole.CODE_SIGNING -> {
-                labTabTitle.text = "Code Signing & Artifact Verifier"
+                labTabTitle.text = "Code Signing and Artifact Verifier"
                 labTabDesc.text = "Generate cryptographic detached signatures for scripts, APKs, or manifests and verify tamper resistance against your public key."
             }
             CertUsageRole.SMIME_DOC -> {
-                labTabTitle.text = "S/MIME Email & Document Crypto"
+                labTabTitle.text = "S/MIME Email and Document Crypto"
                 labTabDesc.text = "Sign documents for non-repudiation and run RSA-OAEP-SHA256 / ECIES (ECDH + AES-256-GCM) asymmetric encrypt-decrypt round-trips."
             }
             CertUsageRole.OCSP_TSA -> {
-                labTabTitle.text = "OCSP Responder & Timestamp Authority"
+                labTabTitle.text = "OCSP Responder and Timestamp Authority"
                 labTabDesc.text = "Issue signed RFC 3161 SHA-256 timestamp tokens and signed RFC 6960 OCSP GOOD/REVOKED responder status proofs."
             }
         }

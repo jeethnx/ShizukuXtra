@@ -478,7 +478,7 @@ object CacheTranslatorEngine {
         val strs = extractAxmlAndUtf16Strings(data)
         return buildString {
             appendLine("Android Compiled Binary XML (AXML · ${data.size} B)")
-            appendLine("Extracted Tag & Attribute String Table:")
+            appendLine("Extracted Tag and Attribute String Table:")
             strs.forEachIndexed { idx, s -> appendLine("  [$idx] $s") }
         }
     }

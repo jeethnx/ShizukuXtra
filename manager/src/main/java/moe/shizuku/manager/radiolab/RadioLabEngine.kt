@@ -7,8 +7,8 @@ import moe.shizuku.manager.utils.DiagnosticsLogStore
 import moe.shizuku.manager.utils.ShizukuShell
 
 enum class RadioCategory(val label: String) {
-    WIFI("Wi-Fi & APs"),
-    SPECTRUM("RF & Hidden"),
+    WIFI("Wi-Fi and APs"),
+    SPECTRUM("RF and Hidden"),
     CELLULAR("Cellular"),
     BLUETOOTH("Bluetooth"),
     NFC("NFC / HCE"),
@@ -44,7 +44,7 @@ object RadioLabEngine {
         if (!ShizukuShell.isAvailable()) {
             return@withContext RadioLabSnapshot(
                 headline = "Shizuku Offline",
-                subline = "Start Shizuku to probe Wi-Fi 6E/7, hidden SSIDs, Cellular towers, Bluetooth/BLE beacons, NFC/HCE, UWB & GNSS.",
+                subline = "Start Shizuku to probe Wi-Fi 6E/7, hidden SSIDs, Cellular towers, Bluetooth/BLE beacons, NFC/HCE, UWB and GNSS.",
                 wifiEnabled = false,
                 wifiConnected = false,
                 wifiThrottleOff = false,
@@ -710,7 +710,7 @@ object RadioLabEngine {
             items.add(
                 RadioMetricItem(
                     category = RadioCategory.SPECTRUM,
-                    title = "2.4 GHz BLE Advertisers & Hidden Beacons",
+                    title = "2.4 GHz BLE Advertisers and Hidden Beacons",
                     badge = "${nearbyNamed.size} NAMED · $anonymousBeaconCount ANON",
                     detail = bleSummary,
                     fullDetail = bleFull,
@@ -745,7 +745,7 @@ object RadioLabEngine {
         items.add(
             RadioMetricItem(
                 category = RadioCategory.NFC,
-                title = "NFC 13.56 MHz Controller & RF Tech",
+                title = "NFC 13.56 MHz Controller and RF Tech",
                 badge = if (nfcEnabled) "ON · 13.56 MHz" else "OFF",
                 detail = buildString {
                     append("State: ${if (nfcEnabled) "ON" else "OFF"} · Screen: ${nfcScreen.ifBlank { "--" }} · Secure NFC: ${nfcSecure.ifBlank { "--" }}\n")
@@ -814,7 +814,7 @@ object RadioLabEngine {
             items.add(
                 RadioMetricItem(
                     category = RadioCategory.SPECTRUM,
-                    title = "GNSS L1 (1575.42 MHz) & L5 (1176.45 MHz) Satellites",
+                    title = "GNSS L1 (1575.42 MHz) and L5 (1176.45 MHz) Satellites",
                     badge = "$sats SATS · ${maxCn0}dB-Hz",
                     detail = gnssDetail,
                     fullDetail = "$gnssDetail\n\nRaw GNSS Telemetry:\n$gnssJoined",

@@ -54,19 +54,19 @@ object AppGuardianEngine {
      * Dependency-ordered maintenance & repair actions.
      */
     enum class ActionId(val priority: Int, val label: String) {
-        BREAK_CRASH_LOOP(10, "Break Crash Loop & Repair Corrupted State Files"),
+        BREAK_CRASH_LOOP(10, "Break Crash Loop and Repair Corrupted State Files"),
         RECOVER_DAEMON(20, "Reconnect Shizuku Daemon (Root / Wireless ADB)"),
-        REPAIR_TERMINAL_TOOLKIT(25, "Repair Terminal PTY Shims & Privileged CLI Bridge"),
-        CLEAR_ORPHANED_PROXY(30, "Clear Orphaned Loopback Proxy & Flush Resolver"),
-        SYNC_BACKGROUND_SERVICES(35, "Restart Watchdog & Re-Sync Scheduled Workers"),
-        ESCALATE_PRIVILEGES(40, "Maximize Shell Permissions, Doze & LMK Priority"),
-        HARDEN_WADB(45, "Harden Wireless ADB Persistence & Zero-Expiry"),
-        REPAIR_FIREWALL(50, "Reconcile & Re-Enforce Native Firewall Rules"),
+        REPAIR_TERMINAL_TOOLKIT(25, "Repair Terminal PTY Shims and Privileged CLI Bridge"),
+        CLEAR_ORPHANED_PROXY(30, "Clear Orphaned Loopback Proxy and Flush Resolver"),
+        SYNC_BACKGROUND_SERVICES(35, "Restart Watchdog and Re-Sync Scheduled Workers"),
+        ESCALATE_PRIVILEGES(40, "Maximize Shell Permissions, Doze and LMK Priority"),
+        HARDEN_WADB(45, "Harden Wireless ADB Persistence and Zero-Expiry"),
+        REPAIR_FIREWALL(50, "Reconcile and Re-Enforce Native Firewall Rules"),
         RESTORE_PRIVATE_DNS(60, "Restore Encrypted DoT DNS Shield"),
         SYNC_THREAT_FEEDS(70, "Refresh Stale Threat-Intel Feeds"),
-        BASIC_MAINTENANCE_SWEEP(85, "Clean Caches, Evict Icon Buffers & Reclaim Heap"),
+        BASIC_MAINTENANCE_SWEEP(85, "Clean Caches, Evict Icon Buffers and Reclaim Heap"),
         RESET_STUCK_OVERRIDES(90, "Reset Stuck Display / Debug UI Overrides"),
-        RESOLVE_CRASH_RECORDS(100, "Resolve Remediated App Faults & Log Alerts")
+        RESOLVE_CRASH_RECORDS(100, "Resolve Remediated App Faults and Log Alerts")
     }
 
     data class ActionOutcome(
@@ -291,7 +291,7 @@ object AppGuardianEngine {
 
         // 1. Crash loop & state corruption
         if (crashes.isCrashLooping) {
-            findings.add("Crash-loop detected (${crashes.fatalRecentCount} fatal exits in 10m) — state repair & cache purge required")
+            findings.add("Crash-loop detected (${crashes.fatalRecentCount} fatal exits in 10m) — state repair and cache purge required")
             actions.add(ActionId.BREAK_CRASH_LOOP)
             actions.add(ActionId.BASIC_MAINTENANCE_SWEEP)
         } else if (CrashWatchdog.FaultCategory.STATE_CORRUPTION in categories) {
@@ -306,7 +306,7 @@ object AppGuardianEngine {
             if (daemonOffline) {
                 findings.add("Shizuku Daemon is disconnected — privileged modules and terminal await attachment")
             } else {
-                findings.add("Recent Binder DeadObjectException recorded — verifying daemon & shell bridge")
+                findings.add("Recent Binder DeadObjectException recorded — verifying daemon and shell bridge")
             }
             actions.add(ActionId.RECOVER_DAEMON)
             if (FirewallManager.isMasterEnabled()) actions.add(ActionId.REPAIR_FIREWALL)
@@ -353,10 +353,11 @@ object AppGuardianEngine {
         }
 
         // 9. Private DNS & Threat-Intel feeds
+        val autoDnsAllowed = ShizukuSettings.getAutoDnsOverrideEnabled()
         if (dnsCheck?.state == HealthMonitorEngine.HealthState.CRITICAL) {
             findings.add("Private DNS hostname misconfigured (${dnsCheck.detail})")
             actions.add(ActionId.RESTORE_PRIVATE_DNS)
-        } else if (dnsCheck?.state == HealthMonitorEngine.HealthState.DEGRADED && !daemonOffline) {
+        } else if (autoDnsAllowed && dnsCheck?.state == HealthMonitorEngine.HealthState.DEGRADED && !daemonOffline) {
             optimalGaps.add("Tracker-blocking Encrypted DoT DNS shield is not enabled")
             actions.add(ActionId.RESTORE_PRIVATE_DNS)
         }
@@ -409,7 +410,7 @@ object AppGuardianEngine {
             crashes.isCrashLooping ->
                 "Crash loop active · ${actions.size}-step recovery plan ready"
             findings.isNotEmpty() ->
-                "${findings.size} active error(s) & ${optimalGaps.size} optimization(s) · ${actions.size}-step auto-fix ready"
+                "${findings.size} active error(s) and ${optimalGaps.size} optimization(s) · ${actions.size}-step auto-fix ready"
             else ->
                 "Core stable · ${optimalGaps.size} optimization(s) available to reach 100% optimal state"
         }
@@ -463,13 +464,13 @@ object AppGuardianEngine {
                     ActionOutcome(
                         action,
                         true,
-                        String.format(Locale.US, "Reset crash-loop guard, repaired %d file(s) & freed %.1f MB cache", repairedFiles, mb)
+                        String.format(Locale.US, "Reset crash-loop guard, repaired %d file(s) and freed %.1f MB cache", repairedFiles, mb)
                     )
                 }
 
                 ActionId.RECOVER_DAEMON -> {
                     if (ShizukuShell.isAvailable()) {
-                        ActionOutcome(action, true, "Shizuku daemon connected & binder responsive")
+                        ActionOutcome(action, true, "Shizuku daemon connected and binder responsive")
                     } else {
                         val rootStarted = runCatching {
                             if (Shell.getShell().isRoot) {
@@ -516,7 +517,7 @@ object AppGuardianEngine {
                         ActionOutcome(
                             action,
                             ok,
-                            if (ok) "Terminal & 40+ shz-* CLI shims verified & rebuilt (${latencyMs}ms)"
+                            if (ok) "Terminal and 40+ shz-* CLI shims verified and rebuilt (${latencyMs}ms)"
                             else "Partial terminal bootstrap — check /data/local/tmp permissions"
                         )
                     }
@@ -555,7 +556,7 @@ object AppGuardianEngine {
                                     "ndc resolver flushdefaultif 2>/dev/null || true",
                                 timeoutMs = 8_000L
                             )
-                            ActionOutcome(action, true, "Cleared unreachable proxy ($proxy) & flushed DNS resolver")
+                            ActionOutcome(action, true, "Cleared unreachable proxy ($proxy) and flushed DNS resolver")
                         } else {
                             ActionOutcome(action, true, "Proxy settings clean (${proxy.ifBlank { "none" }})")
                         }
@@ -573,8 +574,8 @@ object AppGuardianEngine {
                     ActionOutcome(
                         action,
                         true,
-                        if (restartedWatchdog) "Restarted WatchdogService & synced background worker schedules"
-                        else "Verified Watchdog, Self-Healing & Automation worker schedules"
+                        if (restartedWatchdog) "Restarted WatchdogService and synced background worker schedules"
+                        else "Verified Watchdog, Self-Healing and Automation worker schedules"
                     )
                 }
 
@@ -587,7 +588,7 @@ object AppGuardianEngine {
                         ActionOutcome(
                             action,
                             true,
-                            "Locked ${rep.tierLabel} (${rep.grantedPermissionsCount}/${rep.totalPermissionsChecked} perms) + Doze & LMK guard"
+                            "Locked ${rep.tierLabel} (${rep.grantedPermissionsCount}/${rep.totalPermissionsChecked} perms) + Doze and LMK guard"
                         )
                     }
                 }
@@ -597,7 +598,7 @@ object AppGuardianEngine {
                         PrivilegeEscalator.maxOutPrivileges(context)
                     }
                     WadbAutoFetcher.ensureWirelessAdbIfPermitted(context)
-                    ActionOutcome(action, true, "Hardened Wireless ADB auto-reconnect & zero-expiry")
+                    ActionOutcome(action, true, "Hardened Wireless ADB auto-reconnect and zero-expiry")
                 }
 
                 ActionId.REPAIR_FIREWALL -> {
@@ -616,10 +617,19 @@ object AppGuardianEngine {
                 ActionId.RESTORE_PRIVATE_DNS -> {
                     if (!ShizukuShell.isAvailable()) {
                         ActionOutcome(action, false, "Deferred — requires Shizuku")
-                    } else {
-                        val preset = TrackerCatalog.DNS_PRESETS.first()
+                    } else if (ShizukuSettings.getAutoDnsOverrideEnabled()) {
+                        val preset = TrackerCatalog.getPreferredBlockingPreset()
                         DeviceProtectionEngine.setPrivateDns(preset)
                         ActionOutcome(action, true, "Enabled Encrypted DoT Shield (${preset.title})")
+                    } else {
+                        val curMode = ShizukuShell.exec("settings get global private_dns_mode 2>/dev/null").stdout.trim()
+                        val curHost = ShizukuShell.exec("settings get global private_dns_specifier 2>/dev/null").stdout.trim()
+                        if (curMode == "hostname" && (curHost.isEmpty() || curHost.equals("null", true))) {
+                            DeviceProtectionEngine.setPrivateDns(TrackerCatalog.getAutomaticPreset())
+                            ActionOutcome(action, true, "Restored stock Automatic DNS to fix empty hostname (Auto DNS overrides OFF)")
+                        } else {
+                            ActionOutcome(action, false, "Skipped — Automatic DNS overrides are OFF")
+                        }
                     }
                 }
 
@@ -647,7 +657,7 @@ object AppGuardianEngine {
                         true,
                         String.format(
                             Locale.US,
-                            "Freed %.1f MB cache, evicted icon buffers, checked state (%d repaired) & reclaimed heap",
+                            "Freed %.1f MB cache, evicted icon buffers, checked state (%d repaired) and reclaimed heap",
                             mb,
                             repaired
                         )
@@ -666,7 +676,7 @@ object AppGuardianEngine {
                 ActionId.RESOLVE_CRASH_RECORDS -> {
                     val count = CrashWatchdog.markUnresolvedAsResolved(context, "Auto-Fix: $reasonContext")
                     AppLogSentinel.markAllAlertsResolved("Auto-Fix: $reasonContext")
-                    ActionOutcome(action, true, "Cleared $count resolved fault record(s) & app log alerts")
+                    ActionOutcome(action, true, "Cleared $count resolved fault record(s) and app log alerts")
                 }
             }
         } catch (t: Throwable) {

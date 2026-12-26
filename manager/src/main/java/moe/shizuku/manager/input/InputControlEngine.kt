@@ -309,7 +309,7 @@ object InputControlEngine {
             echo "=== /proc/bus/input/devices ==="
             cat /proc/bus/input/devices 2>/dev/null | grep -E '^(N: Name|H: Handlers|B: EV)' | head -n 60
             echo ""
-            echo "=== dumpsys input (Devices & Focus) ==="
+            echo "=== dumpsys input (Devices and Focus) ==="
             dumpsys input 2>/dev/null | grep -E '(Device [0-9]+:|Identifier:|Classes:|FocusedApplication:|FocusedWindow:|PointerVelocity|TouchMode|TouchSlop)' | head -n 70
             """.trimIndent(),
             timeoutMs = 7_000L

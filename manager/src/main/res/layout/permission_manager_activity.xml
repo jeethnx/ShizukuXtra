@@ -109,7 +109,7 @@
         app:cardCornerRadius="26dp"
         app:cardElevation="0dp"
         app:strokeColor="?colorOutlineVariant"
-        app:strokeWidth="1dp">
+        app:strokeWidth="0dp">
 
         <EditText
             android:id="@+id/perm_search_input"
@@ -154,6 +154,20 @@
                 android:layout_height="wrap_content"
                 android:checked="true"
                 android:text="User" />
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/perm_chip_enabled"
+                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Enabled" />
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/perm_chip_disabled"
+                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Disabled" />
 
             <com.google.android.material.chip.Chip
                 android:id="@+id/perm_chip_high_risk"

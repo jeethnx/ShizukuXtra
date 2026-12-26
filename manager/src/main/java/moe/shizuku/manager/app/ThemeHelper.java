@@ -58,6 +58,12 @@ public class ThemeHelper {
             return R.style.ThemeOverlay_Pastel_Shizuku;
         }
         switch (palette) {
+            case "mono_bw":
+                return R.style.ThemeOverlay_Pastel_MonoBw;
+            case "amoled_obsidian":
+                return R.style.ThemeOverlay_Pastel_AmoledObsidian;
+            case "inverted_mono":
+                return R.style.ThemeOverlay_Pastel_InvertedMono;
             case "lavender":
                 return R.style.ThemeOverlay_Pastel_Lavender;
             case "sage":
@@ -72,6 +78,24 @@ public class ThemeHelper {
                 return R.style.ThemeOverlay_Pastel_Mint;
             case "mauve":
                 return R.style.ThemeOverlay_Pastel_Mauve;
+            case "crimson":
+                return R.style.ThemeOverlay_Pastel_Crimson;
+            case "ocean_teal":
+                return R.style.ThemeOverlay_Pastel_OceanTeal;
+            case "emerald":
+                return R.style.ThemeOverlay_Pastel_Emerald;
+            case "sunset_glow":
+                return R.style.ThemeOverlay_Pastel_SunsetGlow;
+            case "midnight_navy":
+                return R.style.ThemeOverlay_Pastel_MidnightNavy;
+            case "gold_prestige":
+                return R.style.ThemeOverlay_Pastel_GoldPrestige;
+            case "glacier_blue":
+                return R.style.ThemeOverlay_Pastel_GlacierBlue;
+            case "terracotta":
+                return R.style.ThemeOverlay_Pastel_Terracotta;
+            case "royal_plum":
+                return R.style.ThemeOverlay_Pastel_RoyalPlum;
             default:
                 return R.style.ThemeOverlay_Pastel_Shizuku;
         }
@@ -88,6 +112,12 @@ public class ThemeHelper {
             return new int[]{0xFF4354C4, 0xFF7886DD};
         }
         switch (palette) {
+            case "mono_bw":
+                return new int[]{0xFF24262A, 0xFF5A5E66};
+            case "amoled_obsidian":
+                return new int[]{0xFF14161B, 0xFF343944};
+            case "inverted_mono":
+                return new int[]{0xFF2B2E36, 0xFF636875};
             case "lavender":
                 return new int[]{0xFF5B4BB7, 0xFF9384DE};
             case "sage":
@@ -102,6 +132,24 @@ public class ThemeHelper {
                 return new int[]{0xFF1A6D67, 0xFF5DABA6};
             case "mauve":
                 return new int[]{0xFF7B4B85, 0xFFB283BC};
+            case "crimson":
+                return new int[]{0xFF9E1E32, 0xFFD44C61};
+            case "ocean_teal":
+                return new int[]{0xFF0E647B, 0xFF50B8C9};
+            case "emerald":
+                return new int[]{0xFF146C43, 0xFF3FA877};
+            case "sunset_glow":
+                return new int[]{0xFFC83E5E, 0xFFF28D35};
+            case "midnight_navy":
+                return new int[]{0xFF1C2F57, 0xFF5271B0};
+            case "gold_prestige":
+                return new int[]{0xFF26231C, 0xFFC9A23F};
+            case "glacier_blue":
+                return new int[]{0xFF246C9E, 0xFF7ECBE6};
+            case "terracotta":
+                return new int[]{0xFF9C442A, 0xFFD4785B};
+            case "royal_plum":
+                return new int[]{0xFF5D2678, 0xFFA66BC4};
             case "system": {
                 int primary = resolveColor(context, android.R.attr.colorPrimary);
                 int primaryContainer = resolveColor(context, com.google.android.material.R.attr.colorPrimaryContainer);

@@ -48,7 +48,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:gravity="center"
-                android:text="Scanning permissions, UID, SELinux, Device Policy &amp; boot chain…"
+                android:text="Scanning permissions, UID, SELinux, Device Policy and boot chain…"
                 android:textAppearance="?attr/textAppearanceBodySmall"
                 android:textColor="?android:attr/textColorSecondary" />
 

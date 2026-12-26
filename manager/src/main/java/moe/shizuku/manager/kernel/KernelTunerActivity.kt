@@ -137,7 +137,7 @@ class KernelTunerActivity : AppBarActivity() {
                 extensionTag = "PM TRIM-CACHES · AM KILL-ALL · VM COMPACT",
                 summary = "Reclaims inactive app caches (pm trim-caches 512M) and terminates idle cached background processes (am kill-all). When running with root UID 0, also flushes filesystem pagecache/dentries (/proc/sys/vm/drop_caches=3) and triggers buddy-allocator memory compaction (/proc/sys/vm/compact_memory=1) to defragment high-order pages.",
                 liveState = lastSnapshot?.memZramSummary?.lines()?.take(6)?.joinToString("\n") ?: "Awaiting snapshot…",
-                actionLabel = "Execute Trim & Compact"
+                actionLabel = "Execute Trim and Compact"
             ) {
                 lifecycleScope.launch {
                     val res = KernelTunerEngine.runMemoryTrimAndCompact()
@@ -206,91 +206,91 @@ class KernelTunerActivity : AppBarActivity() {
         // Interactive telemetry cards — tapping ANY card or header opens a rich extension breakdown popup
         bindTelemetryCard(
             views = listOf(findViewById(R.id.kernel_hero_card)),
-            title = "Kernel Identity, LSM, Boot & Build",
+            title = "Kernel Identity, LSM, Boot and Build",
             subsystemTag = "GKI / LINUX SECURITY MODULES / AVB",
             overview = "Audits the running Linux kernel release, compiler toolchain, A/B boot slot, Verified Boot (AVB/vbmeta) state, active Linux Security Module (LSM) stack, SELinux policy version, kernel memory page size (4KB vs 16KB), and open file descriptor limits.",
             contentProvider = { identityText.text.toString() }
         )
         bindTelemetryCard(
             views = listOf(gpuText, findViewById(R.id.kernel_gpu_header)),
-            title = "GPU Clocks, Utilization & Power Level",
+            title = "GPU Clocks, Utilization and Power Level",
             subsystemTag = "KGSL / MALI DEVFREQ / SURFACEFLINGER",
             overview = "Reads live hardware GPU frequency, maximum boost clock, busy utilization percentage, GPU die temperature, thermal power-level throttling index, and SurfaceFlinger's GLES/Vulkan/HWC pipeline.",
             contentProvider = { gpuText.text.toString() }
         )
         bindTelemetryCard(
             views = listOf(memZramText, findViewById(R.id.kernel_mem_zram_header)),
-            title = "Memory, ZRAM, Buddy Allocator & VM Sysctls",
+            title = "Memory, ZRAM, Buddy Allocator and VM Sysctls",
             subsystemTag = "PROC/MEMINFO · ZRAM0 · BUDDYINFO · SYS/VM",
             overview = "Inspects physical RAM breakdown, ZRAM in-RAM compressed swap algorithm & real compression ratio, Buddy Allocator page order fragmentation (orders 0..10), and kernel VM tuning parameters (swappiness, dirty_ratio, vfs_cache_pressure, watermark_scale_factor).",
             contentProvider = { memZramText.text.toString() }
         )
         bindTelemetryCard(
             views = listOf(memText, findViewById(R.id.kernel_mem_header)),
-            title = "PSI Stalls, VM Paging & Entropy Pool",
+            title = "PSI Stalls, VM Paging and Entropy Pool",
             subsystemTag = "PRESSURE STALL INFORMATION · VMSTAT",
             overview = "Linux PSI (Pressure Stall Information) measures exact percentages of time tasks stalled waiting for CPU, Memory, or I/O ('some' = ≥1 task stalled, 'full' = all tasks stalled). Paired with /proc/vmstat page faults, kswapd scans, and direct reclaim stalls.",
             contentProvider = { memText.text.toString() }
         )
         bindTelemetryCard(
             views = listOf(cpuThermalText, findViewById(R.id.kernel_cpu_thermal_header)),
-            title = "CPU Clusters, Governors, Scheduler & Thermals",
+            title = "CPU Clusters, Governors, Scheduler and Thermals",
             subsystemTag = "CPUFREQ · SCHEDULER · HARDIRQS · THERMALS",
             overview = "Shows per-core current/min/max clocks, active scaling governor (e.g., schedutil / walt), CPU capacity weights for big.LITTLE/Prime cores, context switches, top hardware interrupts (/proc/interrupts), and live thermal zone temperatures.",
             contentProvider = { cpuThermalText.text.toString() }
         )
         bindTelemetryCard(
             views = listOf(coolingPolicyText, findViewById(R.id.kernel_cooling_policy_header)),
-            title = "CPU Frequency Policies & Thermal Cooling Devices",
+            title = "CPU Frequency Policies and Thermal Cooling Devices",
             subsystemTag = "CPUFREQ POLICY DOMAINS · THERMAL COOLING",
             overview = "Lists hardware clock domains (policy0/4/7) showing which CPU cores share a voltage/frequency rail, transition latency in nanoseconds, and active kernel thermal cooling devices (cur_state / max_state — non-zero means thermal throttling is engaged).",
             contentProvider = { coolingPolicyText.text.toString() }
         )
         bindTelemetryCard(
             views = listOf(cpuCacheText, findViewById(R.id.kernel_cpu_cache_header)),
-            title = "CPU Cache Hierarchy & Cpuidle States",
+            title = "CPU Cache Hierarchy and Cpuidle States",
             subsystemTag = "L1/L2/L3 CACHE TOPOLOGY · CPUIDLE",
             overview = "Enumerates per-core L1 Instruction/Data, L2, and shared L3 cache sizes + cache line coherency width (64B), alongside CPU deep-sleep C-states (WFI, Retention, Power Collapse) with wakeup latency in microseconds.",
             contentProvider = { cpuCacheText.text.toString() }
         )
         bindTelemetryCard(
             views = listOf(clocksSoftirqText, findViewById(R.id.kernel_clocks_softirq_header)),
-            title = "Clocksources, HW RNG, SoftIRQs, DMA-BUF & Binder",
+            title = "Clocksources, HW RNG, SoftIRQs, DMA-BUF and Binder",
             subsystemTag = "ARCH_SYS_COUNTER · HWRNG · SOFTIRQS · DMABUF",
             overview = "Reveals the active hardware monotonic clocksource (e.g., arch_sys_counter), hardware True Random Number Generator (HW RNG), DMA-BUF zero-copy GPU/camera memory buffers, active /dev/binderfs IPC nodes, advisory file locks, and deferred kernel SoftIRQ counters (NET_RX, TIMER, RCU, SCHED, BLOCK).",
             contentProvider = { clocksSoftirqText.text.toString() }
         )
         bindTelemetryCard(
             views = listOf(cryptoPowerText, findViewById(R.id.kernel_crypto_power_header)),
-            title = "Hardware Crypto Accelerators, Suspend & Wake Locks",
+            title = "Hardware Crypto Accelerators, Suspend and Wake Locks",
             subsystemTag = "KERNEL CRYPTO API · SUSPEND · POWER",
             overview = "Lists high-priority hardware/SIMD accelerated kernel cipher drivers (ARMv8 CE AES-GCM, SHA256, Poly1305, ChaCha20) from /proc/crypto alongside supported sleep states (mem/s2idle) and active Android power wakelocks.",
             contentProvider = { cryptoPowerText.text.toString() }
         )
         bindTelemetryCard(
             views = listOf(netText, findViewById(R.id.kernel_net_header)),
-            title = "Kernel Network Stack, TCP/BPF, Conntrack & Sockets",
+            title = "Kernel Network Stack, TCP/BPF, Conntrack and Sockets",
             subsystemTag = "TCP CC · EBPF JIT · NETFILTER CONNTRACK · NETDEV",
-            overview = "Audits active TCP congestion control (cubic/bbr), packet scheduler qdisc (fq_codel/pfifo_fast), ECN, TCP Fast Open, eBPF JIT compiler & pinned BPF maps, Netfilter conntrack table utilization, live TCP socket state counts, and per-interface RX/TX traffic + packet drops.",
+            overview = "Audits active TCP congestion control (cubic/bbr), packet scheduler qdisc (fq_codel/pfifo_fast), ECN, TCP Fast Open, eBPF JIT compiler and pinned BPF maps, Netfilter conntrack table utilization, live TCP socket state counts, and per-interface RX/TX traffic + packet drops.",
             contentProvider = { netText.text.toString() }
         )
         bindTelemetryCard(
             views = listOf(storageModulesText, findViewById(R.id.kernel_storage_modules_header)),
-            title = "Block I/O Schedulers, Loaded Modules & Mounts",
+            title = "Block I/O Schedulers, Loaded Modules and Mounts",
             subsystemTag = "BLK-MQ · LOADABLE KERNEL MODULES · VFS MOUNTS",
             overview = "Shows UFS/eMMC/ZRAM/dm-crypt block queue schedulers (mq-deadline, kyber, bfq, none), read-ahead buffers, queue depth, active kernel modules (/proc/modules or /sys/module), and core filesystem mount flags (erofs, f2fs, ext4, fuse).",
             contentProvider = { storageModulesText.text.toString() }
         )
         bindTelemetryCard(
             views = listOf(hardeningText, findViewById(R.id.kernel_hardening_header)),
-            title = "Kernel Hardening Sysctls, Seccomp & Cgroups",
+            title = "Kernel Hardening Sysctls, Seccomp and Cgroups",
             subsystemTag = "ASLR · KPTR · YAMA · UNPRIV_BPF · CGROUPS",
             overview = "Checks live Linux exploit mitigation controls (ASLR randomize_va_space, kernel pointer hiding kptr_restrict, dmesg_restrict, unprivileged_bpf_disabled, Yama ptrace_scope, perf_event_paranoid) and active cgroup v1/v2 controllers.",
             contentProvider = { hardeningText.text.toString() }
         )
         bindTelemetryCard(
             views = listOf(cmdlineConfigText, findViewById(R.id.kernel_cmdline_config_header)),
-            title = "Kernel Boot Cmdline & Build Config Flags",
+            title = "Kernel Boot Cmdline and Build Config Flags",
             subsystemTag = "/PROC/CMDLINE · /PROC/CONFIG.GZ",
             overview = "Displays the exact bootloader arguments passed to the kernel at startup (verifiedboot, slot, hardware revisions, console/debug flags) plus compile-time hardening options (CFI_CLANG, SHADOW_CALL_STACK, ARM64_MTE, ARM64_PTR_AUTH, DM_VERITY, FS_VERITY, SECCOMP).",
             contentProvider = { cmdlineConfigText.text.toString() }
@@ -318,7 +318,7 @@ class KernelTunerActivity : AppBarActivity() {
         )
         bindTelemetryCard(
             views = listOf(alertsText, findViewById(R.id.kernel_alerts_header)),
-            title = "Kernel Faults & SELinux AVC Audit Log",
+            title = "Kernel Faults and SELinux AVC Audit Log",
             subsystemTag = "DMESG RING BUFFER · LOGCAT KERNEL",
             overview = "Filters recent kernel messages for SELinux Access Vector Cache (AVC) denials, Out-of-Memory kills, thermal trips, USB resets, hung tasks, and kernel warnings/BUGs.",
             contentProvider = { alertsText.text.toString() }
@@ -355,7 +355,7 @@ class KernelTunerActivity : AppBarActivity() {
                 appendLine(overview)
                 if (detectedExtensions.isNotEmpty()) {
                     appendLine()
-                    appendLine("Detected Extensions & Flags:")
+                    appendLine("Detected Extensions and Flags:")
                     detectedExtensions.forEach { appendLine("• $it") }
                 }
                 appendLine()
@@ -472,11 +472,11 @@ class KernelTunerActivity : AppBarActivity() {
         if ("enforcing" in lower) notes += "SELinux Enforcing: Mandatory Access Control strictly blocks unauthorized domain transitions and syscalls."
         if ("schedutil" in lower) notes += "schedutil: Scheduler-driven CPU frequency governor reacting directly to PELT/WALT task utilization."
         if ("walt" in lower) notes += "WALT: Window-Assisted Load Tracking for faster burst frequency ramp on mobile SoCs."
-        if ("bbr" in lower) notes += "TCP BBR: Bottleneck Bandwidth and Round-trip propagation time congestion control for higher throughput & lower latency."
+        if ("bbr" in lower) notes += "TCP BBR: Bottleneck Bandwidth and Round-trip propagation time congestion control for higher throughput and lower latency."
         if ("cubic" in lower) notes += "TCP CUBIC: Standard loss-based Linux congestion control algorithm."
         if ("fq_codel" in lower) notes += "fq_codel: Fair Queueing Controlled Delay qdisc preventing bufferbloat under heavy traffic."
         if ("bpf_jit=1" in lower || "bpf_jit=2" in lower || "bpf_syscall" in lower) notes += "eBPF JIT: Native machine-code compilation of in-kernel BPF programs (traffic accounting, firewall, seccomp)."
-        if ("conntrack=" in lower) notes += "Netfilter Conntrack: Stateful kernel NAT & connection tracking table monitoring active IP flows."
+        if ("conntrack=" in lower) notes += "Netfilter Conntrack: Stateful kernel NAT and connection tracking table monitoring active IP flows."
         if ("dmabuf=" in lower) notes += "DMA-BUF: Zero-copy shared memory buffers passed between GPU, Display HWC, Camera ISP, and Video codecs."
         if ("binderfs=" in lower) notes += "BinderFS: Isolated dynamic Android IPC binder device nodes per container/namespace."
         if ("arch_sys_counter" in lower) notes += "arch_sys_counter: ARM Generic Timer monotonic hardware counter providing nanosecond-precision timestamps."
@@ -484,17 +484,17 @@ class KernelTunerActivity : AppBarActivity() {
         if ("kptr_restrict=2" in lower || "kptr_restrict=1" in lower) notes += "kptr_restrict: Masks kernel virtual addresses in /proc to hinder kernel exploitation."
         if ("cfi_clang" in lower) notes += "CFI_CLANG: Control-Flow Integrity validating indirect function call targets inside the kernel."
         if ("shadow_call_stack" in lower) notes += "Shadow Call Stack (SCS): Hardware-isolated return address shadow stack preventing ROP attacks."
-        if ("arm64_mte" in lower) notes += "ARM64 MTE: Memory Tagging Extension detecting spatial & temporal memory corruption in hardware."
+        if ("arm64_mte" in lower) notes += "ARM64 MTE: Memory Tagging Extension detecting spatial and temporal memory corruption in hardware."
         if ("arm64_ptr_auth" in lower) notes += "ARM64 PAC: Pointer Authentication cryptographically signing return/code pointers."
         if ("dm_verity" in lower || "fs_verity" in lower) notes += "dm-verity / fs-verity: Cryptographic Merkle-tree block/file integrity verification at read time."
         if ("seccomp" in lower) notes += "Seccomp-BPF: Kernel syscall filter restricting Android app processes to an allowlisted syscall ABI."
-        if ("aes" in lower || "sha256" in lower || "chacha" in lower) notes += "HW/SIMD Crypto: ARMv8 Cryptographic Extensions / NEON drivers accelerating storage encryption & TLS."
+        if ("aes" in lower || "sha256" in lower || "chacha" in lower) notes += "HW/SIMD Crypto: ARMv8 Cryptographic Extensions / NEON drivers accelerating storage encryption and TLS."
         if ("net_rx" in lower || "rcu" in lower) notes += "SoftIRQs: Deferred kernel bottom-half handlers (NET_RX network packets, TIMER/HRTIMER, RCU lockless reclamation, SCHED load balancing)."
         if ("some avg10" in lower) notes += "PSI avg10/60/300: Rolling 10s, 60s, and 300s stall percentages showing real resource contention."
         if ("erofs" in lower) notes += "EROFS: Enhanced Read-Only File System used on modern Android system/vendor partitions for fast compressed reads."
         if ("f2fs" in lower) notes += "F2FS: Flash-Friendly File System tailored for UFS/NAND flash characteristics on /data."
         if ("kgsl" in lower || "adreno" in lower) notes += "Adreno KGSL: Qualcomm Kernel Graphics Support Layer exposing GPU clocks, busy%, and thermal power levels."
-        if ("mali" in lower) notes += "ARM Mali Devfreq: Dynamic GPU frequency scaling & utilization interface."
+        if ("mali" in lower) notes += "ARM Mali Devfreq: Dynamic GPU frequency scaling and utilization interface."
         if ("page size   : 16384" in lower) notes += "16KB Page Size: Modern Android 15/16+ 16KB virtual memory page alignment reducing TLB misses and speeding app launch."
         return notes.take(8)
     }
@@ -602,17 +602,17 @@ class KernelTunerActivity : AppBarActivity() {
             appendLine("--- Pressure Stall Info (PSI) ---")
             appendLine(s.psiSummary)
             appendLine()
-            appendLine("--- VM Paging & OOM Counters ---")
+            appendLine("--- VM Paging and OOM Counters ---")
             append(s.vmstatSummary)
         }
 
         cpuThermalText.text = buildString {
-            appendLine("--- CPU Cores, Clusters & Governors ---")
+            appendLine("--- CPU Cores, Clusters and Governors ---")
             appendLine(s.cpuFreqSummary)
             appendLine()
             appendLine(s.cpuStatIrqSummary)
             appendLine()
-            appendLine("--- Thermal Zones & Service ---")
+            appendLine("--- Thermal Zones and Service ---")
             append(s.thermalSummary)
         }
 

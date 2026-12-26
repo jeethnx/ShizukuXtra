@@ -206,7 +206,7 @@ class PowerToolsActivity : AppBarActivity() {
         val options = arrayOf(
             "Set Custom DPI (Density)",
             "Set Custom Resolution (WxH)",
-            "Reset Display Size & DPI to Default"
+            "Reset Display Size and DPI to Default"
         )
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.power_tools_btn_dpi)

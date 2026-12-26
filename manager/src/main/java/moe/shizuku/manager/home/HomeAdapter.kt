@@ -9,7 +9,6 @@ import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.activitylauncher.ActivityLauncherActivity
 import moe.shizuku.manager.activitymonitor.AppActivityMonitorActivity
 import moe.shizuku.manager.antifeatures.AntiFeaturesActivity
-import moe.shizuku.manager.apk.ApkToolkitActivity
 import moe.shizuku.manager.applog.AppLiveLogActivity
 import moe.shizuku.manager.appops.AppOpsManagerActivity
 import moe.shizuku.manager.authority.AuthorityActivity
@@ -19,6 +18,7 @@ import moe.shizuku.manager.battery.BatteryMonitorActivity
 import moe.shizuku.manager.cachetranslator.CacheTranslatorActivity
 import moe.shizuku.manager.certs.CertInspectorActivity
 import moe.shizuku.manager.certs.CertLabActivity
+import moe.shizuku.manager.cloner.AppSpaceActivity
 import moe.shizuku.manager.debloater.DebloaterActivity
 import moe.shizuku.manager.deviceinfo.DeviceInfoActivity
 import moe.shizuku.manager.filevault.FileVaultActivity
@@ -145,7 +145,6 @@ class HomeAdapter(
         private const val ID_PRIVILEGE_BOOSTER = 18L
         private const val ID_APP_FREEZER = 20L
         private const val ID_APPOPS_MANAGER = 21L
-        private const val ID_APK_TOOLKIT = 22L
         private const val ID_ACTIVITY_MONITOR = 23L
         private const val ID_LIVE_LOG = 24L
         private const val ID_FEATURE_FLAGS = 25L
@@ -179,6 +178,8 @@ class HomeAdapter(
         private const val ID_ACTIVITY_LAUNCHER = 54L
         private const val ID_APP_PERMISSIONS = 55L
         private const val ID_SYSTEM_PROFILES = 56L
+        private const val ID_DUPLICATE_SPACE = 57L
+        private const val ID_APP_UPDATER = 58L
 
         private const val ID_HEADER_SECURITY = 100L
         private const val ID_HEADER_MONITORING = 104L
@@ -220,8 +221,9 @@ class HomeAdapter(
             ID_AUTOSTART to "boot receiver component disabler",
             ID_NOTIFICATIONS to "dnd channels snooze priority",
             ID_APP_FREEZER to "hibernate suspend disable",
+            ID_DUPLICATE_SPACE to "clone duplicate xtra space second copy hide discreet",
             ID_DEBLOATER to "canta bloatware uninstall system app",
-            ID_APK_TOOLKIT to "install extract split apk sideload",
+            ID_APP_UPDATER to "updater repos fdroid github izzyondroid diff audit security scanner recommended installer",
             ID_FILE_VAULT to "filesystem map explorer root sdcard data obb directory",
             ID_INTENT_SNIFFER to "activity broadcast url tracker strip",
             ID_INPUT_CONTROL to "refresh rate hz display dpi animation",
@@ -349,6 +351,7 @@ class HomeAdapter(
             StagedEntry(creator, enrich(data, id), id, sectionKey)
 
         if (mode == Mode.DEFAULT_HOME) {
+            val isStandardMode = moe.shizuku.manager.app.AppExperienceController.isEffectiveStandardMode()
             // Classic Default Shizuku Top: Status + Authorized Apps + Start Methods (fixed, non-jumping order)
             addTop(
                 HomeSectionHeaderViewHolder.CREATOR,
@@ -374,6 +377,9 @@ class HomeAdapter(
                 addTop(StartAdbViewHolder.CREATOR, null, ID_START_ADB)
             }
 
+            if (isStandardMode) {
+                addTop(LearnMoreViewHolder.CREATOR, null, ID_LEARN_MORE)
+            } else {
             // Section 1: Security (Firewall, Tracker Blocker, Policy Viewer)
             addCollapsibleSection(R.string.home_cat_security, ID_HEADER_SECURITY, SECTION_DEFAULT_SECURITY) { list ->
                 list.add(
@@ -521,6 +527,21 @@ class HomeAdapter(
                         SECTION_DEFAULT_APP_CONTROL
                     )
                 )
+                list.add(
+                    entry(
+                        interactiveCreator,
+                        HomeInteractiveCardData(
+                            kind = InteractiveCardKind.DUPLICATE_SPACE_QUICK,
+                            iconRes = R.drawable.ic_app_space_24,
+                            titleRes = R.string.home_duplicate_space_title,
+                            summaryRes = R.string.home_duplicate_space_desc,
+                            isRunning = toolsReady,
+                            activityClass = AppSpaceActivity::class.java
+                        ),
+                        ID_DUPLICATE_SPACE,
+                        SECTION_DEFAULT_APP_CONTROL
+                    )
+                )
             }
 
             // Section 4: Automation
@@ -549,6 +570,7 @@ class HomeAdapter(
                 list.add(entry(StealthViewHolder.CREATOR, null, ID_STEALTH, SECTION_DEFAULT_MORE))
                 list.add(entry(LearnMoreViewHolder.CREATOR, null, ID_LEARN_MORE, SECTION_DEFAULT_MORE))
             }
+            } // end !isStandardMode
         } else {
             // EXPERIMENTAL POWER-USER TOOLS HUB:
             // Starts with System Score, followed by all experimental & advanced power-user tools cleanly categorized.
@@ -920,14 +942,14 @@ class HomeAdapter(
                     entry(
                         interactiveCreator,
                         HomeInteractiveCardData(
-                            kind = InteractiveCardKind.APK_TOOLKIT_QUICK,
+                            kind = InteractiveCardKind.APP_UPDATER_QUICK,
                             iconRes = R.drawable.ic_apk_install_24,
-                            titleRes = R.string.home_apk_toolkit_title,
-                            summaryRes = R.string.home_apk_toolkit_desc,
+                            titleRes = R.string.home_app_updater_title,
+                            summaryRes = R.string.home_app_updater_desc,
                             isRunning = toolsReady,
-                            activityClass = ApkToolkitActivity::class.java
+                            activityClass = moe.shizuku.manager.updater.AppUpdaterActivity::class.java
                         ),
-                        ID_APK_TOOLKIT,
+                        ID_APP_UPDATER,
                         SECTION_EXP_TOOLS
                     )
                 )

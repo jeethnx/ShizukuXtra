@@ -55,7 +55,7 @@ class PrivacyTileService : TileService() {
                 refreshTile()
                 Toast.makeText(
                     applicationContext,
-                    if (nextMute) "Mic & Camera Muted OS-wide" else "Mic & Camera Restored",
+                    if (nextMute) "Mic and Camera Muted OS-wide" else "Mic and Camera Restored",
                     Toast.LENGTH_SHORT
                 ).show()
             }

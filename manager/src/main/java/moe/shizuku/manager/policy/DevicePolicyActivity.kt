@@ -143,7 +143,7 @@ class DevicePolicyActivity : AppBarActivity() {
 
     private fun reloadAll() {
         progressBar.visibility = View.VISIBLE
-        summaryText.text = "Auditing device_policy, user restrictions & security posture…"
+        summaryText.text = "Auditing device_policy, user restrictions and security posture…"
         lifecycleScope.launch {
             val snap = DevicePolicyEngine.inspectAll()
             snapshot = snap
@@ -160,7 +160,7 @@ class DevicePolicyActivity : AppBarActivity() {
     private fun loadAppsOnly() {
         val snap = snapshot ?: return
         progressBar.visibility = View.VISIBLE
-        summaryText.text = "Loading per-app standby buckets, Doze exemptions & policies…"
+        summaryText.text = "Loading per-app standby buckets, Doze exemptions and policies…"
         lifecycleScope.launch {
             val list = DevicePolicyEngine.loadAppPolicies(applicationContext, snap.exemptPackages)
             appPolicies.clear()
@@ -201,7 +201,7 @@ class DevicePolicyActivity : AppBarActivity() {
             Tab.RESTRICTIONS -> {
                 val hardwareSummary = "VerifiedBoot=${snap.verifiedBootState} · SELinux=${snap.selinuxMode} · " +
                     "WarrantyBit=${snap.warrantyBit} · Owner=${snap.deviceOwner}"
-                visibleRows.add(PolicyRow.SectionHeader("Hardware & Owner Posture", hardwareSummary))
+                visibleRows.add(PolicyRow.SectionHeader("Hardware and Owner Posture", hardwareSummary))
 
                 val matchingAdmins = snap.admins.filter { a ->
                     q.isEmpty() || a.componentName.lowercase().contains(q) || a.roleLabel.lowercase().contains(q)
@@ -219,7 +219,7 @@ class DevicePolicyActivity : AppBarActivity() {
                     q.isEmpty() || u.name.lowercase().contains(q) || u.userId.toString().contains(q)
                 }
                 if (matchingUsers.isNotEmpty()) {
-                    visibleRows.add(PolicyRow.SectionHeader("OS User & Work Profiles (${matchingUsers.size})", "Tap profile to toggle Quiet Mode (work/clone suspension)."))
+                    visibleRows.add(PolicyRow.SectionHeader("OS User and Work Profiles (${matchingUsers.size})", "Tap profile to toggle Quiet Mode (work/clone suspension)."))
                     matchingUsers.forEach { visibleRows.add(PolicyRow.UserRow(it)) }
                 }
 
@@ -349,14 +349,14 @@ class DevicePolicyActivity : AppBarActivity() {
 
     private fun showAppPolicyDialog(app: AppPolicyEntry) {
         val suspendLabel = if (app.isSuspended) "Unsuspend App" else "Suspend App (Policy Freeze)"
-        val dozeLabel = if (app.isDozeWhitelisted) "Revoke Doze & Background Exemption" else "Grant Doze & Unrestricted Background"
+        val dozeLabel = if (app.isDozeWhitelisted) "Revoke Doze and Background Exemption" else "Grant Doze and Unrestricted Background"
         val items = arrayOf(
             "Set Standby Bucket (current: ${app.standbyBucket})",
             dozeLabel,
             "Apply Distracting Restriction (Hide Notifs / Suggestions)",
             "Clear Distracting Restrictions",
             suspendLabel,
-            "Inspect Full Policy & AppOps in Terminal"
+            "Inspect Full Policy and AppOps in Terminal"
         )
         MaterialAlertDialogBuilder(this)
             .setTitle("${app.label}\n${app.packageName}")
@@ -370,7 +370,7 @@ class DevicePolicyActivity : AppBarActivity() {
                             progressBar.visibility = View.GONE
                             Toast.makeText(
                                 this@DevicePolicyActivity,
-                                if (res.isSuccess) "Updated Doze & BG policy for ${app.label}" else res.combined.take(120),
+                                if (res.isSuccess) "Updated Doze and BG policy for ${app.label}" else res.combined.take(120),
                                 Toast.LENGTH_SHORT
                             ).show()
                             loadAppsOnly()
@@ -386,7 +386,7 @@ class DevicePolicyActivity : AppBarActivity() {
                             progressBar.visibility = View.GONE
                             Toast.makeText(
                                 this@DevicePolicyActivity,
-                                if (res.isSuccess) "Hid ${app.label} notifications & suggestions" else res.combined.take(120),
+                                if (res.isSuccess) "Hid ${app.label} notifications and suggestions" else res.combined.take(120),
                                 Toast.LENGTH_SHORT
                             ).show()
                         }

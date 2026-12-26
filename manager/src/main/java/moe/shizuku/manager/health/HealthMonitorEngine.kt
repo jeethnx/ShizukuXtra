@@ -57,9 +57,9 @@ object HealthMonitorEngine {
     }
 
     enum class DomainGroup(val label: String) {
-        CORE_AND_TERMINAL("Core & Shell"),
-        NETWORK_AND_SECURITY("Network & Shield"),
-        RUNTIME_AND_MAINTENANCE("Runtime & Hygiene")
+        CORE_AND_TERMINAL("Core and Shell"),
+        NETWORK_AND_SECURITY("Network and Shield"),
+        RUNTIME_AND_MAINTENANCE("Runtime and Hygiene")
     }
 
     data class ModuleHealthCheck(
@@ -196,25 +196,25 @@ object HealthMonitorEngine {
                 !shizukuRunning -> ModuleHealthCheck(
                     id = ID_TERMINAL_TOOLKIT,
                     group = DomainGroup.CORE_AND_TERMINAL,
-                    title = "Terminal & CLI Bridge",
+                    title = "Terminal and CLI Bridge",
                     state = HealthState.DEGRADED,
                     metricBadge = "Standby",
-                    detail = "Awaiting Shizuku attachment to verify rish PTY & shz-* shims",
+                    detail = "Awaiting Shizuku attachment to verify rish PTY and shz-* shims",
                     canAutoFix = false
                 )
                 toolkitReady && shimCount >= 20 -> ModuleHealthCheck(
                     id = ID_TERMINAL_TOOLKIT,
                     group = DomainGroup.CORE_AND_TERMINAL,
-                    title = "Terminal & CLI Bridge",
+                    title = "Terminal and CLI Bridge",
                     state = HealthState.HEALTHY,
                     metricBadge = "$shimCount Shims",
-                    detail = "Native PTY, rish, shz-bridge & $shimCount CLI tools verified ready",
+                    detail = "Native PTY, rish, shz-bridge and $shimCount CLI tools verified ready",
                     canAutoFix = false
                 )
                 else -> ModuleHealthCheck(
                     id = ID_TERMINAL_TOOLKIT,
                     group = DomainGroup.CORE_AND_TERMINAL,
-                    title = "Terminal & CLI Bridge",
+                    title = "Terminal and CLI Bridge",
                     state = HealthState.DEGRADED,
                     metricBadge = if (shimCount > 0) "$shimCount Shims" else "Unbuilt",
                     detail = "rish or shz-* CLI shims missing/outdated in ${ShellToolkitEngine.BIN_DIR}",
@@ -231,7 +231,7 @@ object HealthMonitorEngine {
                 !shizukuRunning -> ModuleHealthCheck(
                     id = ID_PRIVILEGE_LEVEL,
                     group = DomainGroup.CORE_AND_TERMINAL,
-                    title = "Authority & Privileges",
+                    title = "Authority and Privileges",
                     state = HealthState.DEGRADED,
                     metricBadge = "${priv.grantedPermissionsCount}/${priv.totalPermissionsChecked}",
                     detail = "Awaiting Shizuku · ${priv.grantedPermissionsCount}/${priv.totalPermissionsChecked} local permissions granted",
@@ -240,7 +240,7 @@ object HealthMonitorEngine {
                 priv.isMaxedOut -> ModuleHealthCheck(
                     id = ID_PRIVILEGE_LEVEL,
                     group = DomainGroup.CORE_AND_TERMINAL,
-                    title = "Authority & Privileges",
+                    title = "Authority and Privileges",
                     state = HealthState.HEALTHY,
                     metricBadge = "${priv.grantedPermissionsCount}/${priv.totalPermissionsChecked}",
                     detail = priv.summary,
@@ -249,7 +249,7 @@ object HealthMonitorEngine {
                 else -> ModuleHealthCheck(
                     id = ID_PRIVILEGE_LEVEL,
                     group = DomainGroup.CORE_AND_TERMINAL,
-                    title = "Authority & Privileges",
+                    title = "Authority and Privileges",
                     state = HealthState.DEGRADED,
                     metricBadge = "${priv.grantedPermissionsCount}/${priv.totalPermissionsChecked}",
                     detail = priv.summary,
@@ -270,7 +270,7 @@ object HealthMonitorEngine {
                     title = "Wireless ADB Persistence",
                     state = HealthState.HEALTHY,
                     metricBadge = "Hardened",
-                    detail = "Pairing key saved · Hands-free auto-reconnect & zero-expiry active",
+                    detail = "Pairing key saved · Hands-free auto-reconnect and zero-expiry active",
                     canAutoFix = false
                 )
                 paired -> ModuleHealthCheck(
@@ -279,7 +279,7 @@ object HealthMonitorEngine {
                     title = "Wireless ADB Persistence",
                     state = HealthState.DEGRADED,
                     metricBadge = "Paired",
-                    detail = "Pairing key saved · Harden WRITE_SECURE_SETTINGS & 7-day timeout guard",
+                    detail = "Pairing key saved · Harden WRITE_SECURE_SETTINGS and 7-day timeout guard",
                     canAutoFix = shizukuRunning,
                     fixActionLabel = "Harden"
                 )
@@ -304,10 +304,10 @@ object HealthMonitorEngine {
             ModuleHealthCheck(
                 id = ID_PROXY_NETWORK_GUARD,
                 group = DomainGroup.NETWORK_AND_SECURITY,
-                title = "HTTP Proxy & Network Guard",
+                title = "HTTP Proxy and Network Guard",
                 state = HealthState.HEALTHY,
                 metricBadge = "Standby",
-                detail = "Attach Shizuku to audit global HTTP proxy & loopback listeners",
+                detail = "Attach Shizuku to audit global HTTP proxy and loopback listeners",
                 canAutoFix = false
             )
         } else {
@@ -320,7 +320,7 @@ object HealthMonitorEngine {
                 proxyVal.isEmpty() || proxyVal == ":0" -> ModuleHealthCheck(
                     id = ID_PROXY_NETWORK_GUARD,
                     group = DomainGroup.NETWORK_AND_SECURITY,
-                    title = "HTTP Proxy & Network Guard",
+                    title = "HTTP Proxy and Network Guard",
                     state = HealthState.HEALTHY,
                     metricBadge = "Direct",
                     detail = "Direct routing active · No global HTTP proxy override set",
@@ -329,7 +329,7 @@ object HealthMonitorEngine {
                 isLoopback && !hasListener -> ModuleHealthCheck(
                     id = ID_PROXY_NETWORK_GUARD,
                     group = DomainGroup.NETWORK_AND_SECURITY,
-                    title = "HTTP Proxy & Network Guard",
+                    title = "HTTP Proxy and Network Guard",
                     state = HealthState.CRITICAL,
                     metricBadge = "Dead Proxy",
                     detail = "Orphaned proxy '$proxyVal' has no active listener and may blackhole app traffic",
@@ -339,7 +339,7 @@ object HealthMonitorEngine {
                 isLoopback && hasListener -> ModuleHealthCheck(
                     id = ID_PROXY_NETWORK_GUARD,
                     group = DomainGroup.NETWORK_AND_SECURITY,
-                    title = "HTTP Proxy & Network Guard",
+                    title = "HTTP Proxy and Network Guard",
                     state = HealthState.HEALTHY,
                     metricBadge = proxyVal,
                     detail = "Active local proxy '$proxyVal' verified listening on socket $portHex",
@@ -351,10 +351,10 @@ object HealthMonitorEngine {
                         ModuleHealthCheck(
                             id = ID_PROXY_NETWORK_GUARD,
                             group = DomainGroup.NETWORK_AND_SECURITY,
-                            title = "HTTP Proxy & Network Guard",
+                            title = "HTTP Proxy and Network Guard",
                             state = HealthState.CRITICAL,
                             metricBadge = "Dead Proxy",
-                            detail = "Global proxy '$proxyVal' is UNREACHABLE (TCP timeout) — actively breaking Wi-Fi & app connections",
+                            detail = "Global proxy '$proxyVal' is UNREACHABLE (TCP timeout) — actively breaking Wi-Fi and app connections",
                             canAutoFix = true,
                             fixActionLabel = "Clear Proxy"
                         )
@@ -362,7 +362,7 @@ object HealthMonitorEngine {
                         ModuleHealthCheck(
                             id = ID_PROXY_NETWORK_GUARD,
                             group = DomainGroup.NETWORK_AND_SECURITY,
-                            title = "HTTP Proxy & Network Guard",
+                            title = "HTTP Proxy and Network Guard",
                             state = HealthState.HEALTHY,
                             metricBadge = "Custom",
                             detail = "External HTTP proxy configured and reachable: $proxyVal",
@@ -463,6 +463,16 @@ object HealthMonitorEngine {
                     detail = "Encrypted DNS-over-TLS active: $dnsHost",
                     canAutoFix = false
                 )
+            } else if (!ShizukuSettings.getAutoDnsOverrideEnabled()) {
+                ModuleHealthCheck(
+                    id = ID_PRIVATE_DNS,
+                    group = DomainGroup.NETWORK_AND_SECURITY,
+                    title = "Encrypted DoT DNS Shield",
+                    state = HealthState.HEALTHY,
+                    metricBadge = "User Managed",
+                    detail = "Mode '${dnsMode.ifEmpty { "auto" }}' preserved — Automatic DNS overrides OFF",
+                    canAutoFix = false
+                )
             } else {
                 ModuleHealthCheck(
                     id = ID_PRIVATE_DNS,
@@ -519,10 +529,10 @@ object HealthMonitorEngine {
                 crashSnapshot.isCrashLooping -> ModuleHealthCheck(
                     id = ID_CRASH_WATCHDOG,
                     group = DomainGroup.RUNTIME_AND_MAINTENANCE,
-                    title = "Crash & State Watchdog",
+                    title = "Crash and State Watchdog",
                     state = HealthState.CRITICAL,
                     metricBadge = "Crash Loop",
-                    detail = "${crashSnapshot.fatalRecentCount} fatal exits in 10m · State repair & cache reset required",
+                    detail = "${crashSnapshot.fatalRecentCount} fatal exits in 10m · State repair and cache reset required",
                     canAutoFix = true,
                     fixActionLabel = "Repair State"
                 )
@@ -533,7 +543,7 @@ object HealthMonitorEngine {
                     ModuleHealthCheck(
                         id = ID_CRASH_WATCHDOG,
                         group = DomainGroup.RUNTIME_AND_MAINTENANCE,
-                        title = "Crash & State Watchdog",
+                        title = "Crash and State Watchdog",
                         state = if (crashSnapshot.fatalRecentCount > 0) HealthState.CRITICAL else HealthState.DEGRADED,
                         metricBadge = "${crashSnapshot.unresolvedCount} Fault(s)",
                         detail = summary,
@@ -544,10 +554,10 @@ object HealthMonitorEngine {
                 else -> ModuleHealthCheck(
                     id = ID_CRASH_WATCHDOG,
                     group = DomainGroup.RUNTIME_AND_MAINTENANCE,
-                    title = "Crash & State Watchdog",
+                    title = "Crash and State Watchdog",
                     state = HealthState.HEALTHY,
                     metricBadge = "0 Faults",
-                    detail = "Zero unresolved app crashes · Exit-reason & state integrity guard active",
+                    detail = "Zero unresolved app crashes · Exit-reason and state integrity guard active",
                     canAutoFix = false
                 )
             }
@@ -612,7 +622,7 @@ object HealthMonitorEngine {
                 ModuleHealthCheck(
                     id = ID_BACKGROUND_WORKERS,
                     group = DomainGroup.RUNTIME_AND_MAINTENANCE,
-                    title = "Watchdog & Background Jobs",
+                    title = "Watchdog and Background Jobs",
                     state = HealthState.DEGRADED,
                     metricBadge = "Out of Sync",
                     detail = if (watchdogDrift) "Watchdog preference is ON, but foreground service is stopped"
@@ -630,10 +640,10 @@ object HealthMonitorEngine {
                 ModuleHealthCheck(
                     id = ID_BACKGROUND_WORKERS,
                     group = DomainGroup.RUNTIME_AND_MAINTENANCE,
-                    title = "Watchdog & Background Jobs",
+                    title = "Watchdog and Background Jobs",
                     state = HealthState.HEALTHY,
                     metricBadge = modeBadge,
-                    detail = "Foreground watchdog & WorkManager maintenance schedules synchronized",
+                    detail = "Foreground watchdog and WorkManager maintenance schedules synchronized",
                     canAutoFix = false
                 )
             }
@@ -652,7 +662,7 @@ object HealthMonitorEngine {
             ModuleHealthCheck(
                 id = ID_APP_STABILITY,
                 group = DomainGroup.RUNTIME_AND_MAINTENANCE,
-                title = "Memory, Cache & Hygiene",
+                title = "Memory, Cache and Hygiene",
                 state = if (needsCleanup) HealthState.DEGRADED else HealthState.HEALTHY,
                 metricBadge = "$heapPct% Heap",
                 detail = String.format(
@@ -718,7 +728,7 @@ object HealthMonitorEngine {
                 ID_WADB_PAIRING -> {
                     if (ShizukuShell.isAvailable()) PrivilegeEscalator.maxOutPrivileges(context)
                     WadbAutoFetcher.ensureWirelessAdbIfPermitted(context)
-                    "Hardened Wireless ADB persistence & zero-expiry"
+                    "Hardened Wireless ADB persistence and zero-expiry"
                 }
                 ID_PROXY_NETWORK_GUARD -> {
                     ShizukuShell.exec(
@@ -730,16 +740,21 @@ object HealthMonitorEngine {
                             "ndc resolver flushdefaultif 2>/dev/null || true",
                         timeoutMs = 8_000L
                     )
-                    "Cleared orphaned HTTP proxy settings & flushed DNS resolver"
+                    "Cleared orphaned HTTP proxy settings and flushed DNS resolver"
                 }
                 ID_NATIVE_FIREWALL -> {
                     FirewallManager.reapplySavedRules(context)
                     "Re-enforced ${FirewallManager.getBlockedPackages().size} Native Firewall rules"
                 }
                 ID_PRIVATE_DNS -> {
-                    val preset = TrackerCatalog.DNS_PRESETS.first()
-                    DeviceProtectionEngine.setPrivateDns(preset)
-                    "Enabled encrypted Private DNS (${preset.title})"
+                    if (ShizukuSettings.getAutoDnsOverrideEnabled()) {
+                        val preset = TrackerCatalog.getPreferredBlockingPreset()
+                        DeviceProtectionEngine.setPrivateDns(preset)
+                        "Enabled encrypted Private DNS (${preset.title})"
+                    } else {
+                        DeviceProtectionEngine.setPrivateDns(TrackerCatalog.getAutomaticPreset())
+                        "Restored stock Automatic DNS (Automatic DNS overrides are OFF)"
+                    }
                 }
                 ID_THREAT_INTEL -> {
                     val (ok, total) = ThreatIntelRepository.syncEnabledRepositories(context)
@@ -749,7 +764,7 @@ object HealthMonitorEngine {
                     AppLogSentinel.start(context)
                     AppLogSentinel.markAllAlertsResolved("Manual sentinel resolution")
                     CrashWatchdog.markUnresolvedAsResolved(context, "Manual sentinel resolution")
-                    "App Log Sentinel synchronized & active alerts resolved"
+                    "App Log Sentinel synchronized and active alerts resolved"
                 }
                 ID_BACKGROUND_WORKERS -> {
                     if (ShizukuSettings.getWatchdog() && !WatchdogService.isRunning()) {
@@ -757,7 +772,7 @@ object HealthMonitorEngine {
                     }
                     HealthCheckWorker.syncSchedule(context)
                     moe.shizuku.manager.automation.AutomationWorker.syncSchedule(context)
-                    "Synchronized WatchdogService & scheduled maintenance workers"
+                    "Synchronized WatchdogService and scheduled maintenance workers"
                 }
                 ID_APP_STABILITY -> {
                     val repaired = CrashWatchdog.repairCorruptedAppState(context)
@@ -766,7 +781,7 @@ object HealthMonitorEngine {
                     System.gc()
                     String.format(
                         Locale.US,
-                        "Cleared %.1f MB stale cache, repaired %d state file(s) & reclaimed heap",
+                        "Cleared %.1f MB stale cache, repaired %d state file(s) and reclaimed heap",
                         freed / (1024.0 * 1024.0),
                         repaired
                     )

@@ -43,6 +43,8 @@ import moe.shizuku.manager.authority.AuthorityEngine
 import moe.shizuku.manager.automation.AutomationActivity
 import moe.shizuku.manager.automation.AutomationEngine
 import moe.shizuku.manager.certs.CertInspectorEngine
+import moe.shizuku.manager.cloner.AppSpaceActivity
+import moe.shizuku.manager.cloner.AppSpaceEngine
 import moe.shizuku.manager.databinding.HomeInteractiveCardBinding
 import moe.shizuku.manager.databinding.HomeItemContainerBinding
 import moe.shizuku.manager.firewall.FirewallManager
@@ -79,6 +81,7 @@ enum class InteractiveCardKind {
     DEVICE_PROTECTION_SHIELD,
     HEALTH_MONITOR,
     APP_FREEZER_QUICK,
+    DUPLICATE_SPACE_QUICK,
     AUTHORITY_AUDIT,
     PRIVACY_SHIELD,
     NETWORK_SECURITY_DNS,
@@ -111,7 +114,7 @@ enum class InteractiveCardKind {
     CERT_LAB_QUICK,
     CACHE_TRANSLATOR_QUICK,
     CRASH_FORENSICS_QUICK,
-    APK_TOOLKIT_QUICK,
+    APP_UPDATER_QUICK,
     FILE_VAULT_QUICK,
     INTENT_SNIFFER_QUICK,
     FEATURE_FLAGS_QUICK,
@@ -140,7 +143,9 @@ class HomeInteractiveCardViewHolder(
 ) : BaseViewHolder<HomeInteractiveCardData>(root), View.OnClickListener {
 
     companion object {
-        private const val PROBE_CACHE_TTL_MS = 15_000L
+        // Longer TTL (2 min) prevents repeated shell subprocess bursts while scrolling Home,
+        // keeping battery draw and phone temperature low. Manual Refresh still clears all caches.
+        private const val PROBE_CACHE_TTL_MS = 120_000L
 
         @Volatile private var cachedSensorPrivacyMuted: Boolean? = null
         @Volatile private var cachedSensorAtMs: Long = 0L
@@ -250,10 +255,12 @@ class HomeInteractiveCardViewHolder(
     override fun onRecycle() {
         bindJob?.cancel()
         bindJob = null
+        stopSleepZzzAnimation()
         binding.cardSwitch.setOnCheckedChangeListener(null)
         binding.cardPrimaryBtn.setOnClickListener(null)
         binding.cardSecondaryBtn.setOnClickListener(null)
         binding.cardTertiaryBtn.setOnClickListener(null)
+        binding.cardSleepIndicator.setOnClickListener(null)
         super.onRecycle()
     }
 
@@ -288,6 +295,11 @@ class HomeInteractiveCardViewHolder(
         binding.cardPrimaryBtn.isEnabled = true
         binding.cardSecondaryBtn.isEnabled = true
         binding.cardTertiaryBtn.isEnabled = true
+        binding.cardPrimaryBtn.icon = null
+        binding.cardPrimaryBtn.iconPadding = 0
+        stopSleepZzzAnimation()
+        binding.cardSleepIndicator.visibility = View.GONE
+        binding.cardSleepIndicator.setOnClickListener(null)
 
         if (ShizukuSettings.isEmergencyKillSwitchActive()) {
             root.isEnabled = true
@@ -311,6 +323,7 @@ class HomeInteractiveCardViewHolder(
             InteractiveCardKind.DEVICE_PROTECTION_SHIELD -> bindDeviceProtectionShield()
             InteractiveCardKind.HEALTH_MONITOR -> bindHealthMonitor()
             InteractiveCardKind.APP_FREEZER_QUICK -> bindAppFreezerQuick()
+            InteractiveCardKind.DUPLICATE_SPACE_QUICK -> bindDuplicateSpaceQuick()
             InteractiveCardKind.AUTHORITY_AUDIT -> bindAuthorityAudit()
             InteractiveCardKind.PRIVACY_SHIELD -> bindPrivacyShield()
             InteractiveCardKind.NETWORK_SECURITY_DNS -> bindNetworkSecurityDns()
@@ -343,7 +356,7 @@ class HomeInteractiveCardViewHolder(
             InteractiveCardKind.CERT_LAB_QUICK -> bindCertLabQuick()
             InteractiveCardKind.CACHE_TRANSLATOR_QUICK -> bindCacheTranslatorQuick()
             InteractiveCardKind.CRASH_FORENSICS_QUICK -> bindCrashForensicsQuick()
-            InteractiveCardKind.APK_TOOLKIT_QUICK -> bindApkToolkitQuick()
+            InteractiveCardKind.APP_UPDATER_QUICK -> bindAppUpdaterQuick()
             InteractiveCardKind.FILE_VAULT_QUICK -> bindFileVaultQuick()
             InteractiveCardKind.INTENT_SNIFFER_QUICK -> bindIntentSnifferQuick()
             InteractiveCardKind.FEATURE_FLAGS_QUICK -> bindFeatureFlagsQuick()
@@ -437,9 +450,9 @@ class HomeInteractiveCardViewHolder(
                 Toast.makeText(
                     ctx,
                     when {
-                        !succeeded -> "Failed to toggle hardware Mic & Camera privacy"
-                        isChecked -> "Hardware Mic & Camera muted OS-wide"
-                        else -> "Hardware Mic & Camera unmuted"
+                        !succeeded -> "Failed to toggle hardware Mic and Camera privacy"
+                        isChecked -> "Hardware Mic and Camera muted OS-wide"
+                        else -> "Hardware Mic and Camera unmuted"
                     },
                     Toast.LENGTH_SHORT
                 ).show()
@@ -456,7 +469,7 @@ class HomeInteractiveCardViewHolder(
                 val micMuted = shields.firstOrNull { it.id == CountermeasureId.HARDWARE_MIC_PRIVACY }?.isNeutralized == true
                 val camMuted = shields.firstOrNull { it.id == CountermeasureId.HARDWARE_CAM_PRIVACY }?.isNeutralized == true
                 val muted = micMuted || camMuted
-                val summary = "$activeCount / ${shields.size} privacy shields active · Switch mutes Mic & Camera"
+                val summary = "$activeCount / ${shields.size} privacy shields active · Switch mutes Mic and Camera"
                 cachedPrivacySummary = summary
                 cachedPrivacyAtMs = System.currentTimeMillis()
                 if (data === bound) {
@@ -479,7 +492,7 @@ class HomeInteractiveCardViewHolder(
             scope.launch {
                 val msg = AntiFeaturesEngine.hardenAllPrivacy(ctx.applicationContext)
                 val shields = AntiFeaturesEngine.inspectSystemCountermeasures(ctx.applicationContext)
-                val summary = "${shields.count { it.isNeutralized }} / ${shields.size} privacy shields active · Switch mutes Mic & Camera"
+                val summary = "${shields.count { it.isNeutralized }} / ${shields.size} privacy shields active · Switch mutes Mic and Camera"
                 cachedPrivacySummary = summary
                 if (data === bound) {
                     binding.cardPrimaryBtn.isEnabled = true
@@ -499,21 +512,31 @@ class HomeInteractiveCardViewHolder(
         val isHostname = mode == "hostname" && host.isNotEmpty()
         binding.text2.text = if (isHostname) "Encrypted DoT: $host" else "Private DNS: Automatic / Unfiltered"
 
-        val dnsSwitchListener = CompoundButton.OnCheckedChangeListener { _, isChecked ->
-            binding.cardSwitch.isEnabled = false
-            scope.launch {
-                val preset = if (isChecked) {
-                    TrackerCatalog.DNS_PRESETS.first()
-                } else {
-                    TrackerCatalog.DNS_PRESETS.firstOrNull { it.mode == "opportunistic" }
-                        ?: TrackerCatalog.DnsPreset("opportunistic", "Automatic", "Opportunistic", "opportunistic", "")
+        val dnsSwitchListener = object : CompoundButton.OnCheckedChangeListener {
+            override fun onCheckedChanged(buttonView: CompoundButton, isChecked: Boolean) {
+                val listener = this
+                binding.cardSwitch.isEnabled = false
+                scope.launch {
+                    val preset = if (isChecked) {
+                        TrackerCatalog.getPreferredBlockingPreset()
+                    } else {
+                        TrackerCatalog.getAutomaticPreset()
+                    }
+                    val res = DeviceProtectionEngine.setPrivateDns(preset)
+                    if (data === bound) {
+                        binding.cardSwitch.isEnabled = true
+                        if (res.isSuccess) {
+                            binding.text2.text = if (isChecked) "Encrypted DoT: ${preset.hostname}" else "Private DNS: Automatic"
+                        } else {
+                            setSwitchCheckedSilently(!isChecked, listener)
+                        }
+                    }
+                    Toast.makeText(
+                        ctx,
+                        if (res.isSuccess) "Private DNS -> ${preset.title}" else res.combined.ifBlank { "Private DNS update failed" },
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
-                DeviceProtectionEngine.setPrivateDns(preset)
-                if (data === bound) {
-                    binding.cardSwitch.isEnabled = true
-                    binding.text2.text = if (isChecked) "Encrypted DoT: ${preset.hostname}" else "Private DNS: Automatic"
-                }
-                Toast.makeText(ctx, "Private DNS -> ${preset.title}", Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -599,7 +622,7 @@ class HomeInteractiveCardViewHolder(
         val watchdog = ShizukuSettings.getWatchdog()
         val dp = ctx.resources.displayMetrics.density
         binding.text2.text = if (watchdog) {
-            "Watchdog keepalive ON · Service control, Quick Tiles & Shizuku power tools"
+            "Watchdog keepalive ON · Service control, Quick Tiles and Shizuku power tools"
         } else {
             ctx.getString(R.string.home_shizuku_bridge_desc)
         }
@@ -618,7 +641,7 @@ class HomeInteractiveCardViewHolder(
                 WatchdogService.stop(ctx.applicationContext)
             }
             binding.text2.text = if (isChecked) {
-                "Watchdog keepalive ON · Service control, Quick Tiles & Shizuku power tools"
+                "Watchdog keepalive ON · Service control, Quick Tiles and Shizuku power tools"
             } else {
                 ctx.getString(R.string.home_shizuku_bridge_desc)
             }
@@ -672,6 +695,112 @@ class HomeInteractiveCardViewHolder(
         }
         binding.cardSecondaryBtn.setOnClickListener {
             ctx.startActivity(Intent(ctx, moe.shizuku.manager.hiddenpages.HiddenPagesActivity::class.java))
+        }
+    }
+
+    private fun stopSleepZzzAnimation() {
+        val iv = binding.cardSleepIndicator
+        iv.animate().cancel()
+        (iv.tag as? android.animation.Animator)?.cancel()
+        iv.tag = null
+        iv.translationY = 0f
+        iv.rotation = 0f
+        iv.alpha = 1f
+    }
+
+    private fun startSleepZzzAnimation() {
+        val iv = binding.cardSleepIndicator
+        stopSleepZzzAnimation()
+        val dp = iv.resources.displayMetrics.density
+        val bob = android.animation.ObjectAnimator.ofFloat(iv, View.TRANSLATION_Y, 1.5f * dp, -3.5f * dp).apply {
+            duration = 1100L
+            repeatCount = android.animation.ValueAnimator.INFINITE
+            repeatMode = android.animation.ValueAnimator.REVERSE
+            interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+        }
+        val pulse = android.animation.ObjectAnimator.ofFloat(iv, View.ALPHA, 0.45f, 1.0f).apply {
+            duration = 1100L
+            repeatCount = android.animation.ValueAnimator.INFINITE
+            repeatMode = android.animation.ValueAnimator.REVERSE
+            interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+        }
+        val sway = android.animation.ObjectAnimator.ofFloat(iv, View.ROTATION, -7f, 7f).apply {
+            duration = 1400L
+            repeatCount = android.animation.ValueAnimator.INFINITE
+            repeatMode = android.animation.ValueAnimator.REVERSE
+            interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+        }
+        android.animation.AnimatorSet().apply {
+            playTogether(bob, pulse, sway)
+            start()
+            iv.tag = this
+        }
+    }
+
+    private fun bindDuplicateSpaceQuick() {
+        val ctx = itemView.context
+        val bound = data ?: return
+        val clonedCount = AppSpaceEngine.getClonedPackages().size + AppSpaceEngine.getStandaloneClones().size
+        fun applySleepUi(sleeping: Boolean) {
+            binding.text2.text = when {
+                sleeping -> if (clonedCount == 0) {
+                    "Xtra Space is asleep · Tap zzz to unpause"
+                } else {
+                    "$clonedCount cloned app${if (clonedCount == 1) "" else "s"} · Asleep (tap zzz to unpause)"
+                }
+                clonedCount == 0 -> ctx.getString(R.string.home_duplicate_space_desc)
+                else -> "$clonedCount cloned app${if (clonedCount == 1) "" else "s"} inside Xtra Space"
+            }
+            if (sleeping) {
+                binding.cardSleepIndicator.visibility = View.VISIBLE
+                startSleepZzzAnimation()
+                binding.cardSleepIndicator.setOnClickListener {
+                    stopSleepZzzAnimation()
+                    binding.cardSleepIndicator.isEnabled = false
+                    scope.launch {
+                        val space = AppSpaceEngine.resolveSpaceUser()
+                        if (space != null) {
+                            val (ok, msg) = AppSpaceEngine.setSpaceSleep(space.id, sleep = false)
+                            Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+                            if (data === bound) {
+                                binding.cardSleepIndicator.isEnabled = true
+                                applySleepUi(!ok)
+                            }
+                        } else {
+                            AppSpaceEngine.setCachedSpaceSleeping(false)
+                            if (data === bound) {
+                                binding.cardSleepIndicator.isEnabled = true
+                                applySleepUi(false)
+                            }
+                        }
+                    }
+                }
+            } else {
+                stopSleepZzzAnimation()
+                binding.cardSleepIndicator.visibility = View.GONE
+                binding.cardSleepIndicator.setOnClickListener(null)
+            }
+        }
+
+        binding.cardSwitch.visibility = View.GONE
+        binding.cardActionRow.visibility = View.VISIBLE
+        binding.cardPrimaryBtn.visibility = View.VISIBLE
+        binding.cardSecondaryBtn.visibility = View.GONE
+        binding.cardPrimaryBtn.isEnabled = true
+        binding.cardPrimaryBtn.icon = null
+        binding.cardPrimaryBtn.iconPadding = 0
+        binding.cardPrimaryBtn.text = "Open Xtra Space"
+        binding.cardPrimaryBtn.setOnClickListener {
+            ctx.startActivity(Intent(ctx, AppSpaceActivity::class.java))
+        }
+
+        applySleepUi(AppSpaceEngine.isCachedSpaceSleeping())
+
+        bindJob = scope.launch {
+            val sleeping = AppSpaceEngine.syncSpaceSleepState()
+            if (data === bound) {
+                applySleepUi(sleeping)
+            }
         }
     }
 
@@ -945,31 +1074,42 @@ class HomeInteractiveCardViewHolder(
         }
 
         binding.cardSwitch.visibility = View.VISIBLE
-        setSwitchCheckedSilently(trackerDnsOn) { _, isChecked ->
-            binding.cardSwitch.isEnabled = false
-            scope.launch {
-                val preset = if (isChecked) {
-                    TrackerCatalog.DNS_PRESETS.first()
-                } else {
-                    TrackerCatalog.DNS_PRESETS.firstOrNull { it.mode == "opportunistic" }
-                        ?: TrackerCatalog.DnsPreset("opportunistic", "Automatic", "Opportunistic", "opportunistic", "")
-                }
-                DeviceProtectionEngine.setPrivateDns(preset)
-                if (data === bound) {
-                    binding.cardSwitch.isEnabled = true
-                    binding.text2.text = if (isChecked) {
-                        "Tracker DNS ON (${preset.hostname}) · $loaded rules loaded"
+        val tbDnsListener = object : CompoundButton.OnCheckedChangeListener {
+            override fun onCheckedChanged(buttonView: CompoundButton, isChecked: Boolean) {
+                val listener = this
+                binding.cardSwitch.isEnabled = false
+                scope.launch {
+                    val preset = if (isChecked) {
+                        TrackerCatalog.getPreferredBlockingPreset()
                     } else {
-                        ctx.getString(R.string.home_tb_desc_dynamic, loaded, ThreatIntelRepository.SOURCES.size)
+                        TrackerCatalog.getAutomaticPreset()
                     }
+                    val res = DeviceProtectionEngine.setPrivateDns(preset)
+                    if (data === bound) {
+                        binding.cardSwitch.isEnabled = true
+                        if (res.isSuccess) {
+                            binding.text2.text = if (isChecked) {
+                                "Tracker DNS ON (${preset.hostname}) · $loaded rules loaded"
+                            } else {
+                                ctx.getString(R.string.home_tb_desc_dynamic, loaded, ThreatIntelRepository.SOURCES.size)
+                            }
+                        } else {
+                            setSwitchCheckedSilently(!isChecked, listener)
+                        }
+                    }
+                    Toast.makeText(
+                        ctx,
+                        when {
+                            !res.isSuccess -> res.combined.ifBlank { "Tracker DNS update failed" }
+                            isChecked -> "Tracker DNS enabled (${preset.title})"
+                            else -> "Tracker DNS restored to Automatic"
+                        },
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
-                Toast.makeText(
-                    ctx,
-                    if (isChecked) "Tracker DNS enabled (${preset.title})" else "Tracker DNS restored to Automatic",
-                    Toast.LENGTH_SHORT
-                ).show()
             }
         }
+        setSwitchCheckedSilently(trackerDnsOn, tbDnsListener)
 
         binding.cardActionRow.visibility = View.VISIBLE
         binding.cardSecondaryBtn.visibility = View.VISIBLE
@@ -1025,7 +1165,7 @@ class HomeInteractiveCardViewHolder(
                 }
                 Toast.makeText(
                     ctx,
-                    if (isChecked) "Telemetry & Beacon Shield enabled" else "Telemetry & Beacon Shield disabled",
+                    if (isChecked) "Telemetry and Beacon Shield enabled" else "Telemetry and Beacon Shield disabled",
                     Toast.LENGTH_SHORT
                 ).show()
             }
@@ -1162,7 +1302,7 @@ class HomeInteractiveCardViewHolder(
                 if (activity != null && !activity.isFinishing && !activity.isDestroyed) {
                     val body = buildString {
                         appendLine("Posture: ${rep.overallScore}% (${rep.healthyCount}/${rep.totalChecks} modules optimal)")
-                        appendLine("Memory & Cache: ${rep.heapUsedMb}/${rep.heapMaxMb} MB heap · ${String.format(Locale.US, "%.1f", rep.cacheMb)} MB cache")
+                        appendLine("Memory and Cache: ${rep.heapUsedMb}/${rep.heapMaxMb} MB heap · ${String.format(Locale.US, "%.1f", rep.cacheMb)} MB cache")
                         appendLine("Scope: Own-App Logs Only (PID ${sentinel.appPid})")
                         appendLine()
                         appendLine(audit.summaryText)
@@ -2279,7 +2419,7 @@ class HomeInteractiveCardViewHolder(
                 val summaries = moe.shizuku.manager.permissions.PermissionManagerEngine.loadInstalledAppSummaries(ctx.applicationContext)
                 val userApps = summaries.count { !it.isSystem }
                 val highRiskUser = summaries.count { !it.isSystem && it.highRiskGrantedCount > 0 }
-                val line = "$userApps user apps · $highRiskUser with high-risk grants · Tap to inspect & revoke"
+                val line = "$userApps user apps · $highRiskUser with high-risk grants · Tap to inspect and revoke"
                 cachedPermissionsSummary = line
                 cachedPermissionsAtMs = System.currentTimeMillis()
                 if (data === bound) {
@@ -2439,44 +2579,29 @@ class HomeInteractiveCardViewHolder(
         }
     }
 
-    private fun bindApkToolkitQuick() {
+    private fun bindAppUpdaterQuick() {
         val ctx = itemView.context
-        val bound = data ?: return
         val dp = ctx.resources.displayMetrics.density
-        cachedUserAppCount?.let { count ->
-            if (count > 0) {
-                binding.text2.text = "$count user apps ready for silent install, split APK & backup"
-            }
-        }
-        if (cachedUserAppCount == null || !isFresh(cachedUserAppCountAtMs)) {
-            bindJob = scope.launch {
-                val count = withContext(Dispatchers.IO) {
-                    runCatching {
-                        @Suppress("DEPRECATION")
-                        ctx.packageManager.getInstalledApplications(0).count {
-                            (it.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0
-                        }
-                    }.getOrDefault(0)
-                }
-                cachedUserAppCount = count
-                cachedUserAppCountAtMs = System.currentTimeMillis()
-                if (data === bound && count > 0) {
-                    binding.text2.text = "$count user apps ready for silent install, split APK & backup"
-                }
-            }
+        val sourceCount = moe.shizuku.manager.updater.AppSourceRegistry.getEnabledSources().size
+        val updateCount = moe.shizuku.manager.updater.AppUpdaterEngine.getLastUpdateCount()
+        val diffCount = moe.shizuku.manager.updater.AppUpdateDiffWatcher.loadRecentEvents(ctx).size
+        binding.text2.text = buildString {
+            append("$sourceCount verified sources")
+            if (updateCount > 0) append(" · $updateCount update(s) ready")
+            if (diffCount > 0) append(" · $diffCount diff(s)")
         }
         binding.cardActionRow.visibility = View.VISIBLE
         binding.cardPrimaryBtn.visibility = View.VISIBLE
         binding.cardSecondaryBtn.visibility = View.VISIBLE
         (binding.cardSecondaryBtn.layoutParams as? ViewGroup.MarginLayoutParams)?.marginStart = (8 * dp).toInt()
-        binding.cardPrimaryBtn.text = "Open Toolkit"
-        binding.cardSecondaryBtn.text = "Permissions"
+        binding.cardPrimaryBtn.text = "Open Updater"
+        binding.cardSecondaryBtn.text = "Security and Diffs"
 
         binding.cardPrimaryBtn.setOnClickListener {
-            ctx.startActivity(Intent(ctx, moe.shizuku.manager.apk.ApkToolkitActivity::class.java))
+            ctx.startActivity(Intent(ctx, moe.shizuku.manager.updater.AppUpdaterActivity::class.java))
         }
         binding.cardSecondaryBtn.setOnClickListener {
-            ctx.startActivity(Intent(ctx, moe.shizuku.manager.permissions.PermissionManagerActivity::class.java))
+            moe.shizuku.manager.updater.AppUpdaterActivity.openSecurityTab(ctx)
         }
     }
 
@@ -2678,7 +2803,7 @@ class HomeInteractiveCardViewHolder(
                 } else if (hasSnap) {
                     append(" · Snapshot available")
                 } else {
-                    append(" · Gaming, Battery, Privacy & Focus")
+                    append(" · Gaming, Battery, Privacy and Focus")
                 }
             }
             binding.cardSecondaryBtn.text = if (active == moe.shizuku.manager.profiles.SystemProfilesEngine.ProfileId.STOCK) "Gaming" else "Revert Stock"

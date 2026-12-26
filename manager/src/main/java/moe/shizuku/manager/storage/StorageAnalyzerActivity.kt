@@ -86,7 +86,7 @@ class StorageAnalyzerActivity : AppBarActivity() {
                 trimAllBtn.isEnabled = true
                 Toast.makeText(
                     this@StorageAnalyzerActivity,
-                    if (res.isSuccess) "Trimmed system & app caches" else res.combined.take(100),
+                    if (res.isSuccess) "Trimmed system and app caches" else res.combined.take(100),
                     Toast.LENGTH_SHORT
                 ).show()
                 reloadAll()
@@ -132,7 +132,7 @@ class StorageAnalyzerActivity : AppBarActivity() {
 
     private fun reloadAll() {
         progressBar.visibility = View.VISIBLE
-        summaryText.text = "Analyzing dumpsys diskstats & scanning Android/data…"
+        summaryText.text = "Analyzing dumpsys diskstats and scanning Android/data…"
         lifecycleScope.launch {
             val rep = StorageAnalyzerEngine.analyzeStorage(applicationContext)
             report = rep

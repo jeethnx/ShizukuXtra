@@ -54,15 +54,28 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
 
             val cr = applicationContext.contentResolver
 
-            Settings.Global.putInt(cr, Settings.Global.ADB_ENABLED, 1)
-            Settings.Global.putLong(cr, "adb_allowed_connection_time", 0L)
+            runCatching {
+                Settings.Global.putInt(cr, Settings.Global.ADB_ENABLED, 1)
+                Settings.Global.putLong(cr, "adb_allowed_connection_time", 0L)
+            }
 
             val tcpPort = EnvironmentUtils.getAdbTcpPort()
             if (tcpPort > 0 && !ShizukuSettings.getTcpMode()) {
                 AdbStarter.stopTcp(applicationContext, tcpPort)
             }
 
-            val port = tcpPort.takeIf { !EnvironmentUtils.isWifiRequired() } ?: callbackFlow {
+            val cachedPort = moe.shizuku.manager.adb.WadbAutoFetcher.getReachableCachedPort()
+            val port = tcpPort.takeIf { !EnvironmentUtils.isWifiRequired() }
+                ?: cachedPort
+                ?: callbackFlow {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                    close(IllegalStateException("Wireless Debugging discovery requires Android 11+"))
+                    return@callbackFlow
+                }
+                if (!moe.shizuku.manager.adb.WadbAutoFetcher.hasLocalNetworkPermission(applicationContext)) {
+                    close(SecurityException("Local network permission required for Wireless Debugging discovery"))
+                    return@callbackFlow
+                }
                 val adbMdns = AdbMdns(applicationContext, AdbMdns.TLS_CONNECT) { p ->
                     if (p.second > 0) trySend(p.second)
                 }
@@ -72,7 +85,10 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 var unlockReceiver: BroadcastReceiver? = null
 
                 fun startDiscoveryWithTimeout() {
-                    adbMdns.start()
+                    if (!adbMdns.start()) {
+                        close(SecurityException("Unable to start local Wireless Debugging discovery"))
+                        return
+                    }
                     timeoutJob?.cancel()
                     timeoutJob = launch {
                         delay(15_000)
@@ -99,7 +115,7 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
                                 if (intent.action == Intent.ACTION_USER_PRESENT) {
                                     runCatching { context.unregisterReceiver(this) }
                                     unlockReceiver = null
-                                    Settings.Global.putInt(cr, "adb_wifi_enabled", 1)
+                                    runCatching { Settings.Global.putInt(cr, "adb_wifi_enabled", 1) }
                                 }
                             }
                         }
@@ -125,7 +141,7 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
                     }
                 }
 
-                Settings.Global.putInt(cr, "adb_wifi_enabled", 1)
+                runCatching { Settings.Global.putInt(cr, "adb_wifi_enabled", 1) }
                 cr.registerContentObserver(Settings.Global.getUriFor("adb_wifi_enabled"), false, observer)
                 startDiscoveryWithTimeout()
 
@@ -178,13 +194,15 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
     }
 
     private fun showErrorNotification(context: Context, e: Exception) {
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            context.getString(R.string.wadb_notification_title),
-            NotificationManager.IMPORTANCE_LOW
-        )
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.createNotificationChannel(channel)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                context.getString(R.string.wadb_notification_title),
+                NotificationManager.IMPORTANCE_LOW
+            )
+            nm.createNotificationChannel(channel)
+        }
 
         val nb = NotificationCompat.Builder(context, CHANNEL_ID)
 

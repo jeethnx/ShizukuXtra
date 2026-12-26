@@ -88,6 +88,7 @@ class HealthMonitorActivity : AppBarActivity() {
     private var activeFilter: DomainFilter = DomainFilter.ALL
     private var activeLogTab: LogTab = LogTab.ALERTS_AND_CRASHES
     private var cachedOwnPidLogs: List<String> = emptyList()
+    private var auditJob: kotlinx.coroutines.Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -203,7 +204,7 @@ class HealthMonitorActivity : AppBarActivity() {
             AppGuardianEngine.clearAuditTrail()
             Toast.makeText(
                 this,
-                "Cleared $cleared resolved fault(s) & maintenance history",
+                "Cleared $cleared resolved fault(s) and maintenance history",
                 Toast.LENGTH_SHORT
             ).show()
             renderLogConsole()
@@ -282,10 +283,12 @@ class HealthMonitorActivity : AppBarActivity() {
     }
 
     private fun runDeepAudit(userTriggered: Boolean) {
+        auditJob?.cancel()
         setControlsBusy(true, if (userTriggered) "RUNNING DEEP AUDIT" else null)
-        lifecycleScope.launch {
+        auditJob = lifecycleScope.launch {
             val (audit, report) = AppGuardianEngine.runSmartAudit(applicationContext)
             cachedOwnPidLogs = AppLogSentinel.collectRecentOwnAppLogs(55)
+            if (isFinishing || isDestroyed) return@launch
             lastAudit = audit
             lastReport = report
             setControlsBusy(false)
@@ -301,11 +304,13 @@ class HealthMonitorActivity : AppBarActivity() {
     }
 
     private fun runSmartAutoFix() {
+        auditJob?.cancel()
         setControlsBusy(true, "EXECUTING SMART AUTO-FIX")
         btnAutoFixAll.text = "Auto-Fixing…"
-        lifecycleScope.launch {
+        auditJob = lifecycleScope.launch {
             val (audit, report) = AppGuardianEngine.runSmartAutoFix(applicationContext)
             cachedOwnPidLogs = AppLogSentinel.collectRecentOwnAppLogs(55)
+            if (isFinishing || isDestroyed) return@launch
             lastAudit = audit
             lastReport = report
             btnAutoFixAll.text = "Smart Auto-Fix"
@@ -322,10 +327,12 @@ class HealthMonitorActivity : AppBarActivity() {
     }
 
     private fun runBasicMaintenancePlaybook() {
-        setControlsBusy(true, "CLEANING CACHE & STATE")
-        lifecycleScope.launch {
+        auditJob?.cancel()
+        setControlsBusy(true, "CLEANING CACHE and STATE")
+        auditJob = lifecycleScope.launch {
             val (audit, report) = AppGuardianEngine.runBasicMaintenance(applicationContext)
             cachedOwnPidLogs = AppLogSentinel.collectRecentOwnAppLogs(55)
+            if (isFinishing || isDestroyed) return@launch
             lastAudit = audit
             lastReport = report
             setControlsBusy(false)
@@ -335,10 +342,12 @@ class HealthMonitorActivity : AppBarActivity() {
     }
 
     private fun runTerminalRepairPlaybook() {
+        auditJob?.cancel()
         setControlsBusy(true, "REBUILDING TERMINAL CLI")
-        lifecycleScope.launch {
+        auditJob = lifecycleScope.launch {
             val (outcome, report) = AppGuardianEngine.repairTerminalSubsystem(applicationContext)
             val audit = AppGuardianEngine.getLastAudit()
+            if (isFinishing || isDestroyed) return@launch
             lastAudit = audit
             lastReport = report
             setControlsBusy(false)
@@ -348,10 +357,12 @@ class HealthMonitorActivity : AppBarActivity() {
     }
 
     private fun runClearDeadProxyPlaybook() {
+        auditJob?.cancel()
         setControlsBusy(true, "AUDITING HTTP PROXY")
-        lifecycleScope.launch {
+        auditJob = lifecycleScope.launch {
             val msg = HealthMonitorEngine.autoFixModule(applicationContext, HealthMonitorEngine.ID_PROXY_NETWORK_GUARD)
             val (audit, report) = AppGuardianEngine.runSmartAudit(applicationContext)
+            if (isFinishing || isDestroyed) return@launch
             lastAudit = audit
             lastReport = report
             setControlsBusy(false)
@@ -361,10 +372,12 @@ class HealthMonitorActivity : AppBarActivity() {
     }
 
     private fun runResetOverridesPlaybook() {
+        auditJob?.cancel()
         setControlsBusy(true, "RESETTING UI OVERRIDES")
-        lifecycleScope.launch {
+        auditJob = lifecycleScope.launch {
             val (outcome, report) = AppGuardianEngine.resetStuckSystemOverrides(applicationContext)
             val audit = AppGuardianEngine.getLastAudit()
+            if (isFinishing || isDestroyed) return@launch
             lastAudit = audit
             lastReport = report
             setControlsBusy(false)
@@ -414,7 +427,7 @@ class HealthMonitorActivity : AppBarActivity() {
         val timeStr = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(report.lastRunMs))
         val fixableCount = report.checks.count { it.state != HealthMonitorEngine.HealthState.HEALTHY && it.canAutoFix }
         scoreTitle.text = if (fixableCount == 0 && report.unresolvedCrashCount == 0) {
-            "All Systems & Terminal Verified"
+            "All Systems and Terminal Verified"
         } else {
             "$fixableCount Fixable Item(s) Ready"
         }
@@ -579,7 +592,7 @@ class HealthMonitorActivity : AppBarActivity() {
                 }
                 if (crashSnap.records.isNotEmpty()) {
                     if (isNotEmpty()) appendLine()
-                    appendLine("── Crash & Fault Watchdog ──")
+                    appendLine("── Crash and Fault Watchdog ──")
                     crashSnap.records.take(8).forEach { rec ->
                         val ts = AppGuardianEngine.formatTimestamp(rec.timestampMs)
                         val status = if (rec.resolved) "RESOLVED" else if (rec.isFatal) "FATAL" else "FAULT"
@@ -589,7 +602,7 @@ class HealthMonitorActivity : AppBarActivity() {
                     }
                 }
                 if (isEmpty()) {
-                    append("✓ Zero unresolved app alerts or crashes.\nOwn-PID (${sentinel.appPid}) Sentinel & CrashWatchdog are actively guarding all 12 modules.")
+                    append("✓ Zero unresolved app alerts or crashes.\nOwn-PID (${sentinel.appPid}) Sentinel and CrashWatchdog are actively guarding all 12 modules.")
                 }
             }
 

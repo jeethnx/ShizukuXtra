@@ -47,48 +47,48 @@ object EmergencyKillSwitchEngine {
         val logKeywords: Regex
     ) {
         DAEMON(
-            title = "Shizuku Daemon & Binder",
-            subtitle = "Core privileged server, binder IPC & shell bridge",
+            title = "Shizuku Daemon and Binder",
+            subtitle = "Core privileged server, binder IPC and shell bridge",
             logKeywords = Regex("shizuku|starter|binder|rikka\\.shizuku|shizukuservice|shizukushell|statemachine", RegexOption.IGNORE_CASE)
         ),
         FIREWALL(
-            title = "Native Firewall & NetPolicy",
-            subtitle = "BPF Chain3, UID blacklist & background data rules",
+            title = "Native Firewall and NetPolicy",
+            subtitle = "BPF Chain3, UID blacklist and background data rules",
             logKeywords = Regex("firewall|netpolicy|chain3|restrict-background|bpf|iptables|metered", RegexOption.IGNORE_CASE)
         ),
         NETWORK_PROXY(
-            title = "Proxy, Wi-Fi & Private DNS",
-            subtitle = "Global HTTP proxy, Private DNS & resolver routing",
+            title = "Proxy, Wi-Fi and Private DNS",
+            subtitle = "Global HTTP proxy, Private DNS and resolver routing",
             logKeywords = Regex("proxy|err_timed_out|is_proxy|private_dns|dns|wifi|wpa|dhcp|netd|connectivity|captive_portal|tun0|vpn", RegexOption.IGNORE_CASE)
         ),
         WATCHDOG(
-            title = "Watchdog & Keep-Alive",
-            subtitle = "Foreground keepalive monitor & auto-restart service",
+            title = "Watchdog and Keep-Alive",
+            subtitle = "Foreground keepalive monitor and auto-restart service",
             logKeywords = Regex("watchdog|keepalive|bridge|priority|standby|oom_score", RegexOption.IGNORE_CASE)
         ),
         AUTO_HEAL(
             title = "Autonomous Self-Healing",
-            subtitle = "Periodic health checks & automated repairs",
+            subtitle = "Periodic health checks and automated repairs",
             logKeywords = Regex("healthcheck|guardian|auto-?heal|auto-?fix|healthmonitor|self-heal", RegexOption.IGNORE_CASE)
         ),
         LOG_SENTINEL(
-            title = "App Log Sentinel & Crash Watchdog",
-            subtitle = "Own-PID log watcher & fault/crash tracking",
+            title = "App Log Sentinel and Crash Watchdog",
+            subtitle = "Own-PID log watcher and fault/crash tracking",
             logKeywords = Regex("sentinel|crashwatchdog|fatal|exception|error|fault|anr", RegexOption.IGNORE_CASE)
         ),
         AUTOMATION(
-            title = "Automation Engine & Triggers",
-            subtitle = "Connect macros, scheduled tasks & background scripts",
+            title = "Automation Engine and Triggers",
+            subtitle = "Connect macros, scheduled tasks and background scripts",
             logKeywords = Regex("automation|automationworker|macro|trigger|script", RegexOption.IGNORE_CASE)
         ),
         WADB_AUTO(
             title = "Wireless ADB Auto-Fetch",
-            subtitle = "mDNS discovery, TCP mode & wireless ADB startup",
+            subtitle = "mDNS discovery, TCP mode and wireless ADB startup",
             logKeywords = Regex("wadb|adbstarter|adbmdns|adb_wifi|adbpairing|5555|wireless adb", RegexOption.IGNORE_CASE)
         ),
         SYSTEM_OVERRIDES(
-            title = "System & Display Overrides",
-            subtitle = "Animation scale, DPI, Doze, Phantom Killer & tweaks",
+            title = "System and Display Overrides",
+            subtitle = "Animation scale, DPI, Doze, Phantom Killer and tweaks",
             logKeywords = Regex("override|dpi|font_scale|animator|phantom|doze|refresh_rate|hidden_api|monochrome|demo_mode", RegexOption.IGNORE_CASE)
         )
     }
@@ -438,7 +438,7 @@ object EmergencyKillSwitchEngine {
         val warnings = mutableListOf<String>()
 
         ShizukuSettings.setEmergencyKillSwitchActive(true)
-        steps.add("Engaged persistent Kill Switch lock (blocks all app functions & Shizuku auto-starts)")
+        steps.add("Engaged persistent Kill Switch lock (blocks all app functions and Shizuku auto-starts)")
 
         runCatching { AppLogSentinel.stop() }
             .onSuccess { steps.add("Stopped AppLogSentinel") }
@@ -718,10 +718,10 @@ object EmergencyKillSwitchEngine {
                     warnings.add("HTTP proxy '$pAfter' could not be cleared by shell (check Wi-Fi network proxy settings)")
                 } else {
                     val dnsNote = if (dAfter.isNotBlank() && !dAfter.equals("null", true)) dAfter else "opportunistic"
-                    steps.add("Verified HTTP proxy cleared & Private DNS restored ($dnsNote)")
+                    steps.add("Verified HTTP proxy cleared and Private DNS restored ($dnsNote)")
                 }
             } else {
-                steps.add("Reset local network & Private DNS preferences (daemon already halted)")
+                steps.add("Reset local network and Private DNS preferences (daemon already halted)")
             }
         }
 
@@ -740,7 +740,7 @@ object EmergencyKillSwitchEngine {
                         """.trimIndent(),
                         timeoutMs = 10_000L
                     )
-                    steps.add("Cleared Native Firewall rules, NetPolicy UID blacklist & BPF Chain3")
+                    steps.add("Cleared Native Firewall rules, NetPolicy UID blacklist and BPF Chain3")
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (t: Throwable) {
@@ -754,7 +754,7 @@ object EmergencyKillSwitchEngine {
         if (OperationId.WATCHDOG in selected) {
             runCatching { ShizukuSettings.setWatchdog(appCtx, false) }
             runCatching { WatchdogService.stop(appCtx) }
-            steps.add("Reset Watchdog & stopped keepalive service")
+            steps.add("Reset Watchdog and stopped keepalive service")
         }
 
         if (OperationId.AUTO_HEAL in selected) {
@@ -768,7 +768,7 @@ object EmergencyKillSwitchEngine {
             runCatching { AppLogSentinel.clearResolvedAlerts() }
             runCatching { CrashWatchdog.clearResolvedRecords(appCtx) }
             runCatching { AppGuardianEngine.clearAuditTrail() }
-            steps.add("Cleared Sentinel alerts, crash records & audit trail")
+            steps.add("Cleared Sentinel alerts, crash records and audit trail")
         }
 
         if (OperationId.AUTOMATION in selected) {
@@ -778,7 +778,7 @@ object EmergencyKillSwitchEngine {
                 .putBoolean(ShizukuSettings.Keys.KEY_AUTO_TRIM_RAM_ON_CONNECT, false)
                 .apply()
             runCatching { WorkManager.getInstance(appCtx).cancelAllWork() }
-            steps.add("Disabled connect automations & cancelled scheduled automation workers")
+            steps.add("Disabled connect automations and cancelled scheduled automation workers")
         }
 
         if (OperationId.WADB_AUTO in selected) {
@@ -786,7 +786,7 @@ object EmergencyKillSwitchEngine {
                 .putBoolean(ShizukuSettings.Keys.KEY_AUTO_FETCH_WIRELESS_ADB, false)
                 .putBoolean(ShizukuSettings.Keys.KEY_KEEP_WIRELESS_ADB_ENABLED, false)
                 .apply()
-            steps.add("Disabled Wireless ADB auto-fetch & keep-enabled prefs")
+            steps.add("Disabled Wireless ADB auto-fetch and keep-enabled prefs")
         }
 
         if (OperationId.SYSTEM_OVERRIDES in selected) {
@@ -815,7 +815,7 @@ object EmergencyKillSwitchEngine {
                     """.trimIndent(),
                     timeoutMs = 8_000L
                 )
-                steps.add("Reset system & display overrides back to stock Android defaults")
+                steps.add("Reset system and display overrides back to stock Android defaults")
             } else {
                 steps.add("Reset local system override toggles (daemon already halted)")
             }
@@ -895,7 +895,7 @@ object EmergencyKillSwitchEngine {
         runCatching { DiagnosticsLogStore.clear() }
         runCatching {
             ShizukuSettings.resetAppPreferencesToFactory()
-            steps.add("Restored all Shizuku Xtra preferences, caches, workers & experimental locks to factory state")
+            steps.add("Restored all Shizuku Xtra preferences, caches, workers and experimental locks to factory state")
         }.onFailure { warnings.add("Preferences reset: ${it.message}") }
 
         // Record clean factory-reset milestone AFTER clearing old logs so log inspection shows clean confirmation

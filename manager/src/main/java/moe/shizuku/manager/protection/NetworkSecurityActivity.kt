@@ -14,11 +14,14 @@ import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import moe.shizuku.manager.R
+import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.app.AppBarActivity
 import moe.shizuku.manager.firewall.FirewallActivity
 import moe.shizuku.manager.firewall.FirewallManager
+import moe.shizuku.manager.home.ActiveOverridesEngine
 import moe.shizuku.manager.rish.RishTerminalActivity
 import moe.shizuku.manager.utils.ShizukuShell
 
@@ -26,6 +29,7 @@ class NetworkSecurityActivity : AppBarActivity() {
 
     private lateinit var progressBar: ProgressBar
     private lateinit var dnsStatus: TextView
+    private lateinit var autoDnsDesc: TextView
     private lateinit var firewallStatus: TextView
     private lateinit var proxyAdbStatus: TextView
     private lateinit var portsSummary: TextView
@@ -34,6 +38,7 @@ class NetworkSecurityActivity : AppBarActivity() {
     private lateinit var probeHostInput: EditText
     private lateinit var probeOutputText: TextView
 
+    private lateinit var switchAutoDnsOverride: MaterialSwitch
     private lateinit var switchFirewall: MaterialSwitch
     private lateinit var switchPassiveScan: MaterialSwitch
     private lateinit var switchWifiWakeup: MaterialSwitch
@@ -41,6 +46,7 @@ class NetworkSecurityActivity : AppBarActivity() {
 
     private var suppressSwitches = false
     private var currentDnsHost = ""
+    private var refreshJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -64,6 +70,7 @@ class NetworkSecurityActivity : AppBarActivity() {
     private fun bindViews() {
         progressBar = findViewById(R.id.ns_progress)
         dnsStatus = findViewById(R.id.ns_dns_status)
+        autoDnsDesc = findViewById(R.id.ns_auto_dns_desc)
         firewallStatus = findViewById(R.id.ns_firewall_status)
         proxyAdbStatus = findViewById(R.id.ns_proxy_adb_status)
         portsSummary = findViewById(R.id.ns_ports_summary)
@@ -72,10 +79,19 @@ class NetworkSecurityActivity : AppBarActivity() {
         probeHostInput = findViewById(R.id.ns_probe_host)
         probeOutputText = findViewById(R.id.ns_probe_output)
 
+        switchAutoDnsOverride = findViewById(R.id.switch_ns_auto_dns_override)
         switchFirewall = findViewById(R.id.switch_ns_firewall)
         switchPassiveScan = findViewById(R.id.switch_ns_passive_scan)
         switchWifiWakeup = findViewById(R.id.switch_ns_wifi_wakeup)
         switchCaptivePortal = findViewById(R.id.switch_ns_captive_portal)
+    }
+
+    private fun updateAutoDnsDesc(enabled: Boolean) {
+        autoDnsDesc.text = if (enabled) {
+            "Enabled — self-healing, hardening and privacy profiles may automatically set Private DNS"
+        } else {
+            "Off — keeps your DNS untouched unless you change it manually"
+        }
     }
 
     private fun setupListeners() {
@@ -88,11 +104,24 @@ class NetworkSecurityActivity : AppBarActivity() {
             startActivity(Intent(this, TrackerBlockerActivity::class.java))
         }
 
+        switchAutoDnsOverride.setOnCheckedChangeListener { _, isChecked ->
+            if (suppressSwitches) return@setOnCheckedChangeListener
+            ShizukuSettings.setAutoDnsOverrideEnabled(isChecked)
+            updateAutoDnsDesc(isChecked)
+            Toast.makeText(
+                this@NetworkSecurityActivity,
+                if (isChecked) "Automatic DNS overrides enabled" else "Automatic DNS overrides disabled",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+
         switchFirewall.setOnCheckedChangeListener { _, isChecked ->
             if (suppressSwitches) return@setOnCheckedChangeListener
             progressBar.visibility = View.VISIBLE
             lifecycleScope.launch {
                 val res = FirewallManager.setMasterEnabled(applicationContext, isChecked)
+                ActiveOverridesEngine.invalidateCache()
+                if (isFinishing || isDestroyed) return@launch
                 Toast.makeText(
                     this@NetworkSecurityActivity,
                     if (res.isSuccess) {
@@ -179,7 +208,7 @@ class NetworkSecurityActivity : AppBarActivity() {
         }
         findViewById<View>(R.id.btn_ns_auto_fastest_dot).setOnClickListener {
             progressBar.visibility = View.VISIBLE
-            probeOutputText.text = "Benchmarking & auto-selecting fastest encrypted DoT (:853)…"
+            probeOutputText.text = "Benchmarking and auto-selecting fastest encrypted DoT (:853)…"
             lifecycleScope.launch {
                 val (winner, report) = DeviceProtectionEngine.autoSelectFastestDoT()
                 probeOutputText.text = report
@@ -239,15 +268,17 @@ class NetworkSecurityActivity : AppBarActivity() {
     }
 
     private fun refreshAll() {
+        refreshJob?.cancel()
         progressBar.visibility = View.VISIBLE
-        lifecycleScope.launch {
+        refreshJob = lifecycleScope.launch {
             val snap = DeviceProtectionEngine.readNetworkSecuritySnapshot()
             val ports = LiveTrackerMonitor.scanOpenListeningPorts(applicationContext)
             val telemetry = DeviceProtectionEngine.readLiveNetworkTelemetry()
+            if (isFinishing || isDestroyed) return@launch
 
             currentDnsHost = snap.dnsHost
             dnsStatus.text = when {
-                snap.isDnsBlocking -> "Encrypted & Filtering · ${snap.dnsHost}"
+                snap.isDnsBlocking -> "Encrypted and Filtering · ${snap.dnsHost}"
                 snap.dnsMode == "hostname" && snap.dnsHost.isNotEmpty() -> "Custom Encrypted DoT · ${snap.dnsHost}"
                 else -> "Opportunistic / Unfiltered (${snap.dnsMode}). Enable DNS-over-TLS to encrypt queries and block trackers/malware."
             }
@@ -258,12 +289,15 @@ class NetworkSecurityActivity : AppBarActivity() {
                 "Paused · ${snap.firewallBlockedCount} apps configured in blocklist"
             }
 
+            val autoDnsOn = ShizukuSettings.getAutoDnsOverrideEnabled()
             suppressSwitches = true
+            switchAutoDnsOverride.isChecked = autoDnsOn
             switchFirewall.isChecked = snap.firewallEnabled
             switchPassiveScan.isChecked = snap.passiveScanningBlocked
             switchWifiWakeup.isChecked = snap.openWifiWakeBlocked
             switchCaptivePortal.isChecked = snap.captivePortalDisabled
             suppressSwitches = false
+            updateAutoDnsDesc(autoDnsOn)
 
             proxyAdbStatus.text = buildString {
                 append("Global HTTP Proxy: ")

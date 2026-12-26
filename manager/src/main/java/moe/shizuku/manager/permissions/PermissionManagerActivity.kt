@@ -44,7 +44,7 @@ class PermissionManagerActivity : AppBarActivity() {
         const val FILTER_HIGH_RISK = "high_risk"
     }
 
-    private enum class AppFilter { USER, HIGH_RISK, BLOCKED, SPECIAL, SYSTEM, ALL }
+    private enum class AppFilter { USER, ENABLED, DISABLED, HIGH_RISK, BLOCKED, SPECIAL, SYSTEM, ALL }
     private enum class DetailFilter { REVOCABLE, POWERS, GRANTED, BLOCKED, ALL }
 
     private lateinit var headerTitle: TextView
@@ -57,6 +57,7 @@ class PermissionManagerActivity : AppBarActivity() {
     private lateinit var appFilterScroll: HorizontalScrollView
     private lateinit var appFilterGroup: ChipGroup
     private lateinit var blockedAppChip: com.google.android.material.chip.Chip
+    private lateinit var disabledAppChip: com.google.android.material.chip.Chip
     private lateinit var detailFilterScroll: HorizontalScrollView
     private lateinit var detailFilterGroup: ChipGroup
     private lateinit var blockedDetailChip: com.google.android.material.chip.Chip
@@ -92,6 +93,7 @@ class PermissionManagerActivity : AppBarActivity() {
         appFilterScroll = findViewById(R.id.perm_app_filter_scroll)
         appFilterGroup = findViewById(R.id.perm_app_filter_group)
         blockedAppChip = findViewById(R.id.perm_chip_blocked)
+        disabledAppChip = findViewById(R.id.perm_chip_disabled)
         detailFilterScroll = findViewById(R.id.perm_detail_filter_scroll)
         detailFilterGroup = findViewById(R.id.perm_detail_filter_group)
         blockedDetailChip = findViewById(R.id.perm_dchip_blocked)
@@ -115,6 +117,8 @@ class PermissionManagerActivity : AppBarActivity() {
 
         appFilterGroup.setOnCheckedStateChangeListener { _, checkedIds ->
             appFilter = when (checkedIds.firstOrNull()) {
+                R.id.perm_chip_enabled -> AppFilter.ENABLED
+                R.id.perm_chip_disabled -> AppFilter.DISABLED
                 R.id.perm_chip_high_risk -> AppFilter.HIGH_RISK
                 R.id.perm_chip_blocked -> AppFilter.BLOCKED
                 R.id.perm_chip_special -> AppFilter.SPECIAL
@@ -190,11 +194,13 @@ class PermissionManagerActivity : AppBarActivity() {
             if (isFinishing || isDestroyed) return@launch
             val highRiskApps = apps.count { !it.isSystem && it.highRiskGrantedCount > 0 }
             val blockedAppsCount = apps.count { it.totalBlockedCount > 0 }
+            val disabledAppsCount = apps.count { !it.isEnabled }
             val userApps = apps.count { !it.isSystem }
             blockedAppChip.text = if (blockedAppsCount > 0) "Blocked ($blockedAppsCount)" else "Blocked"
+            disabledAppChip.text = if (disabledAppsCount > 0) "Disabled ($disabledAppsCount)" else "Disabled"
             headerTitle.text = getString(R.string.home_permissions_title)
             headerSubtitle.text = buildString {
-                append("$userApps user · $highRiskApps high-risk · $blockedAppsCount with blocked")
+                append("$userApps user · $disabledAppsCount disabled · $highRiskApps high-risk · $blockedAppsCount blocked")
                 if (ShizukuSettings.isEmergencyKillSwitchActive()) {
                     append(" · Kill Switch Active (Read-Only)")
                 } else if (!shizukuOnline) {
@@ -212,6 +218,8 @@ class PermissionManagerActivity : AppBarActivity() {
         val filtered = allApps.filter { app ->
             val modeMatch = when (appFilter) {
                 AppFilter.USER -> !app.isSystem
+                AppFilter.ENABLED -> app.isEnabled
+                AppFilter.DISABLED -> !app.isEnabled
                 AppFilter.HIGH_RISK -> app.highRiskGrantedCount > 0
                 AppFilter.BLOCKED -> app.totalBlockedCount > 0
                 AppFilter.SPECIAL -> app.specialPowerCount > 0
@@ -316,7 +324,7 @@ class PermissionManagerActivity : AppBarActivity() {
         entryAdapter.submitList(filtered)
         val revocableCount = filtered.count { it.isRevocable }
         statusBar.text = if (detailFilter == DetailFilter.BLOCKED) {
-            "${filtered.size} blocked/revoked permission(s) & AppOps · Tap toggle or mode to unblock"
+            "${filtered.size} blocked/revoked permission(s) and AppOps · Tap toggle or mode to unblock"
         } else {
             "${filtered.size} item(s) shown · $revocableCount legally modifiable"
         }
@@ -426,8 +434,8 @@ class PermissionManagerActivity : AppBarActivity() {
         }
         val items = arrayOf(
             "Privacy Lockdown (Block Camera, Mic, Location, Clipboard, Contacts, SMS)",
-            "Revoke All Legally Revocable Permissions & High-Risk AppOps",
-            "Restore All Blocked Permissions & Unblock AppOps",
+            "Revoke All Legally Revocable Permissions and High-Risk AppOps",
+            "Restore All Blocked Permissions and Unblock AppOps",
             "Reset All AppOps to Android OS Defaults"
         )
         MaterialAlertDialogBuilder(this)
@@ -455,7 +463,7 @@ class PermissionManagerActivity : AppBarActivity() {
                     val (rt, ops) = PermissionManagerEngine.applyPrivacyLockdown(applicationContext, app.packageName)
                     Toast.makeText(
                         this@PermissionManagerActivity,
-                        "Privacy Lockdown: revoked $rt perm(s) & ignored $ops AppOp(s)",
+                        "Privacy Lockdown: revoked $rt perm(s) and ignored $ops AppOp(s)",
                         Toast.LENGTH_LONG
                     ).show()
                     refreshSelectedAppEntries()
@@ -480,7 +488,7 @@ class PermissionManagerActivity : AppBarActivity() {
                     val (rt, ops) = PermissionManagerEngine.restoreAllBlockedForApp(applicationContext, app.packageName)
                     Toast.makeText(
                         this@PermissionManagerActivity,
-                        "Restored $rt runtime perm(s) & $ops blocked AppOp(s)",
+                        "Restored $rt runtime perm(s) and $ops blocked AppOp(s)",
                         Toast.LENGTH_LONG
                     ).show()
                     refreshSelectedAppEntries()
@@ -505,7 +513,7 @@ class PermissionManagerActivity : AppBarActivity() {
                     val (rt, ops) = PermissionManagerEngine.revokeAllRevocableForApp(applicationContext, app.packageName)
                     Toast.makeText(
                         this@PermissionManagerActivity,
-                        "Revoked $rt runtime permission(s) & $ops special power(s)",
+                        "Revoked $rt runtime permission(s) and $ops special power(s)",
                         Toast.LENGTH_LONG
                     ).show()
                     refreshSelectedAppEntries()
@@ -573,7 +581,8 @@ class PermissionManagerActivity : AppBarActivity() {
 
         override fun onBindViewHolder(holder: VH, position: Int) {
             val app = items[position]
-            holder.label.text = app.label
+            holder.label.text = if (app.isEnabled) app.label else "${app.label} [Disabled]"
+            holder.icon.alpha = if (app.isEnabled) 1.0f else 0.48f
             holder.pkg.text = app.packageName
 
             val cached = iconCache.get(app.packageName)

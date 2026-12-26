@@ -37,42 +37,42 @@ object ShellToolkitEngine {
     private const val TMP_RISH_DEX_PATH = "/data/local/tmp/rish_shizuku.dex"
 
     val BUILTIN_CLI_TOOLS = listOf(
-        "rish [-c <cmd>]" to "Run interactive or one-shot Shizuku rish shell (built-in Terminal, scripts & external apps)",
-        "sudo -l" to "Inspect active root/shell UID, SELinux context, GIDs & privileged capabilities",
+        "rish [-c <cmd>]" to "Run interactive or one-shot Shizuku rish shell (built-in Terminal, scripts and external apps)",
+        "sudo -l" to "Inspect active root/shell UID, SELinux context, GIDs and privileged capabilities",
         "sudo <command>" to "Run command at highest available privilege (uid 0 if rooted, else Shizuku shell)",
-        "shz-auth [--max]" to "Inspect Authority tier, UID/SELinux, CapEff, permissions, Device Owner & escalate",
+        "shz-auth [--max]" to "Inspect Authority tier, UID/SELinux, CapEff, permissions, Device Owner and escalate",
         "shz-dns [status|set <preset|host>|flush]" to "View, switch (adguard/mullvad/quad9/cloudflare/auto/off), or flush Private DNS",
-        "shz-ping <host> [count]" to "ICMP ping + IP route & gateway latency diagnostic",
-        "shz-pixel" to "Inspect Pixel Tensor SoC, Foldable hinge feature, display density, Hz & battery defender",
+        "shz-ping <host> [count]" to "ICMP ping + IP route and gateway latency diagnostic",
+        "shz-pixel" to "Inspect Pixel Tensor SoC, Foldable hinge feature, display density, Hz and battery defender",
         "shz-auto [scripts|monitor|open]" to "List terminal scripts, inspect WorkManager jobs, or open Automations Monitor",
-        "shz-cap --max" to "Audit & maximize Shizuku Xtra permissions, Doze, Phantom Killer & Hidden APIs",
+        "shz-cap --max" to "Audit and maximize Shizuku Xtra permissions, Doze, Phantom Killer and Hidden APIs",
         "shz-privacy [audit|harden|mic|cam]" to "Audit or harden OS privacy shields and hardware mic/cam sensor privacy",
-        "shz-fw [status|block <pkg>|bg-uid <pkg> <off|on>|drop <pkg>|guard|check <pkg>]" to "Device-wide BPF + NetPolicy firewall, socket guard & UID verification",
-        "shz-policy [audit|admins|restrictions|get|set|hardened|power]" to "Inspect & configure Device Admins, UserManager restrictions & OS security policies",
+        "shz-fw [status|block <pkg>|bg-uid <pkg> <off|on>|drop <pkg>|guard|check <pkg>]" to "Device-wide BPF + NetPolicy firewall, socket guard and UID verification",
+        "shz-policy [audit|admins|restrictions|get|set|hardened|power]" to "Inspect and configure Device Admins, UserManager restrictions and OS security policies",
         "shz-debloat [list|disable <pkg>|enable <pkg>]" to "Safely disable or re-enable system packages without root",
         "shz-flags [search <term>|set <ns> <k> <v>]" to "Search or override live Android device_config feature flags",
         "shz-pages [search <term>|open <comp>|dial <code>]" to "Discover or launch hidden activities and secret dialer codes",
         "shz-backup [apk <pkg>|settings|list]" to "Back up full split-APK bundles or snapshot global/secure/system settings",
         "shz-input [key|text|tap|rot|hz]" to "Inject keys/text/taps or lock orientation and display refresh rate",
-        "shz-kernel" to "Inspect PSI stalls, VM paging/OOM counters, slabinfo, kernel faults, OOM scores & USB role",
+        "shz-kernel" to "Inspect PSI stalls, VM paging/OOM counters, slabinfo, kernel faults, OOM scores and USB role",
         "shz-notify-ctl [list|dnd <mode>|mute <pkg>]" to "Inspect active notifications, toggle DND, or mute package alerts",
         "shz-cache [scan <pkg>|abx <file>]" to "Scan app cache payloads and decode binary ABX XML or SQLite files",
         "shz-http [-i] <url>" to "Built-in Java HTTPS/REST client via app_process (supports -X, -H, -d)",
         "shz-sql <db> [.tables|SQL]" to "Built-in Android SQLiteDatabase CLI (works without /system/bin/sqlite3)",
-        "shz-dex <pkg|apk> [filter]" to "Inspect APK native .so libs & all DEX classes via Java parser",
-        "shz-svc [service]" to "Inspect live Android Binder services & AIDL interface descriptors",
+        "shz-dex <pkg|apk> [filter]" to "Inspect APK native .so libs and all DEX classes via Java parser",
+        "shz-svc [service]" to "Inspect live Android Binder services and AIDL interface descriptors",
         "shz-abx <file.xml>" to "Decode Android Binary XML (ABX) files directly to readable XML",
         "shz-top" to "Inspect live focused window, top Activity, PID & highest-RAM processes",
-        "shz-find <text> [--tap]" to "Find live UI node bounds by text/id via uiautomator & optionally tap",
-        "shz-info" to "Show OS, kernel, ABI, OEM ROM, SELinux & Binder service count",
+        "shz-find <text> [--tap]" to "Find live UI node bounds by text/id via uiautomator and optionally tap",
+        "shz-info" to "Show OS, kernel, ABI, OEM ROM, SELinux and Binder service count",
         "shz-prop <filter>" to "Search Android system properties (getprop) by keyword",
         "shz-battery" to "Output live battery telemetry as JSON (level, temp, voltage, health)",
-        "shz-wifi" to "Show active Wi-Fi SSID, RSSI, link speed, frequency & IP address",
+        "shz-wifi" to "Show active Wi-Fi SSID, RSSI, link speed, frequency and IP address",
         "shz-sockets [-l] [limit]" to "SELinux-safe /proc/net TCP/UDP IPv4/IPv6 socket decoder (works on Android 17+)",
-        "shz-net" to "Inspect live listening TCP/UDP sockets, routes & firewall restrictions",
+        "shz-net" to "Inspect live listening TCP/UDP sockets, routes and firewall restrictions",
         "shz-appops <pkg>" to "Inspect or modify AppOps permissions for any package",
         "shz-freeze <pkg>" to "Suspend & force-stop a package via pm + am (or shz-unfreeze <pkg>)",
-        "shz-binder <service>" to "Query & dump Android Binder system services directly",
+        "shz-binder <service>" to "Query and dump Android Binder system services directly",
         "shz-screen [out.png|ui]" to "Capture live device screenshot or dump UI XML hierarchy",
         "shz-log <tag>" to "Stream recent Android logcat entries filtered by tag or keyword",
         "shz-brightness" to "Get or set screen brightness (e.g. shz-brightness 180 or auto)",
@@ -81,7 +81,7 @@ object ShellToolkitEngine {
         "shz-notify \"Shizuku Xtra\" \"Hello\"" to "Post a live Android status-bar notification",
         "shz-clip-get" to "Read clipboard via shell or IClipboard Binder bridge",
         "shz-clip-set \"hello\"" to "Write text into clipboard via shell or IClipboard Binder bridge",
-        "pkg list-installed" to "List installed shz-* CLI tools & native toybox applets",
+        "pkg list-installed" to "List installed shz-* CLI tools and native toybox applets",
         "pkg scripts" to "List executable shell scripts stored in ~/scripts"
     )
 
@@ -291,7 +291,7 @@ EOF
 
 cat > '$BIN_DIR/shz-cap' << 'EOF'
 #!/system/bin/sh
-echo "=== Shizuku Xtra Privilege & Capability Audit ==="
+echo "=== Shizuku Xtra Privilege and Capability Audit ==="
 echo "Identity : ${d}(id)"
 echo "SELinux  : ${d}(cat /proc/self/attr/current 2>/dev/null | tr -d '\0')"
 echo "SU Bridge: ${d}([ -x '$BIN_DIR/su' ] && echo 'ENABLED' || echo 'DISABLED')"
@@ -319,7 +319,7 @@ if [ "${d}1" = "--max" ]; then
   for _p in android.permission.DUMP android.permission.PACKAGE_USAGE_STATS android.permission.WRITE_SECURE_SETTINGS android.permission.READ_LOGS android.permission.CHANGE_APP_IDLE_STATE android.permission.MANAGE_APP_OPS_MODES; do
     pm grant moe.shizuku.privileged.api "${d}_p" >/dev/null 2>&1
   done
-  echo "Done: Phantom killer disabled, Hidden APIs unlocked, ADB auth never expires, Doze exempted & protected grants applied."
+  echo "Done: Phantom killer disabled, Hidden APIs unlocked, ADB auth never expires, Doze exempted and protected grants applied."
 fi
 EOF
 
@@ -332,8 +332,8 @@ _INTERACTIVE=0
 if [ "${d}#" -eq 0 ] || [ "${d}1" = "-h" ] || [ "${d}1" = "--help" ]; then
   echo "Shizuku Xtra sudo (Privileged Dispatcher)"
   echo "Usage: sudo [-u user|uid|package] [-E] [-s|-i] <command...>"
-  echo "       sudo -l       (audit active UID, SELinux, GIDs & capabilities)"
-  echo "       sudo --max    (maximize Shizuku Xtra system & Binder capabilities)"
+  echo "       sudo -l       (audit active UID, SELinux, GIDs and capabilities)"
+  echo "       sudo --max    (maximize Shizuku Xtra system and Binder capabilities)"
   exit 0
 fi
 if [ "${d}1" = "-l" ]; then
@@ -487,7 +487,7 @@ if [ -z "${d}1" ]; then
 fi
 pm suspend --user 0 "${d}1" 2>/dev/null
 am force-stop "${d}1"
-echo "Frozen & stopped: ${d}1"
+echo "Frozen and stopped: ${d}1"
 EOF
 
 cat > '$BIN_DIR/shz-unfreeze' << 'EOF'
@@ -654,7 +654,7 @@ case "${d}{1:-status}" in
     ;;
   drop)
     if [ -z "${d}2" ]; then echo "Usage: shz-fw drop <package>"; exit 1; fi
-    am force-stop "${d}2" && echo "Severed sockets & force-stopped ${d}2"
+    am force-stop "${d}2" && echo "Severed sockets and force-stopped ${d}2"
     ;;
   guard)
     if [ "${d}2" = "fix" ]; then
@@ -663,7 +663,7 @@ case "${d}{1:-status}" in
       settings delete global global_http_proxy_port 2>/dev/null
       settings put global private_dns_mode hostname
       settings put global private_dns_specifier dns.adguard-dns.com
-      echo "Security Guard applied: Strict DoT (dns.adguard-dns.com) & cleared HTTP proxy"
+      echo "Security Guard applied: Strict DoT (dns.adguard-dns.com) and cleared HTTP proxy"
     else
       echo "=== Firewall Security Guard ==="
       echo "Private DNS : mode=${d}(settings get global private_dns_mode) host=${d}(settings get global private_dns_specifier)"
@@ -725,7 +725,7 @@ cat > '$BIN_DIR/shz-policy' << 'EOF'
 #!/system/bin/sh
 case "${d}{1:-audit}" in
   admins)
-    echo "=== Device & Profile Owners ==="
+    echo "=== Device and Profile Owners ==="
     cmd device_policy list-owners 2>/dev/null
     echo "=== Enabled Device Admins ==="
     dumpsys device_policy 2>/dev/null | sed -n '/Enabled Device Admins/,/mPassword/p'
@@ -749,7 +749,12 @@ case "${d}{1:-audit}" in
     settings put global guest_user_enabled 0
     settings put secure lockdown_in_power_menu 1
     settings put secure lock_screen_allow_private_notifications 0
-    settings put global private_dns_mode hostname
+    _CUR_DNS=${d}(settings get global private_dns_specifier 2>/dev/null)
+    if [ -n "${d}_CUR_DNS" ] && [ "${d}_CUR_DNS" != "null" ]; then
+      settings put global private_dns_mode hostname
+    else
+      echo "Note: private_dns_specifier is unset — left private_dns_mode unchanged (use shz-dns set <preset> to configure)."
+    fi
     echo "Hardened security policy profile applied."
     ;;
   power)
@@ -920,7 +925,7 @@ for p in memory cpu io; do
   [ -r "/proc/pressure/${d}p" ] && { echo "[${d}p]"; cat "/proc/pressure/${d}p"; }
 done
 echo ""
-echo "=== VM Paging & OOM Counters ==="
+echo "=== VM Paging and OOM Counters ==="
 grep -E "^(pgfault|pgmajfault|pswpin|pswpout|oom_kill|compact_stall) " /proc/vmstat 2>/dev/null
 echo ""
 echo "=== Top Kernel Slab Caches ==="
@@ -938,7 +943,7 @@ for p in ${d}(ps -A -o PID,RSS,NAME 2>/dev/null | tail -n +2 | sort -k2 -nr | he
   echo "pid=${d}PID score=${d}SCR adj=${d}ADJ rss=${d}RSS ${d}NM"
 done
 echo ""
-echo "=== Recent Kernel & AVC Faults ==="
+echo "=== Recent Kernel and AVC Faults ==="
 (dmesg -T 2>/dev/null; logcat -b kernel -d -t 200 2>/dev/null) | grep -iE 'avc: denied|oom_kill|thermal|usb|panic' | tail -n 10
 EOF
 
@@ -990,7 +995,7 @@ if [ -z "${d}1" ] || [ ! -f "${d}1" ]; then
 fi
 sed -i '1s|^#!.*sh.*|#!/system/bin/sh|' "${d}1"
 chmod 755 "${d}1"
-echo "Fixed shebang & marked executable: ${d}1"
+echo "Fixed shebang and marked executable: ${d}1"
 EOF
 
 cat > '$BIN_DIR/pkg' << 'EOF'
@@ -1095,7 +1100,7 @@ EOF
 
 cat > '$BIN_DIR/shz-pixel' << 'EOF'
 #!/system/bin/sh
-echo "=== Pixel & Foldable Hardware Profile ==="
+echo "=== Pixel and Foldable Hardware Profile ==="
 echo "Model       : ${d}(getprop ro.product.manufacturer) ${d}(getprop ro.product.model) (${d}(getprop ro.product.device))"
 echo "Hardware/SoC: ${d}(getprop ro.hardware) / ${d}(getprop ro.soc.model)"
 echo "Build       : Android ${d}(getprop ro.build.version.release) (API ${d}(getprop ro.build.version.sdk)) · ${d}(getprop ro.build.display.id)"

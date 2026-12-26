@@ -104,6 +104,7 @@ class AdbPairingAccessibilityService : AccessibilityService() {
                     }
                 }.onSuccess {
                     if (it) {
+                        moe.shizuku.manager.about.AboutActivity.recordWadbLinked()
                         toastMsg = "${getString(R.string.notification_adb_pairing_succeed_title)}. ${getString(R.string.notification_adb_pairing_succeed_text)}"
 
                         val intent = Intent(this@AdbPairingAccessibilityService, MainActivity::class.java).apply {

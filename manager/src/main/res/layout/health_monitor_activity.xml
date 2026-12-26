@@ -34,7 +34,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="4dp"
                 android:layout_weight="1"
-                app:cardCornerRadius="16dp">
+                app:cardCornerRadius="24dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -70,7 +70,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginHorizontal="4dp"
                 android:layout_weight="1"
-                app:cardCornerRadius="16dp">
+                app:cardCornerRadius="24dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -106,7 +106,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginHorizontal="4dp"
                 android:layout_weight="1"
-                app:cardCornerRadius="16dp">
+                app:cardCornerRadius="24dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -142,7 +142,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="4dp"
                 android:layout_weight="1"
-                app:cardCornerRadius="16dp">
+                app:cardCornerRadius="24dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -198,7 +198,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="Smart Maintenance &amp; Self-Healing"
+                        android:text="Smart Maintenance and Self-Healing"
                         android:textAppearance="?attr/textAppearanceTitleMedium"
                         android:textColor="?android:attr/textColorPrimary" />
 
@@ -357,7 +357,7 @@
                             android:id="@+id/health_autoheal_desc"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Watches own-app logs &amp; repairs drift, crashes, and shims automatically"
+                            android:text="Watches own-app logs and repairs drift, crashes, and shims automatically"
                             android:textAppearance="?attr/textAppearanceBodySmall"
                             android:textColor="?android:attr/textColorSecondary" />
                     </LinearLayout>
@@ -434,7 +434,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:lineSpacingExtra="2dp"
-                    android:text="Checking Shizuku daemon, Terminal PTY &amp; CLI shims, HTTP proxy state, Native Firewall, DoT DNS, and app memory."
+                    android:text="Checking Shizuku daemon, Terminal PTY and CLI shims, HTTP proxy state, Native Firewall, DoT DNS, and app memory."
                     android:textAppearance="?attr/textAppearanceBodySmall"
                     android:textColor="?android:attr/textColorSecondary" />
 
@@ -496,21 +496,21 @@
                     style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Core &amp; Shell" />
+                    android:text="Core and Shell" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chip_domain_network"
                     style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Network &amp; Shield" />
+                    android:text="Network and Shield" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chip_domain_runtime"
                     style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Runtime &amp; Hygiene" />
+                    android:text="Runtime and Hygiene" />
             </com.google.android.material.chip.ChipGroup>
         </HorizontalScrollView>
 
@@ -544,7 +544,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="App Logs, Faults &amp; Audit Trail"
+                        android:text="App Logs, Faults and Audit Trail"
                         android:textAppearance="?attr/textAppearanceTitleMedium"
                         android:textColor="?android:attr/textColorPrimary" />
 
@@ -598,7 +598,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:checked="true"
-                            android:text="Alerts &amp; Crashes" />
+                            android:text="Alerts and Crashes" />
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chip_log_audit"
@@ -621,7 +621,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    app:cardCornerRadius="14dp">
+                    app:cardCornerRadius="24dp">
 
                     <TextView
                         android:id="@+id/health_audit_log_text"

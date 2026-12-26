@@ -310,7 +310,7 @@ class SystemProfilesActivity : AppBarActivity() {
         val details = buildString {
             appendLine(profile.tagline)
             appendLine()
-            appendLine("Subsystems & Overrides Applied:")
+            appendLine("Subsystems and Overrides Applied:")
             profile.actionsSummary.forEachIndexed { idx, step ->
                 appendLine("${idx + 1}. $step")
             }

@@ -5,70 +5,92 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:padding="?android:dialogPreferredPadding"
+    android:paddingStart="24dp"
+    android:paddingTop="24dp"
+    android:paddingEnd="24dp"
+    android:paddingBottom="22dp"
     android:clipToPadding="false">
 
     <ImageView
         android:id="@android:id/icon"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
+        android:layout_width="52dp"
+        android:layout_height="52dp"
+        android:scaleType="fitCenter"
         android:importantForAccessibility="no"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         tools:src="@drawable/ic_launcher" />
 
+    <ImageButton
+        android:id="@+id/btnClose"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:padding="6dp"
+        android:scaleType="centerInside"
+        android:src="@drawable/ic_close_24"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/about_dialog_button_close"
+        app:tint="?attr/colorOnSurfaceVariant"
+        app:layout_constraintTop_toTopOf="@android:id/icon"
+        app:layout_constraintEnd_toEndOf="parent" />
+
     <TextView
         android:id="@+id/app_name"
-        android:layout_width="wrap_content"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="24dp"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="8dp"
         android:text="@string/app_name"
-        android:textAppearance="@android:style/TextAppearance.Material.Body1"
-        android:textSize="18sp"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintStart_toEndOf="@android:id/icon" />
+        android:textAppearance="?attr/textAppearanceTitleLarge"
+        android:textColor="?attr/colorOnSurface"
+        android:textSize="19sp"
+        android:textStyle="bold"
+        android:maxLines="1"
+        android:ellipsize="end"
+        app:layout_constraintTop_toTopOf="@android:id/icon"
+        app:layout_constraintStart_toEndOf="@android:id/icon"
+        app:layout_constraintEnd_toStartOf="@id/btnClose" />
 
     <TextView
         android:id="@+id/version_name"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:textSize="14sp"
+        android:layout_marginTop="4dp"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        android:paddingTop="2dp"
+        android:paddingBottom="2dp"
+        android:textColor="?attr/colorOnPrimaryContainer"
+        android:textSize="12sp"
+        android:textStyle="bold"
         app:layout_constraintTop_toBottomOf="@id/app_name"
-        app:layout_constraintStart_toStartOf="@id/app_name" />
+        app:layout_constraintStart_toStartOf="@id/app_name"
+        tools:text="v13.7.0" />
 
     <TextView
         android:id="@+id/source_code"
-        android:layout_width="wrap_content"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:textColor="?android:textColorSecondary"
-        android:textSize="14sp"
-        app:layout_constraintTop_toBottomOf="@id/version_name"
-        app:layout_constraintStart_toStartOf="@id/version_name"
+        android:layout_marginTop="16dp"
+        android:lineSpacingExtra="2dp"
+        android:textColor="?attr/colorOnSurfaceVariant"
+        android:textSize="13.5sp"
+        app:layout_constraintTop_toBottomOf="@android:id/icon"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
         tools:text="@string/about_view_source_code" />
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/btnUpdate"
         style="@style/CardButton"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
         android:text="@string/check_for_updates"
+        app:cornerRadius="24dp"
         app:icon="@drawable/ic_update_24"
         app:layout_constraintTop_toBottomOf="@id/source_code"
-        app:layout_constraintStart_toStartOf="@id/source_code" />
-
-    <!-- Close button -->
-    <ImageButton
-        android:id="@+id/btnClose"
-        android:layout_width="24dp"
-        android:layout_height="24dp"
-        android:layout_marginTop="-8dp"
-        android:layout_marginEnd="-8dp"
-        android:src="@drawable/ic_close_24"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        android:contentDescription="@string/about_dialog_button_close"
-        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

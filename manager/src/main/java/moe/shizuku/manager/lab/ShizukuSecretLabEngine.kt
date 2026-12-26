@@ -133,7 +133,7 @@ object ShizukuSecretLabEngine {
         }
         val res = ShizukuShell.exec(cmd, timeoutMs = 8_000L)
         DiagnosticsLogStore.record("SecretLab", "App Cloak pkg=$pkg cloak=$cloak (ok=${res.isSuccess})")
-        val action = if (cloak) "Cloaked (hidden from launcher & recents)" else "Uncloaked & restored"
+        val action = if (cloak) "Cloaked (hidden from launcher and recents)" else "Uncloaked and restored"
         res.isSuccess to "$action: $pkg"
     }
 
@@ -154,14 +154,14 @@ object ShizukuSecretLabEngine {
             """.trimIndent()
         )
         DiagnosticsLogStore.record("SecretLab", "Sensor/Clipboard Privacy Cloak applied to $pkg")
-        res.isSuccess to "Cloaked Camera, Mic, Clipboard & Location AppOps for $pkg"
+        res.isSuccess to "Cloaked Camera, Mic, Clipboard and Location AppOps for $pkg"
     }
 
     suspend fun runCloakPostureAudit(): String = withContext(Dispatchers.IO) {
         val d = "$"
         val out = ShizukuShell.exec(
             """
-            echo "=== Stealth & Cloak Posture Audit ==="
+            echo "=== Stealth and Cloak Posture Audit ==="
             echo "Dev Options       : ${d}(settings get global development_settings_enabled 2>/dev/null)"
             echo "USB Debugging     : ${d}(settings get global adb_enabled 2>/dev/null)"
             echo "Wireless ADB      : ${d}(settings get global adb_wifi_enabled 2>/dev/null)"
@@ -177,7 +177,7 @@ object ShizukuSecretLabEngine {
             """.trimIndent(),
             timeoutMs = 8_000L
         ).combined.trim()
-        DiagnosticsLogStore.record("SecretLab", "Ran Cloak & Stealth Posture Audit")
+        DiagnosticsLogStore.record("SecretLab", "Ran Cloak and Stealth Posture Audit")
         out.ifBlank { "No cloak posture output." }
     }
 
@@ -195,7 +195,7 @@ object ShizukuSecretLabEngine {
                 awk 'NR>1 {printf "UDP4 %s uid=%s\n", ${'$'}2, ${'$'}8}' /proc/net/udp 2>/dev/null | head -n 15
             fi
             echo ""
-            echo "=== Active Routes & DNS ==="
+            echo "=== Active Routes and DNS ==="
             ip route 2>/dev/null | head -n 12
             getprop | grep -E '\[net\.dns|\[dhcp\..*dns' | head -n 10
             """.trimIndent(),
@@ -226,14 +226,14 @@ object ShizukuSecretLabEngine {
             """.trimIndent(),
             timeoutMs = 9_000L
         ).combined.trim()
-        DiagnosticsLogStore.record("SecretLab", "Ran Spy-Sensor & Listener Recon")
+        DiagnosticsLogStore.record("SecretLab", "Ran Spy-Sensor and Listener Recon")
         out.ifBlank { "No active spy sensors or listeners detected." }
     }
 
     suspend fun reconExportedAttackSurface(): String = withContext(Dispatchers.IO) {
         val out = ShizukuShell.exec(
             """
-            echo "=== 3rd-Party Exported Deep-Link & Intent Attack Surface ==="
+            echo "=== 3rd-Party Exported Deep-Link and Intent Attack Surface ==="
             dumpsys package resolvers 2>/dev/null | grep -E '(Scheme:|Authority:|com\.|org\.|io\.)' | head -n 55
             echo ""
             echo "=== Running 3rd-Party Services ==="
@@ -248,7 +248,7 @@ object ShizukuSecretLabEngine {
     suspend fun reconRadioEnvironment(): String = withContext(Dispatchers.IO) {
         val out = ShizukuShell.exec(
             """
-            echo "=== Wi-Fi Radio & Link Recon ==="
+            echo "=== Wi-Fi Radio and Link Recon ==="
             dumpsys wifi 2>/dev/null | grep -E '(mWifiInfo|SSID:|BSSID:|RSSI:|Link speed:|Frequency:|Wi-Fi standard:|Security type:)' | head -n 20
             echo ""
             echo "=== Cellular / Telephony Radio Recon ==="
@@ -256,7 +256,7 @@ object ShizukuSecretLabEngine {
             """.trimIndent(),
             timeoutMs = 8_000L
         ).combined.trim()
-        DiagnosticsLogStore.record("SecretLab", "Ran Wi-Fi & Cellular Radio Recon")
+        DiagnosticsLogStore.record("SecretLab", "Ran Wi-Fi and Cellular Radio Recon")
         out.ifBlank { "No radio telemetry returned." }
     }
 
@@ -334,7 +334,7 @@ object ShizukuSecretLabEngine {
 
     suspend fun resetDisplay(): ShellResult {
         val res = ShizukuShell.exec("wm size reset; wm density reset")
-        DiagnosticsLogStore.record("SecretLab", "Reset wm size & density (ok=${res.isSuccess})")
+        DiagnosticsLogStore.record("SecretLab", "Reset wm size and density (ok=${res.isSuccess})")
         return res
     }
 
@@ -565,7 +565,7 @@ object ShizukuSecretLabEngine {
                 "am broadcast -a com.android.systemui.demo -e command exit 2>/dev/null"
         )
         DiagnosticsLogStore.record("SecretLab", "Reset all Secret Lab overrides to Android defaults")
-        "All display, battery, Doze, GPU HUD, Demo Bar, Color, Font & UI overrides restored to stock"
+        "All display, battery, Doze, GPU HUD, Demo Bar, Color, Font and UI overrides restored to stock"
     }
 
     data class LabPreset(
@@ -577,7 +577,7 @@ object ShizukuSecretLabEngine {
     val LAB_PRESETS = listOf(
         LabPreset(
             id = "pixel_fold_workspace",
-            title = "Pixel & Foldable Multitasking Workspace",
+            title = "Pixel and Foldable Multitasking Workspace",
             subtitle = "Enables Freeform windows, Force Resizable apps, External Desktop Mode, unthrottled Wi-Fi scans, and cleans status bar VoLTE/NFC/Alarm icons."
         ),
         LabPreset(
@@ -597,12 +597,12 @@ object ShizukuSecretLabEngine {
         ),
         LabPreset(
             id = "endurance_doze",
-            title = "Endurance Battery & Deep Doze",
+            title = "Endurance Battery and Deep Doze",
             subtitle = "Forces Deep Doze idle state, re-enables Wi-Fi scan throttling, and disables Stay Awake."
         ),
         LabPreset(
             id = "focus_streamer",
-            title = "Streamer & Distraction-Free Focus",
+            title = "Streamer and Distraction-Free Focus",
             subtitle = "Mutes Heads-Up popups, unlocks Demo Mode, keeps screen awake while plugged in, and cloaks cluttered status bar icons."
         ),
         LabPreset(
@@ -626,7 +626,7 @@ object ShizukuSecretLabEngine {
                 setGlobalInt("force_desktop_mode_on_external_displays", 1)
                 setGlobalInt("wifi_scan_throttle_enabled", 0)
                 setCloakedIcons(setOf("volte", "nfc", "alarm_clock"))
-                "Applied Pixel & Foldable Multitasking Workspace"
+                "Applied Pixel and Foldable Multitasking Workspace"
             }
             "eink_focus" -> {
                 setMonochromeFocus(true)
@@ -647,14 +647,14 @@ object ShizukuSecretLabEngine {
                 setDeepDoze(true)
                 setGlobalInt("wifi_scan_throttle_enabled", 1)
                 setGlobalInt("stay_on_while_plugged_in", 0)
-                "Applied Endurance Battery & Deep Doze"
+                "Applied Endurance Battery and Deep Doze"
             }
             "focus_streamer" -> {
                 setGlobalInt("heads_up_notifications_enabled", 0)
                 setGlobalInt("sysui_demo_allowed", 1)
                 setGlobalInt("stay_on_while_plugged_in", 7)
                 setCloakedIcons(setOf("volte", "nfc", "alarm_clock", "volume"))
-                "Applied Streamer & Distraction-Free Focus"
+                "Applied Streamer and Distraction-Free Focus"
             }
             "dev_lab" -> {
                 setGlobalInt("enable_freeform_support", 1)

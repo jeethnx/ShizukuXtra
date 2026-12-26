@@ -187,7 +187,7 @@ class FileVaultActivity : AppBarActivity() {
             }
             val sv = ScrollView(this@FileVaultActivity).apply { addView(tv) }
             MaterialAlertDialogBuilder(this@FileVaultActivity)
-                .setTitle("Android Partitions & Mount Map")
+                .setTitle("Android Partitions and Mount Map")
                 .setView(sv)
                 .setPositiveButton("Copy") { _, _ ->
                     getSystemService(ClipboardManager::class.java)?.setPrimaryClip(

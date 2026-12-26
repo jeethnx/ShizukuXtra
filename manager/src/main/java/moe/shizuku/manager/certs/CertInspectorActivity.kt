@@ -582,7 +582,7 @@ class CertInspectorActivity : AppBarActivity() {
 
     private fun showCreatedCertPowersDialog(bundle: CreatedCertBundle, justCreated: Boolean = false) {
         val header = buildString {
-            if (justCreated) appendLine("✓ X.509 v3 Certificate & PKCS#12 Ready!")
+            if (justCreated) appendLine("✓ X.509 v3 Certificate and PKCS#12 Ready!")
             appendLine("Algorithm: ${bundle.algorithm} · Issuer: ${bundle.issuerName}")
             appendLine("Powers: ${bundle.powersSummary}")
             append("SHA-256: ${bundle.sha256.take(47)}…")
@@ -728,7 +728,7 @@ class CertInspectorActivity : AppBarActivity() {
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): CertVH {
             val dp = resources.displayMetrics.density
             val card = MaterialCardView(parent.context).apply {
-                radius = 14f * dp
+                radius = 22f * dp
                 cardElevation = 0f
                 strokeWidth = (1f * dp).toInt()
                 layoutParams = RecyclerView.LayoutParams(

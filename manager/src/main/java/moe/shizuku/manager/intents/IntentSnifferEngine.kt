@@ -52,7 +52,7 @@ object IntentSnifferEngine {
                 SniffedIntentRecord(
                     "OFFLINE",
                     "Shizuku Service Offline",
-                    "Start Shizuku to sniff foreground Activities, Intents & sticky broadcasts",
+                    "Start Shizuku to sniff foreground Activities, Intents and sticky broadcasts",
                     "",
                     "Once running, Intent Sniffer captures live ActivityStack, Top Resumed Activity, Recent Intents, and Sticky Broadcasts."
                 )

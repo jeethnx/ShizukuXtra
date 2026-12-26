@@ -186,7 +186,7 @@ object FunctionMapperEngine {
         BindingSpec(
             id = "doze_double_tap",
             title = "Double-Tap Ambient Wake",
-            category = "Wake & Lockscreen",
+            category = "Wake and Lockscreen",
             namespace = "secure",
             key = "doze_pulse_on_double_tap",
             options = listOf(
@@ -198,19 +198,19 @@ object FunctionMapperEngine {
         BindingSpec(
             id = "doze_single_tap",
             title = "Single-Tap to Check Phone",
-            category = "Wake & Lockscreen",
+            category = "Wake and Lockscreen",
             namespace = "secure",
             key = "doze_tap_gesture",
             options = listOf(
                 "1" to "Enabled",
                 "0" to "Disabled"
             ),
-            description = "Single tap on AOD/ambient display reveals clock & notifications."
+            description = "Single tap on AOD/ambient display reveals clock and notifications."
         ),
         BindingSpec(
             id = "doze_pickup",
             title = "Lift-to-Wake Sensor Trigger",
-            category = "Wake & Lockscreen",
+            category = "Wake and Lockscreen",
             namespace = "secure",
             key = "doze_pulse_on_pick_up",
             options = listOf(
@@ -222,7 +222,7 @@ object FunctionMapperEngine {
         BindingSpec(
             id = "camera_lift",
             title = "Lift-to-Camera / Quick Launch",
-            category = "Wake & Lockscreen",
+            category = "Wake and Lockscreen",
             namespace = "secure",
             key = "camera_lift_trigger_enabled",
             options = listOf(
@@ -234,19 +234,19 @@ object FunctionMapperEngine {
         BindingSpec(
             id = "silence_gesture",
             title = "Flip / Quick-Silence Ring",
-            category = "Wake & Lockscreen",
+            category = "Wake and Lockscreen",
             namespace = "secure",
             key = "silence_gesture",
             options = listOf(
                 "1" to "Enabled",
                 "0" to "Disabled"
             ),
-            description = "Gesture trigger to silence incoming calls & timers."
+            description = "Gesture trigger to silence incoming calls and timers."
         ),
         BindingSpec(
             id = "lockscreen_left",
             title = "Lockscreen Left Shortcut",
-            category = "Wake & Lockscreen",
+            category = "Wake and Lockscreen",
             namespace = "secure",
             key = "sysui_keyguard_left",
             options = listOf(
@@ -264,7 +264,7 @@ object FunctionMapperEngine {
         BindingSpec(
             id = "lockscreen_right",
             title = "Lockscreen Right Shortcut",
-            category = "Wake & Lockscreen",
+            category = "Wake and Lockscreen",
             namespace = "secure",
             key = "sysui_keyguard_right",
             options = listOf(

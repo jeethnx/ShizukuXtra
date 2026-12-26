@@ -80,7 +80,7 @@ class NotificationControlActivity : AppBarActivity() {
         setContentView(R.layout.notification_control_activity)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         supportActionBar?.title = getString(R.string.nc_title)
-        supportActionBar?.subtitle = "48h Audit Log · DND · Notification Composer & Modifier"
+        supportActionBar?.subtitle = "48h Audit Log · DND · Notification Composer and Modifier"
 
         dndGroup = findViewById(R.id.nc_dnd_group)
         tabGroup = findViewById(R.id.nc_tab_group)
@@ -153,7 +153,7 @@ class NotificationControlActivity : AppBarActivity() {
 
     private fun reloadAll() {
         progressBar.visibility = View.VISIBLE
-        summaryText.text = "Auditing active, silenced, suppressed, hidden & 48h notification history…"
+        summaryText.text = "Auditing active, silenced, suppressed, hidden and 48h notification history…"
         lifecycleScope.launch {
             try {
                 val snap = NotificationControlEngine.loadSnapshot(applicationContext)
@@ -269,7 +269,7 @@ class NotificationControlActivity : AppBarActivity() {
 
     private fun showNotificationActionDialog(item: ActiveNotificationItem) {
         val actions = arrayOf(
-            "Rewrite & Repost in Notification Suite…",
+            "Rewrite and Repost in Notification Suite…",
             "Snooze for 1 Hour (cmd notification snooze)",
             "Mute All Notifications from ${item.appLabel}",
             "Allow / Restore Notifications for ${item.appLabel}",
@@ -352,7 +352,7 @@ class NotificationControlActivity : AppBarActivity() {
         MaterialAlertDialogBuilder(this)
             .setTitle("48h Audit Entry")
             .setMessage(details)
-            .setPositiveButton("Rewrite & Repost") { _, _ ->
+            .setPositiveButton("Rewrite and Repost") { _, _ ->
                 showComposerDialog(
                     prefillTitle = entry.title,
                     prefillText = entry.text,
@@ -487,7 +487,7 @@ class NotificationControlActivity : AppBarActivity() {
             adapter = ArrayAdapter(
                 this@NotificationControlActivity,
                 android.R.layout.simple_spinner_dropdown_item,
-                arrayOf("high (Heads-Up + Sound)", "default (Standard)", "low (No Sound)", "min (Silent & Collapsed)")
+                arrayOf("high (Heads-Up + Sound)", "default (Standard)", "low (No Sound)", "min (Silent and Collapsed)")
             )
         }
         val delayLabels = arrayOf("Send Immediately", "Delay 5 seconds", "Delay 15 seconds", "Delay 1 minute", "Delay 5 minutes", "Delay 15 minutes", "Delay 1 hour")
@@ -524,7 +524,7 @@ class NotificationControlActivity : AppBarActivity() {
         box.addView(silentCb)
 
         MaterialAlertDialogBuilder(this)
-            .setTitle("Notification Composer & Rewriter")
+            .setTitle("Notification Composer and Rewriter")
             .setView(scroll)
             .setPositiveButton("Post / Schedule") { _, _ ->
                 val imp = when (impSpinner.selectedItemPosition) {

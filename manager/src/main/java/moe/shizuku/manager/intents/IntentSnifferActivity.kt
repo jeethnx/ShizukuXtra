@@ -100,7 +100,7 @@ class IntentSnifferActivity : AppBarActivity() {
             allItems = IntentSnifferEngine.captureLiveSnapshot()
             progress.visibility = View.GONE
             statusText.text =
-                "Captured ${allItems.size} live IPC records (Activities, Broadcasts & Services). Tap any item to inspect or re-fire."
+                "Captured ${allItems.size} live IPC records (Activities, Broadcasts and Services). Tap any item to inspect or re-fire."
             applyFilter()
         }
     }
@@ -199,21 +199,21 @@ class IntentSnifferActivity : AppBarActivity() {
         MaterialAlertDialogBuilder(this)
             .setTitle("URI Tracker-Parameter Stripper")
             .setView(wrap)
-            .setPositiveButton("Clean & Copy") { _, _ ->
+            .setPositiveButton("Clean and Copy") { _, _ ->
                 val (cleaned, removed) = IntentSnifferEngine.stripTrackingParams(input.text.toString())
                 if (cleaned.isNotEmpty()) {
                     getSystemService(ClipboardManager::class.java)?.setPrimaryClip(
                         ClipData.newPlainText("Clean URL", cleaned)
                     )
-                    Toast.makeText(this, "Stripped $removed tracker params & copied clean URL", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "Stripped $removed tracker params and copied clean URL", Toast.LENGTH_LONG).show()
                 }
             }
-            .setNeutralButton("Clean & Open") { _, _ ->
+            .setNeutralButton("Clean and Open") { _, _ ->
                 val (cleaned, removed) = IntentSnifferEngine.stripTrackingParams(input.text.toString())
                 if (cleaned.isNotEmpty()) {
                     lifecycleScope.launch {
                         IntentSnifferEngine.dispatchCustomIntent("activity", "android.intent.action.VIEW", "", cleaned, "", "")
-                        Toast.makeText(this@IntentSnifferActivity, "Stripped $removed trackers & launched clean URI", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@IntentSnifferActivity, "Stripped $removed trackers and launched clean URI", Toast.LENGTH_SHORT).show()
                     }
                 }
             }

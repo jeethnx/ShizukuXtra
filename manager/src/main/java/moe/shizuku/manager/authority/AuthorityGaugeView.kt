@@ -119,7 +119,7 @@ class AuthorityGaugeView @JvmOverloads constructor(
     private var pulseAnimator: ValueAnimator? = null
 
     private val scanStages = listOf(
-        "PROBING UID & SELINUX",
+        "PROBING UID and SELINUX",
         "AUDITING PERMISSIONS",
         "CHECKING DEVICE POLICY",
         "MEASURING CEILING"

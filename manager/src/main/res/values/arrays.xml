@@ -74,19 +74,34 @@
     </string-array>
 
     <string-array name="accent_palette_entries">
-        <item>Shizuku Indigo (Default)</item>
-        <item>Dark Pastel Lavender</item>
-        <item>Dark Pastel Sage</item>
-        <item>Dark Pastel Rose</item>
-        <item>Dark Pastel Slate Blue</item>
-        <item>Dark Pastel Amber</item>
-        <item>Dark Pastel Mint</item>
-        <item>Dark Pastel Mauve</item>
+        <item>Classic Indigo (Default)</item>
+        <item>Monochrome Ring</item>
+        <item>Void Obsidian</item>
+        <item>Inverted Ring</item>
+        <item>Pastel Lavender</item>
+        <item>Forest Sage</item>
+        <item>Velvet Rose</item>
+        <item>Arctic Slate</item>
+        <item>Solar Amber</item>
+        <item>Cyber Mint</item>
+        <item>Twilight Mauve</item>
+        <item>Crimson Pulse</item>
+        <item>Ocean Cyan</item>
+        <item>Emerald Core</item>
+        <item>Sunset Glow</item>
+        <item>Midnight Navy</item>
+        <item>Champagne Gold</item>
+        <item>Glacier Blue</item>
+        <item>Warm Terracotta</item>
+        <item>Royal Plum</item>
         <item>System Dynamic Color</item>
     </string-array>
 
     <string-array name="accent_palette_values">
         <item>shizuku</item>
+        <item>mono_bw</item>
+        <item>amoled_obsidian</item>
+        <item>inverted_mono</item>
         <item>lavender</item>
         <item>sage</item>
         <item>rose</item>
@@ -94,6 +109,15 @@
         <item>amber</item>
         <item>mint</item>
         <item>mauve</item>
+        <item>crimson</item>
+        <item>ocean_teal</item>
+        <item>emerald</item>
+        <item>sunset_glow</item>
+        <item>midnight_navy</item>
+        <item>gold_prestige</item>
+        <item>glacier_blue</item>
+        <item>terracotta</item>
+        <item>royal_plum</item>
         <item>system</item>
     </string-array>
 
@@ -125,6 +149,32 @@
         <item>5000</item>
     </string-array>
 
+    <string-array name="ui_font_entries">
+        <item>System Default</item>
+        <item>Rounded</item>
+        <item>Bold Bubbly</item>
+        <item>Fredoka Bubble</item>
+        <item>Comfortaa Soft</item>
+        <item>Quicksand</item>
+        <item>Nunito</item>
+        <item>Bold Studio</item>
+        <item>Classic Serif</item>
+        <item>Terminal Mono</item>
+    </string-array>
+
+    <string-array name="ui_font_values">
+        <item>system</item>
+        <item>rounded</item>
+        <item>bubbly_bold</item>
+        <item>fredoka</item>
+        <item>comfortaa</item>
+        <item>quicksand</item>
+        <item>nunito</item>
+        <item>bold_studio</item>
+        <item>serif</item>
+        <item>mono</item>
+    </string-array>
+
     <string-array name="system_animation_scale_entries">
         <item>0.0× (Instant / Off)</item>
         <item>0.25× (Ultra Snappy)</item>
@@ -151,7 +201,7 @@
         <item>Mullvad Base (Adblock + Malware)</item>
         <item>Mullvad Extended Shield</item>
         <item>Mullvad All-Block</item>
-        <item>Control D Ads &amp; Trackers (p2)</item>
+        <item>Control D Ads and Trackers (p2)</item>
         <item>Control D Malware (p1)</item>
         <item>Control D Unfiltered (p0)</item>
         <item>Quad9 Malware Shield</item>

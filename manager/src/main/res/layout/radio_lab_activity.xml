@@ -11,7 +11,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_margin="12dp"
-        app:cardCornerRadius="18dp">
+        app:cardCornerRadius="24dp">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -148,14 +148,14 @@
                         style="@style/Widget.Material3.Chip.Filter"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Wi-Fi &amp; APs" />
+                        android:text="Wi-Fi and APs" />
 
                     <com.google.android.material.chip.Chip
                         android:id="@+id/chip_rl_spectrum"
                         style="@style/Widget.Material3.Chip.Filter"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="RF &amp; Hidden" />
+                        android:text="RF and Hidden" />
 
                     <com.google.android.material.chip.Chip
                         android:id="@+id/chip_rl_cell"

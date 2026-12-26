@@ -8,6 +8,11 @@
         app:showAsAction="never" />
 
     <item
+        android:id="@+id/action_firewall_data_usage"
+        android:title="Data Usage (Top Apps)"
+        app:showAsAction="never" />
+
+    <item
         android:id="@+id/action_firewall_reapply"
         android:title="@string/firewall_menu_reapply"
         app:showAsAction="never" />

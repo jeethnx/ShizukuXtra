@@ -328,7 +328,7 @@ class InputControlActivity : AppBarActivity() {
         val values = intArrayOf(200, 300, 400, 500, 1000, 1500)
         val labels = arrayOf("200 ms (Ultra Snappy)", "300 ms (Fast)", "400 ms (Android Default)", "500 ms (Medium)", "1000 ms (Long)", "1500 ms (Extra Long)")
         MaterialAlertDialogBuilder(this)
-            .setTitle("Touch & Hold (Long-Press) Delay")
+            .setTitle("Touch and Hold (Long-Press) Delay")
             .setItems(labels) { _, which ->
                 runAndRefresh { InputControlEngine.setLongPressTimeout(values[which]) }
             }
@@ -376,7 +376,7 @@ class InputControlActivity : AppBarActivity() {
             "Touch-Only Haptics (Touch 2 · Notif 0 · Ring 0)"
         )
         MaterialAlertDialogBuilder(this)
-            .setTitle("Haptics & Vibration Profile")
+            .setTitle("Haptics and Vibration Profile")
             .setItems(labels) { _, which ->
                 when (which) {
                     0 -> runAndRefresh { InputControlEngine.setHapticProfile(false, 0, 0, 0) }
@@ -447,7 +447,7 @@ class InputControlActivity : AppBarActivity() {
             val sc = ScrollView(this@InputControlActivity).apply { addView(tv) }
             runCatching {
                 MaterialAlertDialogBuilder(this@InputControlActivity)
-                    .setTitle("Input Hardware & Dispatcher (/dev/input)")
+                    .setTitle("Input Hardware and Dispatcher (/dev/input)")
                     .setView(sc)
                     .setPositiveButton(android.R.string.ok, null)
                     .show()

@@ -98,7 +98,7 @@ class AutoStartActivity : AppBarActivity() {
 
     private fun reloadAll() {
         progressBar.visibility = View.VISIBLE
-        summaryText.text = "Scanning BOOT_COMPLETED receivers & JobScheduler…"
+        summaryText.text = "Scanning BOOT_COMPLETED receivers and JobScheduler…"
         lifecycleScope.launch {
             try {
                 val recs = AutoStartManager.loadBootReceivers(applicationContext)

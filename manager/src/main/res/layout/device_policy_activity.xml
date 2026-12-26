@@ -33,7 +33,7 @@
                 android:id="@+id/policy_posture_title"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Device Policy &amp; Security Posture"
+                android:text="Device Policy and Security Posture"
                 android:textColor="?android:textColorPrimary"
                 android:textSize="16sp"
                 android:textStyle="bold" />
@@ -44,7 +44,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:fontFamily="monospace"
-                android:text="Auditing Verified Boot, SELinux, DPM &amp; Restrictions…"
+                android:text="Auditing Verified Boot, SELinux, DPM and Restrictions…"
                 android:textColor="?android:textColorSecondary"
                 android:textSize="11.5sp" />
 
@@ -102,7 +102,7 @@
         app:cardCornerRadius="28dp"
         app:cardElevation="0dp"
         app:strokeColor="?colorOutlineVariant"
-        app:strokeWidth="1dp">
+        app:strokeWidth="0dp">
 
         <EditText
             android:id="@+id/policy_search"
@@ -151,7 +151,7 @@
                 style="@style/Widget.Material3.Chip.Filter"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Admins &amp; Restrictions" />
+                android:text="Admins and Restrictions" />
 
             <com.google.android.material.chip.Chip
                 android:id="@+id/policy_chip_apps"

@@ -271,7 +271,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="Reclaim RAM/caches, run batch ART AOT optimization, take lossless FLAG_SECURE diagnostic captures, or jump to Vault &amp; Sensors."
+                    android:text="Reclaim RAM/caches, run batch ART AOT optimization, take lossless FLAG_SECURE diagnostic captures, or jump to Vault and Sensors."
                     android:textColor="?android:textColorSecondary"
                     android:textSize="13sp" />
 

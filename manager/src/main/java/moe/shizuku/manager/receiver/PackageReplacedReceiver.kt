@@ -32,7 +32,7 @@ class PackageReplacedReceiver : BroadcastReceiver() {
             return
         }
         Log.i("PackageReplacedReceiver", "Shizuku Xtra updated; checking Wireless ADB auto-fetch")
-        DiagnosticsLogStore.record("Update", "App updated; preserving paired ADB key & checking Wireless ADB")
+        DiagnosticsLogStore.record("Update", "App updated; preserving paired ADB key and checking Wireless ADB")
 
         if (ShizukuSettings.getWatchdog()) {
             runCatching { WatchdogService.start(appContext) }

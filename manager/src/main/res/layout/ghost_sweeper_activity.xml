@@ -11,7 +11,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_margin="12dp"
-        app:cardCornerRadius="18dp">
+        app:cardCornerRadius="24dp">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -23,7 +23,7 @@
                 android:id="@+id/gs_headline"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Scanning Ghost Packages &amp; Orphaned Folders…"
+                android:text="Scanning Ghost Packages and Orphaned Folders…"
                 android:textAppearance="?attr/textAppearanceTitleMedium"
                 android:textColor="?colorPrimary" />
 

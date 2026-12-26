@@ -10,6 +10,7 @@ import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import moe.shizuku.manager.R
 import moe.shizuku.manager.app.AppBarActivity
@@ -32,6 +33,7 @@ class DeviceProtectionActivity : AppBarActivity() {
 
     private var suppressSwitches = false
     private var trackerReports: List<AppTrackerReport> = emptyList()
+    private var refreshJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -204,12 +206,14 @@ class DeviceProtectionActivity : AppBarActivity() {
     }
 
     private fun refreshAll() {
+        refreshJob?.cancel()
         progressBar.visibility = View.VISIBLE
-        lifecycleScope.launch {
+        refreshJob = lifecycleScope.launch {
             val trackers = DeviceProtectionEngine.scanAppTrackers(applicationContext, includeSystem = false)
             val (risky, a11y) = DeviceProtectionEngine.auditDeviceSecurity(applicationContext)
             val snap = DeviceProtectionEngine.buildSnapshot(applicationContext, trackers, risky, a11y)
             val extras = DeviceProtectionEngine.readDeviceHardeningExtras()
+            if (isFinishing || isDestroyed) return@launch
 
             trackerReports = trackers
             bindUi(snap, extras)
@@ -238,7 +242,7 @@ class DeviceProtectionActivity : AppBarActivity() {
         suppressSwitches = false
 
         telemetryStatus.text = if (snap.isTelemetryShieldActive && snap.isBeaconScanningBlocked) {
-            "Active · Ad tracking limited, error/diagnostic uploads & passive Wi-Fi/BLE beacon scanning disabled."
+            "Active · Ad tracking limited, error/diagnostic uploads and passive Wi-Fi/BLE beacon scanning disabled."
         } else {
             getString(R.string.protection_mod_telemetry_desc)
         }

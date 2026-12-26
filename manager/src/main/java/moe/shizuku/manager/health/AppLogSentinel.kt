@@ -45,12 +45,14 @@ import java.util.concurrent.atomic.AtomicBoolean
 object AppLogSentinel {
 
     private const val TAG = "AppLogSentinel"
-    private const val AUTO_FIX_COOLDOWN_MS = 75_000L
-    private const val MODULE_SWEEP_INTERVAL_MS = 150_000L
+    private const val AUTO_FIX_COOLDOWN_MS = 90_000L
+    private const val MODULE_SWEEP_INTERVAL_MS = 600_000L // 10 min (battery & thermal friendly)
+    private const val OWN_LOG_WATCH_INTERVAL_MS = 45_000L // 45s in-memory + periodic own-PID check
     private const val MAX_ACTIVE_ALERTS = 20
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val started = AtomicBoolean(false)
+    private val inForeground = AtomicBoolean(false)
     private val autoFixInProgress = AtomicBoolean(false)
     private val cooldownByKey = ConcurrentHashMap<String, Long>()
     @Volatile
@@ -87,7 +89,7 @@ object AppLogSentinel {
         val autoFixesApplied: Int = 0,
         val activeAlerts: List<AppAnomaly> = emptyList(),
         val lastSweepMs: Long = 0L,
-        val statusLine: String = "Standby · Ready to monitor app logs & modules"
+        val statusLine: String = "Standby · Ready to monitor app logs and modules"
     ) {
         val unresolvedAlertsCount: Int get() = activeAlerts.count { !it.autoFixed }
     }
@@ -96,6 +98,31 @@ object AppLogSentinel {
     val state: StateFlow<SentinelState> = _state.asStateFlow()
 
     fun getCurrentState(): SentinelState = _state.value
+
+    fun setAppInForeground(context: Context, foreground: Boolean) {
+        appContextRef = context.applicationContext
+        val prev = inForeground.getAndSet(foreground)
+        if (foreground) {
+            if (!ShizukuSettings.isEmergencyKillSwitchActive()) {
+                start(context)
+            }
+        } else if (prev) {
+            // Pause background loops immediately when app leaves foreground to prevent battery drain & heat
+            pauseBackgroundLoops()
+        }
+    }
+
+    private fun pauseBackgroundLoops() {
+        started.set(false)
+        logcatWatcherJob?.cancel()
+        logcatWatcherJob = null
+        integritySweepJob?.cancel()
+        integritySweepJob = null
+        _state.value = _state.value.copy(
+            isMonitoringLive = false,
+            statusLine = "Idle (power-saving standby while app is in background)"
+        )
+    }
 
     fun start(context: Context) {
         appContextRef = context.applicationContext
@@ -106,26 +133,30 @@ object AppLogSentinel {
             )
             return
         }
+        if (!inForeground.get()) {
+            // Do not spin up continuous shell/logcat loops while app is backgrounded
+            return
+        }
         if (!started.compareAndSet(false, true)) return
 
         val pid = Process.myPid()
         _state.value = _state.value.copy(
             isMonitoringLive = true,
             appPid = pid,
-            statusLine = "App Sentinel active · Watching own-PID ($pid) logs & all modules"
+            statusLine = "App Sentinel active · Low-power own-PID ($pid) monitor"
         )
 
-        // Stream 1: Strictly own-PID logcat watcher (local app process only)
+        // Stream 1: Strictly own-PID logcat watcher (foreground only, throttled to prevent heat)
         logcatWatcherJob?.cancel()
         logcatWatcherJob = scope.launch {
             runOwnPidLogcatWatcher()
         }
 
-        // Stream 2: Periodic module, terminal & runtime integrity sweep
+        // Stream 2: Low-frequency module, terminal & runtime integrity sweep (foreground only)
         integritySweepJob?.cancel()
         integritySweepJob = scope.launch {
-            delay(10_000L)
-            while (isActive) {
+            delay(35_000L)
+            while (isActive && inForeground.get()) {
                 if (ShizukuSettings.isEmergencyKillSwitchActive()) break
                 try {
                     runIntegritySweep(context.applicationContext)
@@ -271,31 +302,12 @@ object AppLogSentinel {
         val pid = Process.myPid()
         val seenRing = LinkedHashSet<String>()
         var lastInternalTop: String? = null
-        delay(2_500L)
+        var cycle = 0
+        delay(8_000L)
 
-        while (scope.isActive) {
+        while (scope.isActive && inForeground.get()) {
             try {
-                // 1. Poll strictly own-PID warning/error logcat lines without triggering Android 13+ all-logs dialog
-                val lines = readSilentOwnPidLogcat(pid, maxLines = 45, warningsOnly = true)
-                for (trimmed in lines) {
-                    if (isInternalSelfLogLine(trimmed)) continue
-                    if (!seenRing.add(trimmed)) continue
-                    if (seenRing.size > 400) {
-                        val iter = seenRing.iterator()
-                        if (iter.hasNext()) {
-                            iter.next()
-                            iter.remove()
-                        }
-                    }
-
-                    incrementScannedCount()
-                    val anomaly = classifyOwnAppLogLine(trimmed)
-                    if (anomaly != null) {
-                        handleDetectedAnomaly(anomaly, allowAutoFix = true)
-                    }
-                }
-
-                // 2. Also inspect new internal module diagnostic entries from DiagnosticsLogStore
+                // 1. Inspect new internal module diagnostic entries in-memory (zero shell/CPU cost)
                 val internalEntries = DiagnosticsLogStore.getEntries()
                 val newest = internalEntries.firstOrNull()
                 if (newest != null && newest != lastInternalTop) {
@@ -310,12 +322,35 @@ object AppLogSentinel {
                     }
                     lastInternalTop = newest
                 }
+
+                // 2. Poll own-PID warning/error logcat only every 3rd cycle (~2.25 min) to keep phone cool
+                if (cycle % 3 == 0) {
+                    val lines = readSilentOwnPidLogcat(pid, maxLines = 35, warningsOnly = true)
+                    for (trimmed in lines) {
+                        if (isInternalSelfLogLine(trimmed)) continue
+                        if (!seenRing.add(trimmed)) continue
+                        if (seenRing.size > 300) {
+                            val iter = seenRing.iterator()
+                            if (iter.hasNext()) {
+                                iter.next()
+                                iter.remove()
+                            }
+                        }
+
+                        incrementScannedCount()
+                        val anomaly = classifyOwnAppLogLine(trimmed)
+                        if (anomaly != null) {
+                            handleDetectedAnomaly(anomaly, allowAutoFix = true)
+                        }
+                    }
+                }
+                cycle++
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
                 Log.d(TAG, "Own-PID log watcher cycle note: ${t.message}")
             }
-            delay(12_000L)
+            delay(OWN_LOG_WATCH_INTERVAL_MS)
         }
     }
 
@@ -330,10 +365,10 @@ object AppLogSentinel {
                 AppAnomaly(
                     id = "heap_$now",
                     timestampMs = now,
-                    module = "Memory & Heap",
+                    module = "Memory and Heap",
                     severity = AlertSeverity.MALFUNCTION,
                     title = "High App Heap Usage ($heapPct%)",
-                    detail = "App JVM heap reached $heapPct% — cache eviction & heap reclaim needed"
+                    detail = "App JVM heap reached $heapPct% — cache eviction and heap reclaim needed"
                 ),
                 allowAutoFix = true
             )
@@ -382,7 +417,7 @@ object AppLogSentinel {
                     AppAnomaly(
                         id = "terminal_shims_$now",
                         timestampMs = now,
-                        module = "Terminal & CLI",
+                        module = "Terminal and CLI",
                         severity = AlertSeverity.MALFUNCTION,
                         title = "Terminal CLI Shims Missing or Stale",
                         detail = "rish or shz-bridge missing in ${ShellToolkitEngine.BIN_DIR} — auto-rebuild needed"
@@ -472,16 +507,16 @@ object AppLogSentinel {
         return when {
             lower.contains("crashwatchdog") -> "Crash Watchdog"
             lower.contains("rishterminal") || lower.contains("shelltoolkit") ||
-                lower.contains("shz-bridge") || lower.contains("shellbridge") -> "Terminal & CLI"
+                lower.contains("shz-bridge") || lower.contains("shellbridge") -> "Terminal and CLI"
             lower.contains("firewall") || lower.contains("netpolicy") -> "Native Firewall"
             lower.contains("wadb") || lower.contains("adbclient") || lower.contains("adbpairing") -> "Wireless ADB"
             lower.contains("watchdog") -> "Watchdog"
-            lower.contains("authority") || lower.contains("privilege") -> "Authority & Perms"
+            lower.contains("authority") || lower.contains("privilege") -> "Authority and Perms"
             lower.contains("radiolab") -> "Radio Lab"
             lower.contains("cert") -> "Certificate Lab"
             lower.contains("freezer") -> "App Freezer"
             lower.contains("debloat") -> "Debloater"
-            lower.contains("threat") || lower.contains("tracker") || lower.contains("protection") -> "Protection & DNS"
+            lower.contains("threat") || lower.contains("tracker") || lower.contains("protection") -> "Protection and DNS"
             lower.contains("shizukushell") || lower.contains("shizuku") -> "Shizuku Core"
             else -> "App Runtime"
         }
@@ -530,7 +565,7 @@ object AppLogSentinel {
                 lower.contains("failed writing to terminal session") -> AppAnomaly(
                 id = "log_term_$now",
                 timestampMs = now,
-                module = "Terminal & CLI",
+                module = "Terminal and CLI",
                 severity = AlertSeverity.MALFUNCTION,
                 title = "Terminal Session / Bridge Fault",
                 detail = cleanSnippet

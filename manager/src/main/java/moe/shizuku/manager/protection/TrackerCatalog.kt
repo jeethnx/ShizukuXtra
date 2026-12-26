@@ -9,7 +9,7 @@ object TrackerCatalog {
 
     enum class Category(val label: String) {
         ANALYTICS("Analytics"),
-        ADS("Ads & Mediation"),
+        ADS("Ads and Mediation"),
         TELEMETRY("Telemetry / Crash"),
         PROFILING("Profiling / Attribution"),
         OEM_TELEMETRY("OEM Telemetry"),
@@ -34,14 +34,14 @@ object TrackerCatalog {
         DnsPreset(
             id = "adguard",
             title = "AdGuard DNS",
-            subtitle = "Blocks ads, trackers & phishing (dns.adguard-dns.com)",
+            subtitle = "Blocks ads, trackers and phishing (dns.adguard-dns.com)",
             mode = "hostname",
             hostname = "dns.adguard-dns.com"
         ),
         DnsPreset(
             id = "adguard_family",
             title = "AdGuard Family Shield",
-            subtitle = "Blocks ads, trackers & adult domains (family.adguard-dns.com)",
+            subtitle = "Blocks ads, trackers and adult domains (family.adguard-dns.com)",
             mode = "hostname",
             hostname = "family.adguard-dns.com"
         ),
@@ -55,14 +55,14 @@ object TrackerCatalog {
         DnsPreset(
             id = "mullvad_base",
             title = "Mullvad Adblock + Malware",
-            subtitle = "Blocks ads, trackers & malware (base.dns.mullvad.net)",
+            subtitle = "Blocks ads, trackers and malware (base.dns.mullvad.net)",
             mode = "hostname",
             hostname = "base.dns.mullvad.net"
         ),
         DnsPreset(
             id = "mullvad_ext",
             title = "Mullvad Extended Shield",
-            subtitle = "Ads, trackers, malware & social trackers (extended.dns.mullvad.net)",
+            subtitle = "Ads, trackers, malware and social trackers (extended.dns.mullvad.net)",
             mode = "hostname",
             hostname = "extended.dns.mullvad.net"
         ),
@@ -75,8 +75,8 @@ object TrackerCatalog {
         ),
         DnsPreset(
             id = "controld",
-            title = "Control D Ads & Trackers",
-            subtitle = "Blocks ads, trackers & malware (p2.freedns.controld.com)",
+            title = "Control D Ads and Trackers",
+            subtitle = "Blocks ads, trackers and malware (p2.freedns.controld.com)",
             mode = "hostname",
             hostname = "p2.freedns.controld.com"
         ),
@@ -97,7 +97,7 @@ object TrackerCatalog {
         DnsPreset(
             id = "quad9",
             title = "Quad9 Malware Shield",
-            subtitle = "Blocks malware, spyware & phishing (dns.quad9.net)",
+            subtitle = "Blocks malware, spyware and phishing (dns.quad9.net)",
             mode = "hostname",
             hostname = "dns.quad9.net"
         ),
@@ -125,7 +125,7 @@ object TrackerCatalog {
         DnsPreset(
             id = "cloudflare_family",
             title = "Cloudflare Family",
-            subtitle = "Blocks malware & adult content (family.cloudflare-dns.com)",
+            subtitle = "Blocks malware and adult content (family.cloudflare-dns.com)",
             mode = "hostname",
             hostname = "family.cloudflare-dns.com"
         ),
@@ -146,14 +146,14 @@ object TrackerCatalog {
         DnsPreset(
             id = "controld_hagezi_ultimate",
             title = "Control D × HaGeZi Ultimate",
-            subtitle = "Hardest ads, trackers, telemetry & malware DoT (x-hagezi-ultimate.freedns.controld.com)",
+            subtitle = "Hardest ads, trackers, telemetry and malware DoT (x-hagezi-ultimate.freedns.controld.com)",
             mode = "hostname",
             hostname = "x-hagezi-ultimate.freedns.controld.com"
         ),
         DnsPreset(
             id = "controld_hagezi_proplus",
             title = "Control D × HaGeZi Pro+",
-            subtitle = "Strict tracker, metrics & badware filter (x-hagezi-proplus.freedns.controld.com)",
+            subtitle = "Strict tracker, metrics and badware filter (x-hagezi-proplus.freedns.controld.com)",
             mode = "hostname",
             hostname = "x-hagezi-proplus.freedns.controld.com"
         ),
@@ -167,28 +167,28 @@ object TrackerCatalog {
         DnsPreset(
             id = "controld_1hosts_pro",
             title = "Control D × 1Hosts Pro",
-            subtitle = "Aggressive mobile spyware & tracker DoT (x-1hosts-pro.freedns.controld.com)",
+            subtitle = "Aggressive mobile spyware and tracker DoT (x-1hosts-pro.freedns.controld.com)",
             mode = "hostname",
             hostname = "x-1hosts-pro.freedns.controld.com"
         ),
         DnsPreset(
             id = "rethinkdns_max",
             title = "RethinkDNS Max",
-            subtitle = "Maximum open-source tracker & malware DoT (max.rethinkdns.com)",
+            subtitle = "Maximum open-source tracker and malware DoT (max.rethinkdns.com)",
             mode = "hostname",
             hostname = "max.rethinkdns.com"
         ),
         DnsPreset(
             id = "dnsforge_hard",
             title = "dnsforge.de Hard",
-            subtitle = "Strict German zero-log ad, tracker & malware DoT (hard.dnsforge.de)",
+            subtitle = "Strict German zero-log ad, tracker and malware DoT (hard.dnsforge.de)",
             mode = "hostname",
             hostname = "hard.dnsforge.de"
         ),
         DnsPreset(
             id = "mullvad_family",
             title = "Mullvad Family All-Block",
-            subtitle = "Ads, trackers, malware, social & adult (family.dns.mullvad.net)",
+            subtitle = "Ads, trackers, malware, social and adult (family.dns.mullvad.net)",
             mode = "hostname",
             hostname = "family.dns.mullvad.net"
         ),
@@ -202,21 +202,21 @@ object TrackerCatalog {
         DnsPreset(
             id = "blahdns_de",
             title = "BlahDNS Germany",
-            subtitle = "Independent zero-log ad & tracker DoT (dot-de.blahdns.com)",
+            subtitle = "Independent zero-log ad and tracker DoT (dot-de.blahdns.com)",
             mode = "hostname",
             hostname = "dot-de.blahdns.com"
         ),
         DnsPreset(
             id = "dns0_zero",
             title = "DNS0 Zero EU",
-            subtitle = "Zero-tolerance EU malware & phishing filter (zero.dns0.eu)",
+            subtitle = "Zero-tolerance EU malware and phishing filter (zero.dns0.eu)",
             mode = "hostname",
             hostname = "zero.dns0.eu"
         ),
         DnsPreset(
             id = "dns0_kids",
             title = "DNS0 Kids Strict EU",
-            subtitle = "Zero-tolerance malware, phishing & explicit filter (kids.dns0.eu)",
+            subtitle = "Zero-tolerance malware, phishing and explicit filter (kids.dns0.eu)",
             mode = "hostname",
             hostname = "kids.dns0.eu"
         ),
@@ -481,4 +481,17 @@ object TrackerCatalog {
             h.contains("ahadns") ||
             h.contains("blaha")
     }
+
+    fun getPreferredBlockingPreset(): DnsPreset {
+        val savedId = moe.shizuku.manager.ShizukuSettings.getPreferredDnsPresetId()
+        if (savedId.isNotEmpty()) {
+            DNS_PRESETS.firstOrNull { it.id == savedId && it.mode == "hostname" && it.hostname.isNotBlank() }
+                ?.let { return it }
+        }
+        return DNS_PRESETS.first()
+    }
+
+    fun getAutomaticPreset(): DnsPreset =
+        DNS_PRESETS.firstOrNull { it.mode == "opportunistic" }
+            ?: DnsPreset("opportunistic", "Automatic (Opportunistic)", "System default DNS", "opportunistic", "")
 }

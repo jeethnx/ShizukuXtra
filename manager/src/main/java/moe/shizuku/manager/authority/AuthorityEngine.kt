@@ -117,16 +117,16 @@ object AuthorityEngine {
     }
 
     private val PROTECTED_PERMS = listOf(
-        Manifest.permission.WRITE_SECURE_SETTINGS to "Mutate secure & global system settings",
+        Manifest.permission.WRITE_SECURE_SETTINGS to "Mutate secure and global system settings",
         Manifest.permission.DUMP to "Inspect dumpsys system service telemetry",
         Manifest.permission.PACKAGE_USAGE_STATS to "Read per-app foreground/network usage stats",
         Manifest.permission.READ_LOGS to "Stream system & crash logcat buffers",
-        Manifest.permission.CHANGE_CONFIGURATION to "Modify locale, font scale & display configuration",
-        "android.permission.GET_APP_OPS_STATS" to "Audit & govern hidden AppOps permissions",
-        "android.permission.BATTERY_STATS" to "Read kernel/framework wake-lock & battery attribution",
-        Manifest.permission.WRITE_SETTINGS to "Write system display, audio & timeout settings",
-        Manifest.permission.SYSTEM_ALERT_WINDOW to "Draw overlays, terminal floats & quick popups",
-        "android.permission.POST_NOTIFICATIONS" to "Display watchdog, monitor & pairing alerts"
+        Manifest.permission.CHANGE_CONFIGURATION to "Modify locale, font scale and display configuration",
+        "android.permission.GET_APP_OPS_STATS" to "Audit and govern hidden AppOps permissions",
+        "android.permission.BATTERY_STATS" to "Read kernel/framework wake-lock and battery attribution",
+        Manifest.permission.WRITE_SETTINGS to "Write system display, audio and timeout settings",
+        Manifest.permission.SYSTEM_ALERT_WINDOW to "Draw overlays, terminal floats and quick popups",
+        "android.permission.POST_NOTIFICATIONS" to "Display watchdog, monitor and pairing alerts"
     )
 
     /**
@@ -150,25 +150,25 @@ object AuthorityEngine {
             EscalationMethod(
                 AuthorityActionType.MAX_OUT_SHELL,
                 "Full Shell MAX+ Pipeline",
-                "Runs all safe shell grants, AppOps, Phantom Killer unlock, Hidden API & Priority Boost",
+                "Runs all safe shell grants, AppOps, Phantom Killer unlock, Hidden API and Priority Boost",
                 "+MAX"
             ),
             EscalationMethod(
                 AuthorityActionType.START_SHIZUKU_BG,
                 "Wireless ADB Background Elevation",
-                "Auto-discovers mDNS Wireless Debugging port & starts Shizuku daemon in background",
+                "Auto-discovers mDNS Wireless Debugging port and starts Shizuku daemon in background",
                 "UID 2000"
             ),
             EscalationMethod(
                 AuthorityActionType.GRANT_ALL_PROTECTED_PERMS,
                 "Protected Permissions Bundle (`pm grant`)",
-                "Grants WRITE_SECURE_SETTINGS, DUMP, READ_LOGS, PACKAGE_USAGE_STATS, GET_APP_OPS_STATS & more",
+                "Grants WRITE_SECURE_SETTINGS, DUMP, READ_LOGS, PACKAGE_USAGE_STATS, GET_APP_OPS_STATS and more",
                 "+18 pts"
             ),
             EscalationMethod(
                 AuthorityActionType.APPOPS_SUPER_UNLOCK,
                 "AppOps Super-Unlock (Safe Suite)",
-                "Allows background execution, overlays, exact alarms, usage stats & silent APK install ops",
+                "Allows background execution, overlays, exact alarms, usage stats and silent APK install ops",
                 "+8 pts"
             ),
             EscalationMethod(
@@ -179,8 +179,8 @@ object AuthorityEngine {
             ),
             EscalationMethod(
                 AuthorityActionType.BOOST_PRIORITY,
-                "System Survival & Scheduler Priority Lock",
-                "Exempts from Doze, NetPolicy Data Saver, Low Power Standby & locks Active bucket",
+                "System Survival and Scheduler Priority Lock",
+                "Exempts from Doze, NetPolicy Data Saver, Low Power Standby and locks Active bucket",
                 "+9 pts"
             )
         )
@@ -189,7 +189,7 @@ object AuthorityEngine {
                 EscalationMethod(
                     AuthorityActionType.ROOT_SU_ESCALATE,
                     "Root (`su`) Daemon Elevation -> UID 0",
-                    "Restarts Shizuku server via root shell for kernel sysctl, OOM -900 & full netfilter authority",
+                    "Restarts Shizuku server via root shell for kernel sysctl, OOM -900 and full netfilter authority",
                     "UID 0"
                 )
             )
@@ -261,7 +261,7 @@ object AuthorityEngine {
                 """.trimIndent()
                 val res = ShizukuShell.exec(cmd, timeoutMs = 12_000L)
                 DiagnosticsLogStore.record(TAG, "UNLOCK_HIDDEN_APIS_AND_ADB exit=${res.exitCode}")
-                res.isSuccess to "Unlocked @hide APIs, disabled ADB 7-day expiry & lifted Phantom Process cap"
+                res.isSuccess to "Unlocked @hide APIs, disabled ADB 7-day expiry and lifted Phantom Process cap"
             }
 
             AuthorityActionType.BOOST_PRIORITY -> {
@@ -488,21 +488,21 @@ object AuthorityEngine {
             listOf(
                 AuthorityEntry(
                     kind = AuthorityItemKind.POLICY_STATUS,
-                    title = "Process UID & SELinux Context",
+                    title = "Process UID and SELinux Context",
                     badge = if (isRoot) "UID 0 (ROOT)" else if (running) "UID $shizukuUid (SHELL)" else "SANDBOX ($myUid)",
                     detail = "SELinux: $selinux\nEffective Caps (CapEff): 0x$capEff\nDevice Profile: ${profile.shortBadge}",
                     tierTag = "Kernel Identity"
                 ),
                 AuthorityEntry(
                     kind = AuthorityItemKind.POLICY_STATUS,
-                    title = "Device Owner & Enterprise Policy",
+                    title = "Device Owner and Enterprise Policy",
                     badge = if (isDeviceOwnerSelf) "SELF OWNER" else if (deviceOwner == "None") "UNMANAGED" else "MANAGED",
                     detail = "Device Owner: $deviceOwner\nActive Device Admins: $adminCount · User Restrictions Active: $restrictionCount",
                     tierTag = "DPM / MDM"
                 ),
                 AuthorityEntry(
                     kind = AuthorityItemKind.POLICY_STATUS,
-                    title = "Verified Boot & Bootloader Hardware Lock",
+                    title = "Verified Boot and Bootloader Hardware Lock",
                     badge = when {
                         flashLocked == "0" -> "UNLOCKED"
                         flashLocked == "1" -> "LOCKED"
@@ -515,10 +515,10 @@ object AuthorityEngine {
                 ),
                 AuthorityEntry(
                     kind = AuthorityItemKind.POLICY_STATUS,
-                    title = "Hidden API, ADB Expiry & Survival Priority",
+                    title = "Hidden API, ADB Expiry and Survival Priority",
                     badge = if (priorityBoosted && phantomOk && hiddenApiUnlocked) "HIGH PRIORITY" else "STANDARD",
                     detail = "Bucket: $standbyBucket · Doze Exempt: $dozeExempt · NetPolicy: $netpolExempt · HiddenAPI: $hiddenApiUnlocked · ADB Expiry Off: $adbExpiryOk · Phantom Unlimited: $phantomOk",
-                    tierTag = "Scheduler & Runtime",
+                    tierTag = "Scheduler and Runtime",
                     actionType = if (running && (!priorityBoosted || !hiddenApiUnlocked || !phantomOk)) AuthorityActionType.UNLOCK_HIDDEN_APIS_AND_ADB else AuthorityActionType.NONE,
                     actionLabel = if (running && (!priorityBoosted || !hiddenApiUnlocked || !phantomOk)) "Unlock Runtime" else ""
                 )
@@ -576,7 +576,7 @@ object AuthorityEngine {
         list.add(
             AuthorityEntry(
                 kind = AuthorityItemKind.CAN_DO,
-                title = "Inspect Hardware, Build & Local Package Inventory",
+                title = "Inspect Hardware, Build and Local Package Inventory",
                 badge = "ALWAYS",
                 detail = "Can read device model, Pixel/Tensor form factor, foldable hinge support, installed packages, and run offline diagnostics even without Shizuku.",
                 tierTag = "App Sandbox ($grantedPerms grants)"
@@ -587,7 +587,7 @@ object AuthorityEngine {
             list.add(
                 AuthorityEntry(
                     kind = AuthorityItemKind.CAN_DO,
-                    title = "Direct Global & Secure Settings Mutation",
+                    title = "Direct Global and Secure Settings Mutation",
                     badge = "LOCAL + SHELL",
                     detail = "WRITE_SECURE_SETTINGS is granted: Shizuku Xtra can configure Private DNS (DoT), animation scales, font scale, and privacy flags directly.",
                     tierTag = "Granted Permission"
@@ -600,28 +600,28 @@ object AuthorityEngine {
                 listOf(
                     AuthorityEntry(
                         kind = AuthorityItemKind.CAN_DO,
-                        title = "Firewall, Network Lockdown & AppOps Control",
+                        title = "Firewall, Network Lockdown and AppOps Control",
                         badge = "UID ${if (isRoot) 0 else 2000}",
                         detail = "Can enforce Android netpolicy / connectivity firewall rules, block background/Wi-Fi/cellular data, and enforce AppOps across user apps${if (hasAppOps) " (GET_APP_OPS_STATS granted)" else ""}.",
                         tierTag = "Privileged Service"
                     ),
                     AuthorityEntry(
                         kind = AuthorityItemKind.CAN_DO,
-                        title = "App Freezing, Debloating, ART Compile & Filesystem Map",
+                        title = "App Freezing, Debloating, ART Compile and Filesystem Map",
                         badge = "ACTIVE",
-                        detail = "Can suspend/disable bloatware, force-stop background apps, browse `/Android/data` & `/Android/obb` via uid 2000, capture lossless diagnostics, and trigger ART AOT compilation.",
-                        tierTag = "PackageManager & Shell"
+                        detail = "Can suspend/disable bloatware, force-stop background apps, browse `/Android/data` and `/Android/obb` via uid 2000, capture lossless diagnostics, and trigger ART AOT compilation.",
+                        tierTag = "PackageManager and Shell"
                     ),
                     AuthorityEntry(
                         kind = AuthorityItemKind.CAN_DO,
-                        title = "OS Privacy, Sensor Kill-Switches & Intent Sniffer",
+                        title = "OS Privacy, Sensor Kill-Switches and Intent Sniffer",
                         badge = "ACTIVE",
-                        detail = "Can mute OS-wide microphone/camera sensors, inspect live foreground intents & wakeup alarms, set UserManager restrictions, and adjust WM density/size.",
+                        detail = "Can mute OS-wide microphone/camera sensors, inspect live foreground intents and wakeup alarms, set UserManager restrictions, and adjust WM density/size.",
                         tierTag = "Framework Services"
                     ),
                     AuthorityEntry(
                         kind = AuthorityItemKind.CAN_DO,
-                        title = "Shizuku API Relay, Terminal (`rish`) & Automation",
+                        title = "Shizuku API Relay, Terminal (`rish`) and Automation",
                         badge = "ACTIVE",
                         detail = "Can grant Shizuku Binder access to external apps, run multi-tab interactive terminal commands (`shz-*` toolkit), and execute trigger-based automation scripts.",
                         tierTag = "Infrastructure"
@@ -646,7 +646,7 @@ object AuthorityEngine {
             list.add(
                 AuthorityEntry(
                     kind = AuthorityItemKind.CAN_DO,
-                    title = "Full Root Kernel, iptables/nftables, SELinux & `/data` Control",
+                    title = "Full Root Kernel, iptables/nftables, SELinux and `/data` Control",
                     badge = "ROOT UID 0",
                     detail = "Has uid 0 capabilities: can inject kernel/sysfs/sysctl tunables, enforce raw nftables/iptables firewall rules, adjust `oom_score_adj = -900`, renice daemons, and read/write protected app data.",
                     tierTag = "Root Kernel"
@@ -677,7 +677,7 @@ object AuthorityEngine {
                     kind = AuthorityItemKind.CANNOT_DO,
                     title = "Execute Shell Commands, Firewall, Freezer or Policy Edits",
                     badge = "BLOCKED (OFFLINE)",
-                    detail = "Shizuku daemon is currently offline. Without Binder access to uid 2000 (ADB Shell) or uid 0 (Root), Android's app sandbox blocks cross-app & framework mutations.",
+                    detail = "Shizuku daemon is currently offline. Without Binder access to uid 2000 (ADB Shell) or uid 0 (Root), Android's app sandbox blocks cross-app and framework mutations.",
                     tierTag = "Requires Shizuku",
                     actionType = AuthorityActionType.START_SHIZUKU_BG,
                     actionLabel = "Start Shizuku"
@@ -689,7 +689,7 @@ object AuthorityEngine {
             list.add(
                 AuthorityEntry(
                     kind = AuthorityItemKind.CANNOT_DO,
-                    title = "Unrestricted Survival & Full Local Permission Grants",
+                    title = "Unrestricted Survival and Full Local Permission Grants",
                     badge = "PARTIAL SHELL",
                     detail = "Missing ${totalPermsCount - grantedPermsCount} grantable permissions, Doze whitelist=$dozeExempt, or Phantom Killer unlimited=$phantomOk. Android may kill long-running terminal/automation shells.",
                     tierTag = "Fixable via Shell MAX+",
@@ -709,7 +709,7 @@ object AuthorityEngine {
                 listOf(
                     AuthorityEntry(
                         kind = AuthorityItemKind.CANNOT_DO,
-                        title = "Kernel sysctl/sysfs Writes, OOM (-900) & Raw iptables/nftables",
+                        title = "Kernel sysctl/sysfs Writes, OOM (-900) and Raw iptables/nftables",
                         badge = "REQUIRES ROOT",
                         detail = "$reason Cannot directly write `/proc/sys/*`, `/sys/devices/*`, `oom_score_adj`, or raw netfilter chains.",
                         tierTag = "Requires UID 0",
@@ -718,7 +718,7 @@ object AuthorityEngine {
                     ),
                     AuthorityEntry(
                         kind = AuthorityItemKind.CANNOT_DO,
-                        title = "Direct `/data/data/<pkg>` Access & System Partition Modification",
+                        title = "Direct `/data/data/<pkg>` Access and System Partition Modification",
                         badge = "REQUIRES ROOT",
                         detail = "Cannot inspect private app databases inside `/data/data` or remount `/system`/`/vendor` read-write (requires uid 0 + unlocked dm-verity/overlayfs).",
                         tierTag = "Requires UID 0"
@@ -792,7 +792,7 @@ object AuthorityEngine {
         steps.add(
             AuthorityEntry(
                 kind = AuthorityItemKind.UPGRADE_STEP,
-                title = "2. Protected Permissions & AppOps Super-Unlock",
+                title = "2. Protected Permissions and AppOps Super-Unlock",
                 badge = if (grantedPermsCount >= totalPermsCount - 1) "GRANTED" else "AVAILABLE",
                 detail = "Grants all $totalPermsCount shell-grantable permissions plus ${SAFE_SUPER_APPOPS.size} elevated AppOps (background, overlay, exact alarms, usage stats, silent install).",
                 tierTag = "Method 2 (+18 pts)",
@@ -805,7 +805,7 @@ object AuthorityEngine {
         steps.add(
             AuthorityEntry(
                 kind = AuthorityItemKind.UPGRADE_STEP,
-                title = "3. Hidden API Policy, ADB Never-Expire & Phantom Killer Bypass",
+                title = "3. Hidden API Policy, ADB Never-Expire and Phantom Killer Bypass",
                 badge = if (runtimeUnlocked) "UNLOCKED" else "AVAILABLE",
                 detail = "Sets `hidden_api_policy=1`, disables 7-day Wireless ADB auth revocation (`adb_allowed_connection_time=0`), and lifts Android's 32-process Phantom Process Killer.",
                 tierTag = "Method 3 (+11 pts)",
@@ -817,7 +817,7 @@ object AuthorityEngine {
         steps.add(
             AuthorityEntry(
                 kind = AuthorityItemKind.UPGRADE_STEP,
-                title = "4. Lock System Priority, Active Bucket & NetPolicy Exemption",
+                title = "4. Lock System Priority, Active Bucket and NetPolicy Exemption",
                 badge = if (priorityBoosted) "BOOSTED" else "AVAILABLE",
                 detail = "Exempts Shizuku Xtra from Doze, Data Saver / Restrict-Background netpolicy, Low Power Standby, and boosts `oom_score_adj` / `renice` if rooted.",
                 tierTag = "Method 4 (+9 pts)",

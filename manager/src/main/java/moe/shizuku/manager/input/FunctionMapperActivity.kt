@@ -206,7 +206,7 @@ class FunctionMapperActivity : AppBarActivity() {
             bindings = loaded
             val activeOverrides = bindings.count { it.currentValue.isNotBlank() }
             statusSummary.text =
-                "${bindings.size} hardware & system function bindings · $activeOverrides active values · ${slots.size} custom F-slots."
+                "${bindings.size} hardware and system function bindings · $activeOverrides active values · ${slots.size} custom F-slots."
             renderBindings()
         }
     }

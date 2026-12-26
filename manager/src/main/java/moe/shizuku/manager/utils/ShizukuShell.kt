@@ -64,17 +64,28 @@ object ShizukuShell {
     suspend fun execBypassingKillSwitch(
         command: String,
         timeoutMs: Long = ShizukuSettings.getShellTimeoutMs()
-    ): ShellResult = execWithInputInternal(command, null, timeoutMs, bypassKillSwitch = true)
+    ): ShellResult = execWithInputInternal(command, null, null, timeoutMs, bypassKillSwitch = true)
 
     suspend fun execWithInput(
         command: String,
         input: ByteArray?,
         timeoutMs: Long = ShizukuSettings.getShellTimeoutMs()
-    ): ShellResult = execWithInputInternal(command, input, timeoutMs, bypassKillSwitch = false)
+    ): ShellResult = execWithInputInternal(command, input, null, timeoutMs, bypassKillSwitch = false)
+
+    /**
+     * Streams a local [File] directly into the remote shell process's stdin over Shizuku Binder.
+     * Immune to Android 11+ Scoped Storage / FUSE / SELinux read restrictions on app cache paths.
+     */
+    suspend fun execWithFileInput(
+        command: String,
+        inputFile: java.io.File,
+        timeoutMs: Long = 120_000L
+    ): ShellResult = execWithInputInternal(command, null, inputFile, timeoutMs, bypassKillSwitch = false)
 
     private suspend fun execWithInputInternal(
         command: String,
         input: ByteArray?,
+        inputFile: java.io.File?,
         timeoutMs: Long,
         bypassKillSwitch: Boolean
     ): ShellResult = withContext(Dispatchers.IO) {
@@ -105,7 +116,17 @@ object ShizukuShell {
 
             val writeDeferred = ioScope.async {
                 ParcelFileDescriptor.AutoCloseOutputStream(outPfd).use { out ->
-                    if (input != null && input.isNotEmpty()) {
+                    if (inputFile != null && inputFile.exists()) {
+                        inputFile.inputStream().use { fis ->
+                            val buf = ByteArray(64 * 1024)
+                            while (true) {
+                                val n = fis.read(buf)
+                                if (n < 0) break
+                                out.write(buf, 0, n)
+                            }
+                        }
+                        out.flush()
+                    } else if (input != null && input.isNotEmpty()) {
                         out.write(input)
                         out.flush()
                     }

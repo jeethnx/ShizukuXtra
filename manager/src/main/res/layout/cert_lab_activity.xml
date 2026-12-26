@@ -58,7 +58,7 @@
                 style="@style/Widget.Material3.Chip.Filter"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="S/MIME &amp; Doc" />
+                android:text="S/MIME and Doc" />
 
             <com.google.android.material.chip.Chip
                 android:id="@+id/tab_lab_ocsp"
@@ -97,7 +97,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="10dp"
-                app:cardCornerRadius="18dp">
+                app:cardCornerRadius="24dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -116,7 +116,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="CA Authority, CSR &amp; CRL Engine"
+                            android:text="CA Authority, CSR and CRL Engine"
                             android:textAppearance="?attr/textAppearanceTitleMedium"
                             android:textColor="?colorPrimary"
                             android:textStyle="bold" />
@@ -176,7 +176,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="10dp"
-                    app:cardCornerRadius="18dp">
+                    app:cardCornerRadius="24dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -245,7 +245,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="10dp"
-                    app:cardCornerRadius="18dp">
+                    app:cardCornerRadius="24dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -256,7 +256,7 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="X.509 v2 CRL Generator &amp; Chain Verifier"
+                            android:text="X.509 v2 CRL Generator and Chain Verifier"
                             android:textAppearance="?attr/textAppearanceTitleSmall"
                             android:textStyle="bold" />
 
@@ -325,7 +325,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="10dp"
-                    app:cardCornerRadius="18dp">
+                    app:cardCornerRadius="24dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -336,7 +336,7 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Local Loopback HTTPS Server &amp; Handshake Lab"
+                            android:text="Local Loopback HTTPS Server and Handshake Lab"
                             android:textAppearance="?attr/textAppearanceTitleSmall"
                             android:textStyle="bold" />
 
@@ -407,7 +407,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="10dp"
-                    app:cardCornerRadius="18dp">
+                    app:cardCornerRadius="24dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -418,7 +418,7 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Live TLS Peer Certificate &amp; Cipher Inspector"
+                            android:text="Live TLS Peer Certificate and Cipher Inspector"
                             android:textAppearance="?attr/textAppearanceTitleSmall"
                             android:textStyle="bold" />
 
@@ -439,7 +439,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:text="Inspect Peer TLS Chain &amp; Cipher" />
+                            android:text="Inspect Peer TLS Chain and Cipher" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
@@ -457,7 +457,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="10dp"
-                    app:cardCornerRadius="18dp">
+                    app:cardCornerRadius="24dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -468,7 +468,7 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Mutual TLS (mTLS) &amp; Device Identity Verifier"
+                            android:text="Mutual TLS (mTLS) and Device Identity Verifier"
                             android:textAppearance="?attr/textAppearanceTitleSmall"
                             android:textStyle="bold" />
 
@@ -527,7 +527,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="10dp"
-                    app:cardCornerRadius="18dp">
+                    app:cardCornerRadius="24dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -606,7 +606,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="10dp"
-                    app:cardCornerRadius="18dp">
+                    app:cardCornerRadius="24dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -617,7 +617,7 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="S/MIME Message Encryption &amp; Document Signing"
+                            android:text="S/MIME Message Encryption and Document Signing"
                             android:textAppearance="?attr/textAppearanceTitleSmall"
                             android:textStyle="bold" />
 
@@ -671,7 +671,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="10dp"
-                    app:cardCornerRadius="18dp">
+                    app:cardCornerRadius="24dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -682,7 +682,7 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="RFC 3161 Timestamp Authority &amp; OCSP Responder"
+                            android:text="RFC 3161 Timestamp Authority and OCSP Responder"
                             android:textAppearance="?attr/textAppearanceTitleSmall"
                             android:textStyle="bold" />
 
@@ -720,7 +720,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:text="Issue Signed Timestamp &amp; OCSP Response" />
+                            android:text="Issue Signed Timestamp and OCSP Response" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
@@ -730,7 +730,7 @@
                 style="?attr/materialCardViewFilledStyle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                app:cardCornerRadius="18dp">
+                app:cardCornerRadius="24dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
