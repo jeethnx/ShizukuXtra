@@ -538,6 +538,26 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
             true
         }
 
+        // XtraSpace floating bubble edge selector (Left / Right / Bottom swipe-up)
+        val bubbleEdgePref = findPreference<Preference>("xtraspace_bubble_edge")
+        bubbleEdgePref?.summary = moe.shizuku.manager.cloner.AppSpaceEngine.getBubbleEdge().label
+        bubbleEdgePref?.setOnPreferenceClickListener {
+            val ctx = context ?: return@setOnPreferenceClickListener false
+            val edges = moe.shizuku.manager.cloner.AppSpaceEngine.BubbleEdge.entries
+            val curIdx = edges.indexOf(moe.shizuku.manager.cloner.AppSpaceEngine.getBubbleEdge()).coerceAtLeast(0)
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+                .setTitle("XtraSpace Bubble Edge")
+                .setSingleChoiceItems(edges.map { it.label }.toTypedArray(), curIdx) { dlg, which ->
+                    val chosen = edges[which]
+                    moe.shizuku.manager.cloner.AppSpaceEngine.setBubbleEdge(ctx.applicationContext, chosen)
+                    bubbleEdgePref.summary = chosen.label
+                    dlg.dismiss()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+            true
+        }
+
         // About entry — tapping opens AboutActivity (5-tapping the About header card switches Standard <-> Xtra)
         val openAboutPref = findPreference<Preference>("action_open_about")
         val isStdInit = moe.shizuku.manager.app.AppExperienceController.isEffectiveStandardMode()

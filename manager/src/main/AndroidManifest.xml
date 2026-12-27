@@ -25,6 +25,7 @@
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <uses-permission
         android:name="android.permission.WRITE_SECURE_SETTINGS"
@@ -446,8 +447,15 @@
             android:label="@string/home_freezer_title" />
         <activity
             android:name=".cloner.AppSpaceActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|density|uiMode"
             android:label="@string/home_duplicate_space_title"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".cloner.XtraSpaceTilePickerActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:theme="@style/Theme.Material3.DayNight.NoActionBar"
+            android:taskAffinity="" />
         <activity
             android:name=".appops.AppOpsManagerActivity"
             android:label="@string/home_appops_title" />
@@ -777,6 +785,62 @@
             android:exported="true"
             android:icon="@drawable/ic_qs_watchdog_24"
             android:label="@string/qs_tile_watchdog"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".cloner.XtraSpaceBubbleService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Floating XtraSpace quick-switcher bubble for open cloned app tabs" />
+        </service>
+
+        <service
+            android:name=".cloner.XtraSpaceNotificationListener"
+            android:exported="true"
+            android:label="XtraSpace Private Notifications"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <receiver
+            android:name=".cloner.XtraSpaceNotifActionReceiver"
+            android:exported="false" />
+
+        <service
+            android:name=".tiles.XtraSpaceTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_app_space_24"
+            android:label="XtraSpace"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".tiles.XtraSpaceSlot1TileService"
+            android:exported="true"
+            android:icon="@drawable/ic_app_space_24"
+            android:label="Xtra Slot 1"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".tiles.XtraSpaceSlot2TileService"
+            android:exported="true"
+            android:icon="@drawable/ic_app_space_24"
+            android:label="Xtra Slot 2"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

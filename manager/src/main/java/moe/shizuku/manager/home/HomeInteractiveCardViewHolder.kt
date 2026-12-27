@@ -198,6 +198,7 @@ class HomeInteractiveCardViewHolder(
     }
 
     private var bindJob: Job? = null
+    private var topLeftBellBadge: android.widget.FrameLayout? = null
     private val defaultIconTint: ColorStateList? = ImageViewCompat.getImageTintList(binding.icon)
     private val defaultBgTint: ColorStateList? = ViewCompat.getBackgroundTintList(binding.icon)
     private val defaultIconPadPx: Int = (8 * itemView.resources.displayMetrics.density).toInt()
@@ -300,6 +301,7 @@ class HomeInteractiveCardViewHolder(
         stopSleepZzzAnimation()
         binding.cardSleepIndicator.visibility = View.GONE
         binding.cardSleepIndicator.setOnClickListener(null)
+        topLeftBellBadge?.visibility = View.GONE
 
         if (ShizukuSettings.isEmergencyKillSwitchActive()) {
             root.isEnabled = true
@@ -795,12 +797,46 @@ class HomeInteractiveCardViewHolder(
         }
 
         applySleepUi(AppSpaceEngine.isCachedSpaceSleeping())
+        applyTopLeftBellBadge()
 
         bindJob = scope.launch {
             val sleeping = AppSpaceEngine.syncSpaceSleepState()
             if (data === bound) {
                 applySleepUi(sleeping)
+                applyTopLeftBellBadge()
             }
+        }
+    }
+
+    /**
+     * Shows the red circle bell alert badge on the TOP-LEFT corner of the XtraSpace home card,
+     * visible ONLY when at least one cloned app has a waiting notification.
+     */
+    private fun applyTopLeftBellBadge() {
+        val cardView = root as? com.google.android.material.card.MaterialCardView ?: return
+        val hasPending = AppSpaceEngine.getPendingNotificationPackages().isNotEmpty()
+        if (hasPending) {
+            if (topLeftBellBadge == null) {
+                val d = root.resources.displayMetrics.density
+                val badge = moe.shizuku.manager.cloner.XtraSpaceNotificationListener
+                    .createRedBellBadgeView(root.context, sizeDp = 22)
+                badge.layoutParams = android.widget.FrameLayout.LayoutParams(
+                    (22 * d).toInt(),
+                    (22 * d).toInt(),
+                    android.view.Gravity.TOP or android.view.Gravity.START
+                ).apply {
+                    val m = (-4 * d).toInt()
+                    setMargins(m, m, 0, 0)
+                }
+                cardView.clipToPadding = false
+                cardView.clipChildren = false
+                // MaterialCardView extends FrameLayout, so adding with TOP|START puts it directly in the top-left corner!
+                cardView.addView(badge)
+                topLeftBellBadge = badge
+            }
+            topLeftBellBadge?.visibility = View.VISIBLE
+        } else {
+            topLeftBellBadge?.visibility = View.GONE
         }
     }
 

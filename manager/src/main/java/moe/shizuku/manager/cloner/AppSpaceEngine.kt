@@ -72,7 +72,33 @@ object AppSpaceEngine {
     private const val PREF_SPACE_SLEEPING = "app_space_sleeping_cached"
     private const val PREF_CLONE_MODE = "app_space_clone_mode"
     private const val PREF_SHOW_IN_DRAWER = "app_space_show_in_drawer"
+    private const val PREF_INTRO_DISMISSED = "app_space_intro_dismissed_v1"
+    private const val PREF_OPEN_SESSIONS = "app_space_open_sessions_v1"
+    private const val PREF_LAUNCH_COUNT_PREFIX = "app_space_launch_cnt_"
+    private const val PREF_LAST_LAUNCH_PREFIX = "app_space_last_launch_"
+    private const val PREF_DECOY_ENABLED = "app_space_decoy_enabled"
+    private const val PREF_REAL_PIN_HASH = "app_space_real_pin_hash"
+    private const val PREF_DECOY_PIN_HASH = "app_space_decoy_pin_hash"
+    private const val PREF_AUTO_SLEEP_ENABLED = "app_space_auto_sleep_enabled"
+    private const val PREF_AUTO_SLEEP_MINUTES = "app_space_auto_sleep_minutes"
+    private const val PREF_BUBBLE_ENABLED = "app_space_bubble_enabled"
+    private const val PREF_BUBBLE_EDGE = "app_space_bubble_edge"
+    private const val PREF_BUBBLE_EDGE_FRAC = "app_space_bubble_edge_frac"
+    private const val PREF_FAKE_CRASH_COVER = "app_space_fake_crash_cover"
+    private const val PREF_MOVED_DISABLED_MAIN = "app_space_moved_disabled_main"
+    private const val PREF_PRIVATE_NOTIF_ENABLED = "app_space_private_notif_enabled"
+    private const val PREF_CLONE_NOTIF_POLICY_PREFIX = "app_space_notif_policy_"
+    private const val PREF_CLONE_NOTIF_TMPL_PREFIX = "app_space_notif_tmpl_"
+    private const val PREF_CLONE_ALERT_PATTERN_PREFIX = "app_space_alert_pat_"
+    private const val PREF_PENDING_NOTIF_PKGS = "app_space_pending_notif_pkgs"
+    private const val PREF_TILE_SLOT_PREFIX = "app_space_tile_slot_"
+
+    const val ACTION_PENDING_NOTIF_CHANGED = "moe.shizuku.manager.cloner.ACTION_PENDING_NOTIF_CHANGED"
+    const val ACTION_BUBBLE_SETTINGS_CHANGED = "moe.shizuku.manager.cloner.ACTION_BUBBLE_SETTINGS_CHANGED"
     private const val SPACE_NAME = "XtraSpace"
+
+    private const val FLAGS_NEW_DOCUMENT_CARD =
+        Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NEW_DOCUMENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK
 
     private const val CLONE_KEYSTORE_FILE = "xtra_clone_key.bks"
     private const val CLONE_KEY_ALIAS = "xtra_clone"
@@ -149,6 +175,37 @@ object AppSpaceEngine {
         val detail: String = ""
     )
 
+    enum class CloneFeasibilityTier {
+        /** Full customization (re-signed xtra.<pkg> on User 0 with custom Icon Studio badge & colors) is feasible. */
+        FULL_CUSTOM_FEASIBLE,
+        /** App likely enforces Play Integrity, strict signature checks, or GMS/push binding — keep intact in XtraSpace only. */
+        COMPLICATED_INTEGRITY,
+        /** Banking, wallet, payment, or critical auth app — blocked from cloning entirely. */
+        BLOCKED_BANKING
+    }
+
+    data class CloneFeasibilityReport(
+        val tier: CloneFeasibilityTier,
+        val packageName: String,
+        val label: String,
+        val reasons: List<String> = emptyList(),
+        val isSplitApk: Boolean = false
+    )
+
+    data class StandaloneCloneRecord(
+        val clonePackage: String,
+        val userId: Int
+    )
+
+    data class OpenAppSession(
+        val packageName: String,
+        val label: String,
+        val userId: Int,
+        val isStandalone: Boolean,
+        val launchedAtMs: Long,
+        val inFreeform: Boolean = false
+    )
+
     data class ApkInspectResult(
         val ok: Boolean,
         val packageName: String,
@@ -219,15 +276,509 @@ object AppSpaceEngine {
         ShizukuSettings.getPreferences()?.edit()?.putBoolean(PREF_SPACE_SLEEPING, sleeping)?.apply()
     }
 
+    enum class PinVerifyResult {
+        REAL,
+        DECOY,
+        INVALID
+    }
+
+    // ---- Decoy PIN (SHA-256 salted hashes — never stored in plaintext) ----
+
+    private fun hashPin(salt: String, pin: String): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        val bytes = digest.digest("xtra:$salt:$pin".toByteArray(Charsets.UTF_8))
+        return bytes.joinToString("") { "%02x".format(it) }
+    }
+
+    fun isDecoyPinEnabled(): Boolean =
+        ShizukuSettings.getPreferences()?.getBoolean(PREF_DECOY_ENABLED, false) ?: false
+
+    fun setDecoyPinEnabled(enabled: Boolean) {
+        ShizukuSettings.getPreferences()?.edit()?.putBoolean(PREF_DECOY_ENABLED, enabled)?.apply()
+    }
+
+    fun hasRealPin(): Boolean =
+        !ShizukuSettings.getPreferences()?.getString(PREF_REAL_PIN_HASH, null).isNullOrBlank()
+
+    fun setRealPin(pin: String) {
+        ShizukuSettings.getPreferences()?.edit()?.putString(PREF_REAL_PIN_HASH, hashPin("real", pin.trim()))?.apply()
+    }
+
+    fun hasDecoyPin(): Boolean =
+        !ShizukuSettings.getPreferences()?.getString(PREF_DECOY_PIN_HASH, null).isNullOrBlank()
+
+    fun setDecoyPin(pin: String) {
+        ShizukuSettings.getPreferences()?.edit()?.putString(PREF_DECOY_PIN_HASH, hashPin("decoy", pin.trim()))?.apply()
+    }
+
+    fun clearPins() {
+        ShizukuSettings.getPreferences()?.edit()
+            ?.remove(PREF_REAL_PIN_HASH)
+            ?.remove(PREF_DECOY_PIN_HASH)
+            ?.putBoolean(PREF_DECOY_ENABLED, false)
+            ?.apply()
+    }
+
+    fun verifyPin(input: String): PinVerifyResult {
+        val trimmed = input.trim()
+        if (trimmed.isEmpty()) return PinVerifyResult.INVALID
+        val prefs = ShizukuSettings.getPreferences() ?: return PinVerifyResult.INVALID
+        val realHash = prefs.getString(PREF_REAL_PIN_HASH, null)
+        val decoyHash = prefs.getString(PREF_DECOY_PIN_HASH, null)
+        return when {
+            !realHash.isNullOrBlank() && hashPin("real", trimmed) == realHash -> PinVerifyResult.REAL
+            isDecoyPinEnabled() && !decoyHash.isNullOrBlank() && hashPin("decoy", trimmed) == decoyHash -> PinVerifyResult.DECOY
+            else -> PinVerifyResult.INVALID
+        }
+    }
+
+    // ---- Auto-Sleep Timer ----
+
+    fun isAutoSleepEnabled(): Boolean =
+        ShizukuSettings.getPreferences()?.getBoolean(PREF_AUTO_SLEEP_ENABLED, false) ?: false
+
+    fun setAutoSleepEnabled(enabled: Boolean) {
+        ShizukuSettings.getPreferences()?.edit()?.putBoolean(PREF_AUTO_SLEEP_ENABLED, enabled)?.apply()
+    }
+
+    fun getAutoSleepMinutes(): Int =
+        (ShizukuSettings.getPreferences()?.getInt(PREF_AUTO_SLEEP_MINUTES, 15) ?: 15).coerceIn(5, 60)
+
+    fun setAutoSleepMinutes(minutes: Int) {
+        ShizukuSettings.getPreferences()?.edit()?.putInt(PREF_AUTO_SLEEP_MINUTES, minutes.coerceIn(5, 60))?.apply()
+    }
+
+    enum class BubbleEdge(val id: String, val label: String) {
+        LEFT("left", "Left edge"),
+        RIGHT("right", "Right edge"),
+        BOTTOM("bottom", "Bottom edge (swipe up)");
+
+        companion object {
+            fun fromId(id: String?): BubbleEdge =
+                entries.firstOrNull { it.id == id } ?: RIGHT
+        }
+    }
+
+    // ---- Floating Glass Bubble ----
+
+    fun isFloatingBubbleEnabled(): Boolean =
+        ShizukuSettings.getPreferences()?.getBoolean(PREF_BUBBLE_ENABLED, true) ?: true
+
+    fun setFloatingBubbleEnabled(enabled: Boolean) {
+        ShizukuSettings.getPreferences()?.edit()?.putBoolean(PREF_BUBBLE_ENABLED, enabled)?.apply()
+    }
+
+    fun getBubbleEdge(): BubbleEdge =
+        BubbleEdge.fromId(ShizukuSettings.getPreferences()?.getString(PREF_BUBBLE_EDGE, BubbleEdge.RIGHT.id))
+
+    fun setBubbleEdge(context: Context?, edge: BubbleEdge) {
+        ShizukuSettings.getPreferences()?.edit()?.putString(PREF_BUBBLE_EDGE, edge.id)?.apply()
+        context?.sendBroadcast(Intent(ACTION_BUBBLE_SETTINGS_CHANGED).setPackage(context.packageName))
+    }
+
+    fun getBubbleEdgeFraction(): Float {
+        val defaultFrac = if (getBubbleEdge() == BubbleEdge.BOTTOM) 0.5f else 0.34f
+        return (ShizukuSettings.getPreferences()?.getFloat(PREF_BUBBLE_EDGE_FRAC, defaultFrac) ?: defaultFrac)
+            .coerceIn(0.08f, 0.90f)
+    }
+
+    fun setBubbleEdgeFraction(fraction: Float) {
+        ShizukuSettings.getPreferences()?.edit()?.putFloat(PREF_BUBBLE_EDGE_FRAC, fraction.coerceIn(0.08f, 0.90f))?.apply()
+    }
+
+    // ---- Fake Crash Cover ----
+
+    enum class CloneNotifPolicy(val id: String, val label: String, val badge: String) {
+        NORMAL("normal", "Normal", "NORMAL"),
+        PRIVATE_MASK("private_mask", "Private Mask", "PRIVATE"),
+        SILENT("silent", "Silenced", "SILENCED"),
+        CUSTOM("custom", "Custom Notification", "CUSTOM");
+
+        companion object {
+            fun fromId(id: String?): CloneNotifPolicy =
+                entries.firstOrNull { it.id == id } ?: NORMAL
+        }
+    }
+
+    enum class CloneAlertPattern(val id: String, val label: String, val timings: LongArray) {
+        DEFAULT("default", "Default", longArrayOf()),
+        GENTLE("gentle", "Gentle (1 tap)", longArrayOf(0, 70)),
+        DOUBLE("double", "Double Tap", longArrayOf(0, 60, 80, 60)),
+        TRIPLE("triple", "Triple Pulse", longArrayOf(0, 45, 70, 45, 70, 45)),
+        LONG("long", "Long Buzz", longArrayOf(0, 260)),
+        SILENT("silent", "Silent (No buzz)", longArrayOf());
+
+        companion object {
+            fun fromId(id: String?): CloneAlertPattern =
+                entries.firstOrNull { it.id == id } ?: DEFAULT
+        }
+    }
+
+    fun getCloneAlertPattern(originalPkg: String): CloneAlertPattern =
+        CloneAlertPattern.fromId(
+            ShizukuSettings.getPreferences()?.getString("$PREF_CLONE_ALERT_PATTERN_PREFIX$originalPkg", null)
+        )
+
+    fun setCloneAlertPattern(originalPkg: String, pattern: CloneAlertPattern) {
+        ShizukuSettings.getPreferences()?.edit()
+            ?.putString("$PREF_CLONE_ALERT_PATTERN_PREFIX$originalPkg", pattern.id)
+            ?.apply()
+    }
+
+    fun getPendingNotificationPackages(): Set<String> {
+        val raw = ShizukuSettings.getPreferences()?.getString(PREF_PENDING_NOTIF_PKGS, null) ?: return emptySet()
+        return try {
+            val arr = JSONArray(raw)
+            buildSet { for (i in 0 until arr.length()) add(arr.getString(i)) }
+        } catch (_: Throwable) {
+            emptySet()
+        }
+    }
+
+    fun hasPendingNotification(originalPkg: String): Boolean =
+        originalPkg in getPendingNotificationPackages()
+
+    fun setPendingNotification(context: Context?, originalPkg: String, pending: Boolean) {
+        val current = getPendingNotificationPackages().toMutableSet()
+        val changed = if (pending) current.add(originalPkg) else current.remove(originalPkg)
+        if (!changed) return
+        val arr = JSONArray()
+        current.sorted().forEach { arr.put(it) }
+        ShizukuSettings.getPreferences()?.edit()?.putString(PREF_PENDING_NOTIF_PKGS, arr.toString())?.apply()
+        context?.sendBroadcast(Intent(ACTION_PENDING_NOTIF_CHANGED).setPackage(context.packageName))
+    }
+
+    data class CloneNotifTemplate(
+        val title: String,
+        val body: String,
+        val subText: String = "",
+        val silent: Boolean = false
+    )
+
+    // ---- XtraSpace Private & Custom Notifications ----
+
+    fun isPrivateNotifEnabled(): Boolean =
+        ShizukuSettings.getPreferences()?.getBoolean(PREF_PRIVATE_NOTIF_ENABLED, false) ?: false
+
+    fun setPrivateNotifEnabled(enabled: Boolean) {
+        ShizukuSettings.getPreferences()?.edit()?.putBoolean(PREF_PRIVATE_NOTIF_ENABLED, enabled)?.apply()
+    }
+
+    fun getCloneNotifPolicy(originalPkg: String): CloneNotifPolicy {
+        val raw = ShizukuSettings.getPreferences()?.getString("$PREF_CLONE_NOTIF_POLICY_PREFIX$originalPkg", null)
+        if (raw.isNullOrBlank()) {
+            return if (isPrivateNotifEnabled()) CloneNotifPolicy.PRIVATE_MASK else CloneNotifPolicy.NORMAL
+        }
+        return CloneNotifPolicy.fromId(raw)
+    }
+
+    fun setCloneNotifPolicy(originalPkg: String, policy: CloneNotifPolicy) {
+        ShizukuSettings.getPreferences()?.edit()
+            ?.putString("$PREF_CLONE_NOTIF_POLICY_PREFIX$originalPkg", policy.id)
+            ?.apply()
+    }
+
+    fun getCustomNotifTemplate(originalPkg: String): CloneNotifTemplate? {
+        val raw = ShizukuSettings.getPreferences()?.getString("$PREF_CLONE_NOTIF_TMPL_PREFIX$originalPkg", null) ?: return null
+        return runCatching {
+            val o = JSONObject(raw)
+            CloneNotifTemplate(
+                title = o.optString("title", ""),
+                body = o.optString("body", ""),
+                subText = o.optString("subText", ""),
+                silent = o.optBoolean("silent", false)
+            )
+        }.getOrNull()
+    }
+
+    fun setCustomNotifTemplate(originalPkg: String, template: CloneNotifTemplate?) {
+        val editor = ShizukuSettings.getPreferences()?.edit() ?: return
+        if (template == null) {
+            editor.remove("$PREF_CLONE_NOTIF_TMPL_PREFIX$originalPkg")
+        } else {
+            val json = JSONObject()
+                .put("title", template.title)
+                .put("body", template.body)
+                .put("subText", template.subText)
+                .put("silent", template.silent)
+            editor.putString("$PREF_CLONE_NOTIF_TMPL_PREFIX$originalPkg", json.toString())
+        }
+        editor.apply()
+    }
+
+    /**
+     * Resolves an incoming notification's package name back to its XtraSpace original package key.
+     */
+    fun matchClonedAppForNotification(notifPkg: String): String? {
+        val standaloneRecords = getStandaloneCloneRecords()
+        standaloneRecords.entries.firstOrNull { it.value.clonePackage == notifPkg }?.let { return it.key }
+        if (notifPkg in getClonedPackages()) return notifPkg
+        if (notifPkg.startsWith("xtra.")) {
+            val stripped = notifPkg.removePrefix("xtra.")
+            if (stripped in standaloneRecords) return stripped
+        }
+        return null
+    }
+
+    /**
+     * Applies OS-level silent restriction via Shizuku so silenced clones stay quiet even
+     * without Notification Access enabled.
+     */
+    suspend fun applyNotificationSilenceViaShell(
+        originalPkg: String,
+        userId: Int,
+        isStandalone: Boolean,
+        silence: Boolean
+    ): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val targetPkg = if (isStandalone) {
+            getClonePackageForStandalone(originalPkg) ?: "xtra.$originalPkg"
+        } else {
+            originalPkg
+        }
+        val uid = if (isStandalone) getStandaloneCloneUserId(originalPkg) else userId
+        if (!PKG_NAME_REGEX.matches(targetPkg)) return@withContext false to "Invalid package name"
+        if (!ShizukuShell.isAvailable()) {
+            setCloneNotifPolicy(originalPkg, if (silence) CloneNotifPolicy.SILENT else CloneNotifPolicy.NORMAL)
+            return@withContext true to (if (silence) "Silenced (in-app rule)" else "Unsilenced")
+        }
+        val cmd = if (silence) {
+            "pm set-distracting-restriction --user $uid --flag hide-notifications $targetPkg 2>&1"
+        } else {
+            "pm set-distracting-restriction --user $uid $targetPkg 2>&1"
+        }
+        val res = ShizukuShell.exec(cmd, timeoutMs = 8_000L)
+        setCloneNotifPolicy(originalPkg, if (silence) CloneNotifPolicy.SILENT else CloneNotifPolicy.NORMAL)
+        true to (if (silence) "Notifications silenced" else "Notifications restored")
+    }
+
+    fun isFakeCrashCoverEnabled(): Boolean =
+        ShizukuSettings.getPreferences()?.getBoolean(PREF_FAKE_CRASH_COVER, false) ?: false
+
+    fun setFakeCrashCoverEnabled(enabled: Boolean) {
+        ShizukuSettings.getPreferences()?.edit()?.putBoolean(PREF_FAKE_CRASH_COVER, enabled)?.apply()
+    }
+
+    // ---- Moved-to-Private-Space tracking (User 0 disabled packages) ----
+
+    fun getMovedDisabledOnMainPackages(): Set<String> {
+        val raw = ShizukuSettings.getPreferences()?.getString(PREF_MOVED_DISABLED_MAIN, null) ?: return emptySet()
+        return try {
+            val arr = JSONArray(raw)
+            buildSet { for (i in 0 until arr.length()) add(arr.getString(i)) }
+        } catch (_: Throwable) {
+            emptySet()
+        }
+    }
+
+    private fun saveMovedDisabledOnMainPackages(pkgs: Set<String>) {
+        val arr = JSONArray()
+        pkgs.sorted().forEach { arr.put(it) }
+        ShizukuSettings.getPreferences()?.edit()?.putString(PREF_MOVED_DISABLED_MAIN, arr.toString())?.apply()
+    }
+
+    fun isMovedDisabledOnMain(pkg: String): Boolean = pkg in getMovedDisabledOnMainPackages()
+
+    suspend fun restoreAppToMainProfile(packageName: String): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        if (!PKG_NAME_REGEX.matches(packageName)) return@withContext false to "Invalid package name"
+        val res = ShizukuShell.exec("pm enable --user 0 $packageName 2>&1", timeoutMs = 8_000L)
+        val ok = res.isSuccess || res.combined.contains("new state", true)
+        if (ok) {
+            val updated = getMovedDisabledOnMainPackages().toMutableSet().apply { remove(packageName) }
+            saveMovedDisabledOnMainPackages(updated)
+            true to "Restored on main profile"
+        } else {
+            false to res.combined.trim().ifEmpty { "Could not restore on main profile" }
+        }
+    }
+
+    // ---- Quick Settings Tile Slot Assignments (slots 1..2) ----
+
+    fun getTileAssignedPackage(slot: Int): String? =
+        ShizukuSettings.getPreferences()?.getString("$PREF_TILE_SLOT_PREFIX$slot", null)?.takeIf { it.isNotBlank() }
+
+    fun setTileAssignedPackage(slot: Int, pkg: String?) {
+        val editor = ShizukuSettings.getPreferences()?.edit() ?: return
+        if (pkg.isNullOrBlank()) editor.remove("$PREF_TILE_SLOT_PREFIX$slot")
+        else editor.putString("$PREF_TILE_SLOT_PREFIX$slot", pkg)
+        editor.apply()
+    }
+
+    fun clearTileAssignmentsForPackage(pkg: String) {
+        for (slot in 1..2) {
+            if (getTileAssignedPackage(slot) == pkg) setTileAssignedPackage(slot, null)
+        }
+    }
+
+    fun isIntroDismissed(): Boolean =
+        ShizukuSettings.getPreferences()?.getBoolean(PREF_INTRO_DISMISSED, false) ?: false
+
+    fun setIntroDismissed(dismissed: Boolean) {
+        ShizukuSettings.getPreferences()?.edit()?.putBoolean(PREF_INTRO_DISMISSED, dismissed)?.apply()
+    }
+
+    // ---- XtraSpace Launcher: Open App Tabs / Recents Cards & Launch Stats ----
+
+    fun getOpenSessions(): List<OpenAppSession> {
+        val raw = ShizukuSettings.getPreferences()?.getString(PREF_OPEN_SESSIONS, null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val pkg = o.optString("pkg")
+                    if (pkg.isBlank()) continue
+                    add(
+                        OpenAppSession(
+                            packageName = pkg,
+                            label = o.optString("label", pkg),
+                            userId = o.optInt("uid", 0),
+                            isStandalone = o.optBoolean("standalone", false),
+                            launchedAtMs = o.optLong("ts", 0L),
+                            inFreeform = o.optBoolean("freeform", false)
+                        )
+                    )
+                }
+            }.sortedByDescending { it.launchedAtMs }
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    private fun saveOpenSessions(sessions: List<OpenAppSession>) {
+        val arr = JSONArray()
+        sessions.take(12).forEach { s ->
+            arr.put(
+                JSONObject()
+                    .put("pkg", s.packageName)
+                    .put("label", s.label)
+                    .put("uid", s.userId)
+                    .put("standalone", s.isStandalone)
+                    .put("ts", s.launchedAtMs)
+                    .put("freeform", s.inFreeform)
+            )
+        }
+        ShizukuSettings.getPreferences()?.edit()?.putString(PREF_OPEN_SESSIONS, arr.toString())?.apply()
+    }
+
+    fun recordOpenSession(
+        packageName: String,
+        label: String,
+        userId: Int,
+        isStandalone: Boolean,
+        inFreeform: Boolean = false
+    ) {
+        val now = System.currentTimeMillis()
+        val updated = getOpenSessions()
+            .filterNot { it.packageName == packageName && it.userId == userId && it.isStandalone == isStandalone }
+            .toMutableList()
+        updated.add(0, OpenAppSession(packageName, label, userId, isStandalone, now, inFreeform))
+        saveOpenSessions(updated)
+    }
+
+    fun removeOpenSession(packageName: String, userId: Int, isStandalone: Boolean) {
+        val updated = getOpenSessions()
+            .filterNot { it.packageName == packageName && it.userId == userId && it.isStandalone == isStandalone }
+        saveOpenSessions(updated)
+    }
+
+    fun clearOpenSessions() {
+        saveOpenSessions(emptyList())
+    }
+
+    fun getLaunchCount(pkg: String): Int =
+        ShizukuSettings.getPreferences()?.getInt("$PREF_LAUNCH_COUNT_PREFIX$pkg", 0) ?: 0
+
+    fun getLastLaunchMillis(pkg: String): Long =
+        ShizukuSettings.getPreferences()?.getLong("$PREF_LAST_LAUNCH_PREFIX$pkg", 0L) ?: 0L
+
+    private fun incrementLaunchStats(pkg: String) {
+        val prefs = ShizukuSettings.getPreferences() ?: return
+        val nextCount = prefs.getInt("$PREF_LAUNCH_COUNT_PREFIX$pkg", 0) + 1
+        prefs.edit()
+            .putInt("$PREF_LAUNCH_COUNT_PREFIX$pkg", nextCount)
+            .putLong("$PREF_LAST_LAUNCH_PREFIX$pkg", System.currentTimeMillis())
+            .apply()
+    }
+
+    /**
+     * Force-stops an open cloned app tab, removes it from the Open Apps strip,
+     * and re-hides it from the app drawer if Private Space drawer visibility is OFF.
+     */
+    suspend fun closeOpenSession(
+        session: OpenAppSession,
+        rehideIfPrivate: Boolean = !isShowInDrawerEnabled()
+    ): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val targetPkg = if (session.isStandalone) {
+            getClonePackageForStandalone(session.packageName) ?: "xtra.${session.packageName}"
+        } else {
+            session.packageName
+        }
+        val uid = if (session.isStandalone) getStandaloneCloneUserId(session.packageName) else session.userId
+        if (!PKG_NAME_REGEX.matches(targetPkg)) return@withContext false to "Invalid package name"
+
+        ShizukuShell.exec("am force-stop --user $uid $targetPkg 2>/dev/null", timeoutMs = 8_000L)
+        if (rehideIfPrivate && uid > 0) {
+            ShizukuShell.exec("pm disable-user --user $uid $targetPkg 2>/dev/null", timeoutMs = 8_000L)
+            val hidden = getHiddenClonedPackages().toMutableSet().apply { add(session.packageName) }
+            saveHiddenClonedPackages(hidden)
+        }
+        removeOpenSession(session.packageName, session.userId, session.isStandalone)
+        true to "Closed ${session.label}"
+    }
+
+    suspend fun closeAllOpenSessions(
+        rehideIfPrivate: Boolean = !isShowInDrawerEnabled()
+    ): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val sessions = getOpenSessions()
+        sessions.forEach { closeOpenSession(it, rehideIfPrivate = rehideIfPrivate) }
+        clearOpenSessions()
+        true to "Closed ${sessions.size} app${if (sessions.size == 1) "" else "s"}"
+    }
+
+    /**
+     * XtraSpace-native Panic Freeze:
+     * Force-stops every running clone, hides Private Space clones from the app drawer,
+     * puts Private Space to sleep, clears Open Apps tabs, and turns on XtraSpace Lock.
+     */
+    suspend fun panicFreezeAndLock(spaceUserId: Int?): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val sessions = getOpenSessions()
+        sessions.forEach { s ->
+            val targetPkg = if (s.isStandalone) {
+                getClonePackageForStandalone(s.packageName) ?: "xtra.${s.packageName}"
+            } else s.packageName
+            val uid = if (s.isStandalone) getStandaloneCloneUserId(s.packageName) else s.userId
+            if (PKG_NAME_REGEX.matches(targetPkg)) {
+                ShizukuShell.exec("am force-stop --user $uid $targetPkg 2>/dev/null", timeoutMs = 6_000L)
+            }
+        }
+        clearOpenSessions()
+
+        if (spaceUserId != null && spaceUserId > 0) {
+            val sandboxPkgs = getClonedPackages()
+            val hidden = getHiddenClonedPackages().toMutableSet()
+            sandboxPkgs.forEach { pkg ->
+                if (PKG_NAME_REGEX.matches(pkg)) {
+                    ShizukuShell.exec("am force-stop --user $spaceUserId $pkg 2>/dev/null; pm disable-user --user $spaceUserId $pkg 2>/dev/null", timeoutMs = 6_000L)
+                    hidden.add(pkg)
+                }
+            }
+            saveHiddenClonedPackages(hidden)
+            setSpaceSleep(spaceUserId, sleep = true)
+        }
+        setSpaceLockEnabled(true)
+        true to "XtraSpace frozen, hidden & locked"
+    }
+
     fun isShowInDrawerEnabled(): Boolean =
-        ShizukuSettings.getPreferences()?.getBoolean(PREF_SHOW_IN_DRAWER, true) ?: true
+        ShizukuSettings.getPreferences()?.getBoolean(PREF_SHOW_IN_DRAWER, false) ?: false
 
     fun setShowInDrawerEnabled(enabled: Boolean) {
         ShizukuSettings.getPreferences()?.edit()?.putBoolean(PREF_SHOW_IN_DRAWER, enabled)?.apply()
     }
 
     /**
-     * Toggles whether all cloned apps appear in the device app drawer or stay tucked inside XtraSpace.
+     * Toggles whether Private Space / profile-badged cloned apps appear in the device app drawer.
+     * Standalone clones installed on User 0 have no profile badge, so they stay visible unless hidden individually.
      */
     suspend fun applyDrawerVisibilityToAll(
         showInDrawer: Boolean,
@@ -237,19 +788,21 @@ object AppSpaceEngine {
         if (!ShizukuShell.isAvailable()) return@withContext false to "Shizuku is not running"
 
         val sandboxPkgs = if (spaceUserId != null && spaceUserId > 0) getClonedPackages() else emptySet()
-        val standaloneMap = getStandaloneClones()
+        val standaloneRecords = getStandaloneCloneRecords()
         var updated = 0
 
         sandboxPkgs.forEach { pkg ->
             val (ok, _) = setClonedAppHidden(pkg, spaceUserId!!, hide = !showInDrawer, isStandalone = false)
             if (ok) updated++
         }
-        standaloneMap.keys.forEach { origPkg ->
-            val (ok, _) = setClonedAppHidden(origPkg, 0, hide = !showInDrawer, isStandalone = true)
-            if (ok) updated++
+        standaloneRecords.forEach { (origPkg, rec) ->
+            if (rec.userId > 0) {
+                val (ok, _) = setClonedAppHidden(origPkg, rec.userId, hide = !showInDrawer, isStandalone = true)
+                if (ok) updated++
+            }
         }
 
-        val stateWord = if (showInDrawer) "Shown in app drawer" else "Hidden from app drawer"
+        val stateWord = if (showInDrawer) "Shown in app drawer" else "Hidden from app drawer (XtraSpace only)"
         true to "$stateWord ($updated app${if (updated == 1) "" else "s"})"
     }
 
@@ -261,9 +814,9 @@ object AppSpaceEngine {
         sleeping
     }
 
-    // ---- Standalone On-Device APK Clones map: originalPkg -> clonePkg ----
+    // ---- Standalone On-Device APK Clones map: originalPkg -> { clonePkg, userId } ----
 
-    fun getStandaloneClones(): Map<String, String> {
+    fun getStandaloneCloneRecords(): Map<String, StandaloneCloneRecord> {
         val raw = ShizukuSettings.getPreferences()?.getString(PREF_STANDALONE_CLONES, null) ?: return emptyMap()
         return try {
             val obj = JSONObject(raw)
@@ -271,8 +824,18 @@ object AppSpaceEngine {
                 val keys = obj.keys()
                 while (keys.hasNext()) {
                     val k = keys.next()
-                    val v = obj.optString(k)
-                    if (k.isNotBlank() && v.isNotBlank()) put(k, v)
+                    val v = obj.opt(k)
+                    if (k.isBlank()) continue
+                    when (v) {
+                        is JSONObject -> {
+                            val clonePkg = v.optString("clonePackage").ifBlank { v.optString("pkg") }
+                            val uid = v.optInt("userId", 0).coerceAtLeast(0)
+                            if (clonePkg.isNotBlank()) put(k, StandaloneCloneRecord(clonePkg, uid))
+                        }
+                        is String -> {
+                            if (v.isNotBlank()) put(k, StandaloneCloneRecord(v, 0))
+                        }
+                    }
                 }
             }
         } catch (_: Throwable) {
@@ -280,15 +843,202 @@ object AppSpaceEngine {
         }
     }
 
-    private fun saveStandaloneClones(map: Map<String, String>) {
+    private fun saveStandaloneCloneRecords(map: Map<String, StandaloneCloneRecord>) {
         val obj = JSONObject()
-        map.toSortedMap().forEach { (k, v) -> obj.put(k, v) }
+        map.toSortedMap().forEach { (k, rec) ->
+            obj.put(
+                k,
+                JSONObject()
+                    .put("clonePackage", rec.clonePackage)
+                    .put("userId", rec.userId.coerceAtLeast(0))
+            )
+        }
         ShizukuSettings.getPreferences()?.edit()?.putString(PREF_STANDALONE_CLONES, obj.toString())?.apply()
     }
 
-    fun isStandaloneClone(pkg: String): Boolean = pkg in getStandaloneClones()
+    fun getStandaloneClones(): Map<String, String> =
+        getStandaloneCloneRecords().mapValues { it.value.clonePackage }
 
-    fun getClonePackageForStandalone(originalPkg: String): String? = getStandaloneClones()[originalPkg]
+    fun getStandaloneCloneUserId(originalPkg: String): Int =
+        getStandaloneCloneRecords()[originalPkg]?.userId ?: 0
+
+    fun isStandaloneClone(pkg: String): Boolean = pkg in getStandaloneCloneRecords()
+
+    fun getClonePackageForStandalone(originalPkg: String): String? =
+        getStandaloneCloneRecords()[originalPkg]?.clonePackage
+
+    // ---- Pre-clone feasibility checks (Banking block, Play Integrity / signature check, Full Custom) ----
+
+    private val BANKING_PACKAGE_PREFIXES = listOf(
+        "com.paypal.", "com.squareup.cash", "com.revolut.", "co.uk.getmondo", "com.monzo.",
+        "com.starlingbank.", "com.barclays.", "com.hsbc.", "com.lloydsbank", "com.grppl.android.shell.BOS",
+        "com.natwest", "com.rbs.", "com.halifax", "com.santander", "com.chase.",
+        "com.infonow.bofa", "com.wellsfargo", "com.citibank", "com.capitalone",
+        "com.venmo", "com.zellepay", "com.transferwise", "com.wise.", "com.klarna",
+        "com.google.android.apps.walletnfcrel", "com.google.android.apps.nbu.paisa",
+        "com.samsung.android.spay", "com.samsung.android.samsungpay",
+        "com.curve.", "com.coinbase", "com.binance", "com.kraken", "com.robinhood",
+        "com.trading212", "com.freetrade", "com.google.android.apps.authenticator2",
+        "com.azure.authenticator", "com.duosecurity.", "com.authy.", "com.americanexpress",
+        "com.discover.", "com.ally.", "com.chime.", "com.nubank", "com.n26.", "com.bunq.",
+        "com.firstdirect.", "com.nationwide.", "com.tsb.", "com.virginmoney.", "com.mbna."
+    )
+
+    private val BANKING_LABEL_REGEX = Regex(
+        """\b(bank|banking|mobile\s*bank|credit\s*union|google\s*wallet|samsung\s*wallet|samsung\s*pay|paypal|cash\s*app|revolut|monzo|starling|barclays|hsbc|lloyds|natwest|santander|halifax|chase|venmo|zelle|klarna|coinbase|binance|trading\s*212|authenticator)\b""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val STRICT_INTEGRITY_PACKAGES = setOf(
+        "com.snapchat.android",
+        "com.whatsapp",
+        "com.whatsapp.w4b",
+        "com.instagram.android",
+        "com.instagram.lite",
+        "com.facebook.katana",
+        "com.facebook.lite",
+        "com.facebook.orca",
+        "com.zhiliaoapp.musically",
+        "com.ss.android.ugc.trill",
+        "com.twitter.android",
+        "com.x.android",
+        "org.telegram.messenger",
+        "org.thoughtcrime.securesms",
+        "com.discord",
+        "com.reddit.frontpage",
+        "com.netflix.mediaclient",
+        "com.spotify.music",
+        "com.disney.disneyplus",
+        "com.amazon.avod.thirdpartyclient",
+        "com.ubercab",
+        "com.ubercab.eats",
+        "com.deliveroo.orderapp",
+        "com.dd.doordash",
+        "com.mcdonalds.app",
+        "com.google.android.youtube",
+        "com.google.android.gm",
+        "com.google.android.apps.messaging",
+        "com.google.android.apps.docs",
+        "com.google.android.apps.maps",
+        "com.google.android.apps.photos",
+        "com.roblox.client",
+        "com.nianticlabs.pokemongo",
+        "com.epicgames.fortnite",
+        "com.supercell.clashroyale",
+        "com.supercell.clashofclans",
+        "com.supercell.brawlstars"
+    )
+
+    suspend fun assessCloneFeasibility(
+        context: Context,
+        packageName: String
+    ): CloneFeasibilityReport = withContext(Dispatchers.IO) {
+        val pm = context.packageManager
+        @Suppress("DEPRECATION")
+        val pkgInfo = runCatching {
+            pm.getPackageInfo(packageName, PackageManager.GET_META_DATA)
+        }.getOrNull()
+        val ai = pkgInfo?.applicationInfo
+            ?: return@withContext CloneFeasibilityReport(
+                tier = CloneFeasibilityTier.COMPLICATED_INTEGRITY,
+                packageName = packageName,
+                label = packageName,
+                reasons = listOf("Could not inspect installed app metadata")
+            )
+
+        val label = runCatching { ai.loadLabel(pm).toString() }.getOrDefault(packageName)
+        val pkgLower = packageName.lowercase(Locale.ROOT)
+        val isSplit = !ai.splitSourceDirs.isNullOrEmpty()
+
+        // 1. Block banking, payment, wallet & 2FA authenticator apps outright
+        val isBankingPkg = BANKING_PACKAGE_PREFIXES.any { pkgLower.startsWith(it) } ||
+            pkgLower.contains(".bank.") || pkgLower.endsWith(".bank") ||
+            pkgLower.contains("banking") || pkgLower.contains("wallet")
+        val isBankingLabel = !label.contains("powerbank", ignoreCase = true) &&
+            !label.contains("riverbank", ignoreCase = true) &&
+            BANKING_LABEL_REGEX.containsMatchIn(label)
+        if (isBankingPkg || isBankingLabel) {
+            return@withContext CloneFeasibilityReport(
+                tier = CloneFeasibilityTier.BLOCKED_BANKING,
+                packageName = packageName,
+                label = label,
+                reasons = listOf("Banking, wallet, payment, and authenticator apps are blocked from cloning to protect your account security."),
+                isSplitApk = isSplit
+            )
+        }
+
+        // 2. Check Play Integrity, strict signature verification & system constraints
+        val reasons = mutableListOf<String>()
+        if (pkgLower in STRICT_INTEGRITY_PACKAGES) {
+            reasons.add("Known to enforce Play Integrity, signature checks, or account security locks when re-signed.")
+        }
+        if ((ai.flags and ApplicationInfo.FLAG_SYSTEM) != 0) {
+            reasons.add("System app — rewriting its package name usually breaks system bindings.")
+        }
+        if (!pkgInfo.sharedUserId.isNullOrBlank()) {
+            reasons.add("Uses sharedUserId (${pkgInfo.sharedUserId}) which cannot be kept after re-signing.")
+        }
+
+        val metaKeys = ai.metaData?.keySet().orEmpty()
+        if (metaKeys.any { it.contains("integrity", true) || it.contains("pairip", true) || it.contains("safetynet", true) }) {
+            reasons.add("Declares Play Integrity / anti-tamper metadata.")
+        }
+
+        val hasGmsAuthOrPush = metaKeys.any {
+            it.contains("firebase_messaging", true) ||
+                it.contains("com.google.firebase", true) ||
+                it.contains("com.google.android.gms.games", true)
+        }
+        if (hasGmsAuthOrPush && pkgLower !in STRICT_INTEGRITY_PACKAGES) {
+            // Only flag as complicated when paired with Play Core / PairIP / DRM libs in base APK
+            val hasAntiTamperLib = runCatching {
+                val baseDir = ai.sourceDir ?: return@runCatching false
+                java.util.zip.ZipFile(baseDir).use { zip ->
+                    val entries = zip.entries()
+                    while (entries.hasMoreElements()) {
+                        val name = entries.nextElement().name.lowercase(Locale.ROOT)
+                        if (name.contains("libpairipcore") || name.contains("libdexguard") || name.contains("libfrida")) {
+                            return@use true
+                        }
+                    }
+                    false
+                }
+            }.getOrDefault(false)
+            if (hasAntiTamperLib) {
+                reasons.add("Bundles native anti-tamper / integrity protection that rejects re-signed APKs.")
+            }
+        } else if (reasons.isEmpty()) {
+            val hasAntiTamperLib = runCatching {
+                val baseDir = ai.sourceDir ?: return@runCatching false
+                java.util.zip.ZipFile(baseDir).use { zip ->
+                    val entries = zip.entries()
+                    while (entries.hasMoreElements()) {
+                        val name = entries.nextElement().name.lowercase(Locale.ROOT)
+                        if (name.contains("libpairipcore") || name.contains("libdexguard")) {
+                            return@use true
+                        }
+                    }
+                    false
+                }
+            }.getOrDefault(false)
+            if (hasAntiTamperLib) {
+                reasons.add("Bundles native anti-tamper protection (PairIP/DexGuard) that rejects re-signed APKs.")
+            }
+        }
+
+        val tier = if (reasons.isNotEmpty()) {
+            CloneFeasibilityTier.COMPLICATED_INTEGRITY
+        } else {
+            CloneFeasibilityTier.FULL_CUSTOM_FEASIBLE
+        }
+        CloneFeasibilityReport(
+            tier = tier,
+            packageName = packageName,
+            label = label,
+            reasons = reasons,
+            isSplitApk = isSplit
+        )
+    }
 
     // ---- Hidden / Discreet / Labels (all using verified UID-2000 commands!) ----
 
@@ -339,7 +1089,7 @@ object AppSpaceEngine {
         val targetPkg = if (isStandalone) {
             getClonePackageForStandalone(packageName) ?: "xtra.$packageName"
         } else packageName
-        val effectiveUid = if (isStandalone) 0 else userId
+        val effectiveUid = if (isStandalone) getStandaloneCloneUserId(packageName) else userId
         if (!PKG_NAME_REGEX.matches(targetPkg)) return@withContext false to "Invalid package name"
 
         val cmd = if (hide) {
@@ -374,7 +1124,7 @@ object AppSpaceEngine {
         val targetPkg = if (isStandalone) {
             getClonePackageForStandalone(packageName) ?: "xtra.$packageName"
         } else packageName
-        val effectiveUid = if (isStandalone) 0 else userId
+        val effectiveUid = if (isStandalone) getStandaloneCloneUserId(packageName) else userId
         if (!PKG_NAME_REGEX.matches(targetPkg)) return@withContext false to "Invalid package name"
 
         val cmd = if (discreet) {
@@ -450,7 +1200,7 @@ object AppSpaceEngine {
             if (allInSpace.isNotEmpty()) {
                 val tracked = getClonedPackages()
                 val kept = tracked.intersect(allInSpace)
-                val discovered = thirdPartyInSpace.filter { it != context.packageName }
+                val discovered = thirdPartyInSpace.filter { it != context.packageName && !it.startsWith("xtra.") }
                 val merged = kept + discovered
                 if (merged != tracked) {
                     saveClonedPackages(merged)
@@ -458,26 +1208,47 @@ object AppSpaceEngine {
             }
         }
 
-        // Sync standalone `xtra.*` clones on User 0
+        // Sync standalone `xtra.*` clones on BOTH User 0 and Private Space (if active)
         val pm = context.packageManager
-        val standalone = getStandaloneClones().toMutableMap()
-        val alive = standalone.filter { (_, clonePkg) ->
-            runCatching { pm.getPackageInfo(clonePkg, 0); true }.getOrDefault(false)
+        val standalone = getStandaloneCloneRecords().toMutableMap()
+        val spacePkgs = if (spaceUserId != null && spaceUserId > 0 && ShizukuShell.isAvailable()) {
+            listInstalledPackagesInUser(spaceUserId)
+        } else emptySet()
+
+        val alive = standalone.filter { (_, rec) ->
+            if (rec.userId > 0 && spaceUserId == rec.userId && spacePkgs.isNotEmpty()) {
+                rec.clonePackage in spacePkgs
+            } else if (rec.userId == 0) {
+                runCatching { pm.getPackageInfo(rec.clonePackage, 0); true }.getOrDefault(false)
+            } else {
+                true
+            }
         }.toMutableMap()
 
-        // Also discover any installed `xtra.*` package we created previously
+        // Discover any installed `xtra.*` package on User 0
         @Suppress("DEPRECATION")
         val installed0 = runCatching { pm.getInstalledApplications(0) }.getOrDefault(emptyList())
         installed0.forEach { ai ->
             if (ai.packageName.startsWith("xtra.")) {
                 val orig = ai.packageName.removePrefix("xtra.")
                 if (orig.isNotBlank() && orig !in alive) {
-                    alive[orig] = ai.packageName
+                    alive[orig] = StandaloneCloneRecord(ai.packageName, 0)
+                }
+            }
+        }
+        // Discover any installed `xtra.*` package inside Private Space
+        if (spaceUserId != null && spaceUserId > 0) {
+            spacePkgs.forEach { pkg ->
+                if (pkg.startsWith("xtra.")) {
+                    val orig = pkg.removePrefix("xtra.")
+                    if (orig.isNotBlank() && orig !in alive) {
+                        alive[orig] = StandaloneCloneRecord(pkg, spaceUserId)
+                    }
                 }
             }
         }
         if (alive != standalone) {
-            saveStandaloneClones(alive)
+            saveStandaloneCloneRecords(alive)
         }
     }
 
@@ -767,6 +1538,7 @@ object AppSpaceEngine {
     suspend fun cloneApp(
         packageName: String,
         userId: Int,
+        hideFromDrawer: Boolean = !isShowInDrawerEnabled(),
         onProgress: suspend (CloneProgress) -> Unit = {}
     ): Pair<Boolean, String> = withContext(Dispatchers.IO) {
         if (!PKG_NAME_REGEX.matches(packageName)) return@withContext false to "Invalid package name"
@@ -803,14 +1575,84 @@ object AppSpaceEngine {
         }
 
         if (ok) {
-            onProgress(CloneProgress(90, "Enabling app in Private Space…", packageName))
-            ShizukuShell.exec("pm enable --user $userId $packageName 2>/dev/null; pm unsuspend --user $userId $packageName 2>/dev/null; true")
+            if (hideFromDrawer) {
+                onProgress(CloneProgress(90, "Keeping inside XtraSpace only…", "Hiding from app drawer"))
+                ShizukuShell.exec("pm disable-user --user $userId $packageName 2>&1", timeoutMs = 8_000L)
+                val hidden = getHiddenClonedPackages().toMutableSet().apply { add(packageName) }
+                saveHiddenClonedPackages(hidden)
+            } else {
+                onProgress(CloneProgress(90, "Enabling app in Private Space…", packageName))
+                ShizukuShell.exec("pm enable --user $userId $packageName 2>/dev/null; pm unsuspend --user $userId $packageName 2>/dev/null; true")
+                val hidden = getHiddenClonedPackages().toMutableSet().apply { remove(packageName) }
+                saveHiddenClonedPackages(hidden)
+            }
             val updated = getClonedPackages().toMutableSet().apply { add(packageName) }
             saveClonedPackages(updated)
-            onProgress(CloneProgress(100, "Installed in Private Space!", "Original signature kept intact"))
-            true to "Installed in Private Space (User $userId)"
+            val tail = if (hideFromDrawer) "Hidden from app drawer (XtraSpace only)" else "Original signature kept intact"
+            onProgress(CloneProgress(100, "Installed in XtraSpace!", tail))
+            true to (if (hideFromDrawer) "Installed in XtraSpace only (User $userId)" else "Installed in Private Space (User $userId)")
         } else {
             false to res.combined.trim().ifEmpty { "Could not install $packageName in User $userId" }
+        }
+    }
+
+    /**
+     * Moves an app solely into Private Space (`userId > 0`):
+     * 1. Installs intact into Private Space (hidden from app drawer by default).
+     * 2. Either disables it on User 0 (safe, keeps logins/data reversible) or uninstalls it from User 0
+     *    (note: Android does not allow migrating User 0 app data to User 10 without root).
+     */
+    suspend fun moveAppToPrivateSpace(
+        context: Context,
+        packageName: String,
+        userId: Int,
+        uninstallFromMain: Boolean,
+        onProgress: suspend (CloneProgress) -> Unit = {}
+    ): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val (installedOk, installMsg) = cloneApp(
+            packageName = packageName,
+            userId = userId,
+            hideFromDrawer = true
+        ) { p ->
+            onProgress(p.copy(percent = (p.percent * 0.78f).toInt().coerceAtLeast(5)))
+        }
+        if (!installedOk) return@withContext false to installMsg
+
+        val isSystem = runCatching {
+            val ai = context.packageManager.getApplicationInfo(packageName, 0)
+            (ai.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+        }.getOrDefault(false)
+
+        if (uninstallFromMain && !isSystem) {
+            onProgress(CloneProgress(88, "Removing from main profile…", "Keeping app solely in XtraSpace"))
+            val res = ShizukuShell.exec("pm uninstall --user 0 $packageName 2>&1", timeoutMs = 15_000L)
+            val ok = res.isSuccess || res.combined.contains("Success", true)
+            if (ok) {
+                val updated = getMovedDisabledOnMainPackages().toMutableSet().apply { remove(packageName) }
+                saveMovedDisabledOnMainPackages(updated)
+                onProgress(CloneProgress(100, "Moved to XtraSpace!", "Exists solely in Private Space"))
+                true to "Moved solely into Private Space (removed from main profile)"
+            } else {
+                // Fall back safely to disabling if uninstall fails
+                ShizukuShell.exec("pm disable-user --user 0 $packageName 2>&1", timeoutMs = 8_000L)
+                val updated = getMovedDisabledOnMainPackages().toMutableSet().apply { add(packageName) }
+                saveMovedDisabledOnMainPackages(updated)
+                onProgress(CloneProgress(100, "Moved & hidden on main profile", "Uninstall blocked — disabled safely"))
+                true to "Moved to Private Space and disabled on main profile"
+            }
+        } else {
+            onProgress(CloneProgress(88, "Hiding from main profile…", "Data kept safe & reversible"))
+            val res = ShizukuShell.exec("pm disable-user --user 0 $packageName 2>&1", timeoutMs = 8_000L)
+            val ok = res.isSuccess || res.combined.contains("new state", true)
+            if (ok) {
+                val updated = getMovedDisabledOnMainPackages().toMutableSet().apply { add(packageName) }
+                saveMovedDisabledOnMainPackages(updated)
+                val note = if (isSystem) "System app disabled on main profile" else "Main-profile data kept safe & reversible"
+                onProgress(CloneProgress(100, "Moved to XtraSpace!", note))
+                true to "Moved solely into XtraSpace ($note)"
+            } else {
+                false to "Installed in Private Space, but failed to hide on main profile: ${res.combined.trim()}"
+            }
         }
     }
 
@@ -1039,9 +1881,14 @@ object AppSpaceEngine {
                 val updated = getClonedPackages().toMutableSet().apply { add(clonePkg) }
                 saveClonedPackages(updated)
             }
-            val map = getStandaloneClones().toMutableMap()
-            map[packageName] = clonePkg
-            saveStandaloneClones(map)
+            val records = getStandaloneCloneRecords().toMutableMap()
+            records[packageName] = StandaloneCloneRecord(clonePkg, targetUserId.coerceAtLeast(0))
+            saveStandaloneCloneRecords(records)
+            if (targetUserId > 0 && !isShowInDrawerEnabled()) {
+                ShizukuShell.exec("pm disable-user --user $targetUserId $clonePkg 2>/dev/null", timeoutMs = 8_000L)
+                val hidden = getHiddenClonedPackages().toMutableSet().apply { add(packageName) }
+                saveHiddenClonedPackages(hidden)
+            }
             if (!customLabel.isNullOrBlank()) {
                 setCustomLabel(packageName, customLabel)
             }
@@ -1479,14 +2326,17 @@ object AppSpaceEngine {
             } else {
                 packageName
             }
+            val effectiveUserId = if (isStandalone) getStandaloneCloneUserId(packageName) else userId
             if (!PKG_NAME_REGEX.matches(targetPkg)) return@withContext false to "Invalid package name"
-            val cmd = if (isStandalone) "pm uninstall $targetPkg 2>&1" else "pm uninstall --user $userId $targetPkg 2>&1"
+            val cmd = if (effectiveUserId > 0) "pm uninstall --user $effectiveUserId $targetPkg 2>&1" else "pm uninstall $targetPkg 2>&1"
             val res = ShizukuShell.exec(cmd, timeoutMs = 15_000L)
             val ok = res.isSuccess || res.combined.contains("Success", ignoreCase = true)
             if (ok) {
                 if (isStandalone) {
-                    val map = getStandaloneClones().toMutableMap().apply { remove(packageName) }
-                    saveStandaloneClones(map)
+                    val records = getStandaloneCloneRecords().toMutableMap().apply { remove(packageName) }
+                    saveStandaloneCloneRecords(records)
+                    val tracked = getClonedPackages().toMutableSet().apply { remove(targetPkg) }
+                    saveClonedPackages(tracked)
                     AppCloneThemeStudio.clearSchemeForPackage(packageName)
                 } else {
                     val updated = getClonedPackages().toMutableSet().apply { remove(packageName) }
@@ -1497,6 +2347,7 @@ object AppSpaceEngine {
                 val discreet = getDiscreetPackages().toMutableSet().apply { remove(packageName) }
                 saveDiscreetPackages(discreet)
                 setCustomLabel(packageName, null)
+                clearTileAssignmentsForPackage(packageName)
                 ShortcutIconStudio.clearConfigForPackage(packageName)
                 true to "Removed from Xtra Space"
             } else {
@@ -1509,18 +2360,27 @@ object AppSpaceEngine {
         packageName: String,
         userId: Int,
         autoUnhide: Boolean = true,
-        isStandalone: Boolean = false
+        isStandalone: Boolean = false,
+        asDocumentCard: Boolean = true,
+        freeformWindow: Boolean = false
     ): Pair<Boolean, String> = withContext(Dispatchers.IO) {
         val targetPkg = if (isStandalone) {
             getClonePackageForStandalone(packageName) ?: "xtra.$packageName"
         } else {
             packageName
         }
-        val effectiveUserId = if (isStandalone) 0 else userId
+        val effectiveUserId = if (isStandalone) getStandaloneCloneUserId(packageName) else userId
         if (!PKG_NAME_REGEX.matches(targetPkg)) return@withContext false to "Invalid package name"
 
-        // 1. If in Private/Clone Space, wake the user first!
-        if (!isStandalone && effectiveUserId > 0) {
+        val displayLabel = getCustomLabel(packageName) ?: runCatching {
+            context.packageManager.getApplicationInfo(
+                if (isStandalone && effectiveUserId == 0) targetPkg else packageName,
+                0
+            ).loadLabel(context.packageManager).toString()
+        }.getOrDefault(packageName)
+
+        // 1. If in Private/Clone Space, wake the engine/user first!
+        if (effectiveUserId > 0) {
             ensureUserStarted(effectiveUserId)
         }
 
@@ -1539,27 +2399,34 @@ object AppSpaceEngine {
             delay(180L)
         }
 
-        // 3. FAST PATH for On-Device Standalone APK clones (User 0): native Android launch intent
-        if (isStandalone) {
+        // 3. FAST PATH for On-Device Standalone APK clones on User 0 (non-freeform): native Android Recents card
+        if (isStandalone && effectiveUserId == 0 && !freeformWindow) {
             val nativeIntent = runCatching {
                 context.packageManager.getLaunchIntentForPackage(targetPkg)
             }.getOrNull()
             if (nativeIntent != null) {
-                nativeIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+                nativeIntent.addFlags(
+                    if (asDocumentCard) FLAGS_NEW_DOCUMENT_CARD
+                    else (Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+                )
                 val started = withContext(Dispatchers.Main) {
                     runCatching {
                         context.startActivity(nativeIntent)
                         true
                     }.getOrDefault(false)
                 }
-                if (started) return@withContext true to "Launched cloned app"
+                if (started) {
+                    setPendingNotification(context, packageName, false)
+                    recordOpenSession(packageName, displayLabel, effectiveUserId, isStandalone, inFreeform = false)
+                    incrementLaunchStats(packageName)
+                    return@withContext true to "Opened in new Recents card"
+                }
             }
         }
 
-        // 4. Resolve exact MAIN/LAUNCHER component via shell (verified on Android 17 Pixel & Samsung)
+        // 4. Resolve exact MAIN/LAUNCHER component via shell (verified on Pixel, Pixel Fold, Samsung & AOSP)
         var component = resolveLauncherComponentViaShell(targetPkg, effectiveUserId)
         if (component == null) {
-            // Maybe package is disabled even though not in hidden pref — enable & re-query once!
             ShizukuShell.exec("pm enable --user $effectiveUserId $targetPkg 2>/dev/null; pm unsuspend --user $effectiveUserId $targetPkg 2>/dev/null", timeoutMs = 5_000L)
             component = resolveLauncherComponentViaShell(targetPkg, effectiveUserId)
         }
@@ -1570,11 +2437,17 @@ object AppSpaceEngine {
             }.getOrNull()
         }
 
+        val docFlagHex = if (asDocumentCard) "-f 0x${FLAGS_NEW_DOCUMENT_CARD.toString(16)} " else ""
         val commands = buildList {
+            if (freeformWindow && !component.isNullOrBlank()) {
+                add("am start --user $effectiveUserId --windowingMode 5 -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $component 2>&1")
+            }
             if (!component.isNullOrBlank()) {
+                add("am start --user $effectiveUserId ${docFlagHex}-a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $component 2>&1")
                 add("am start --user $effectiveUserId -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $component 2>&1")
                 add("am start --user $effectiveUserId -n $component 2>&1")
             }
+            add("am start --user $effectiveUserId ${docFlagHex}-a android.intent.action.MAIN -c android.intent.category.LAUNCHER $targetPkg 2>&1")
             add("am start --user $effectiveUserId -a android.intent.action.MAIN -c android.intent.category.LAUNCHER $targetPkg 2>&1")
         }
 
@@ -1588,7 +2461,12 @@ object AppSpaceEngine {
                 combined.contains("Unable to resolve", ignoreCase = true) ||
                 combined.contains("does not exist", ignoreCase = true)
             if (!failed) {
-                return@withContext true to "Launched cloned app"
+                val usedFreeform = cmd.contains("--windowingMode 5")
+                setPendingNotification(context, packageName, false)
+                recordOpenSession(packageName, displayLabel, effectiveUserId, isStandalone, inFreeform = usedFreeform)
+                incrementLaunchStats(packageName)
+                val msg = if (usedFreeform) "Opened in floating window" else "Opened in new Recents card"
+                return@withContext true to msg
             }
             if (combined.isNotBlank()) lastErr = combined
         }

@@ -38,7 +38,7 @@ import java.util.Locale
 
 class NotificationControlActivity : AppBarActivity() {
 
-    private enum class Tab { ACTIVE, HISTORY_48H, SILENCED, LISTENERS }
+    private enum class Tab { ACTIVE, HISTORY_48H, SILENCED, LISTENERS, XTRASPACE }
 
     private lateinit var dndGroup: ChipGroup
     private lateinit var tabGroup: ChipGroup
@@ -46,6 +46,7 @@ class NotificationControlActivity : AppBarActivity() {
     private lateinit var chipHistory48: Chip
     private lateinit var chipSilenced: Chip
     private lateinit var chipListeners: Chip
+    private lateinit var chipXtraSpace: Chip
     private lateinit var searchEdit: EditText
     private lateinit var summaryText: TextView
     private lateinit var progressBar: ProgressBar
@@ -88,6 +89,7 @@ class NotificationControlActivity : AppBarActivity() {
         chipHistory48 = findViewById(R.id.nc_tab_history48)
         chipSilenced = findViewById(R.id.nc_tab_silenced)
         chipListeners = findViewById(R.id.nc_tab_listeners)
+        chipXtraSpace = findViewById(R.id.nc_tab_xtraspace)
         searchEdit = findViewById(R.id.nc_search)
         summaryText = findViewById(R.id.nc_summary)
         progressBar = findViewById(R.id.nc_progress)
@@ -143,9 +145,14 @@ class NotificationControlActivity : AppBarActivity() {
                 R.id.nc_tab_history48 -> Tab.HISTORY_48H
                 R.id.nc_tab_silenced -> Tab.SILENCED
                 R.id.nc_tab_listeners -> Tab.LISTENERS
+                R.id.nc_tab_xtraspace -> Tab.XTRASPACE
                 else -> Tab.ACTIVE
             }
             renderList()
+        }
+
+        if (intent.getBooleanExtra(EXTRA_OPEN_XTRASPACE_TAB, false)) {
+            tabGroup.check(R.id.nc_tab_xtraspace)
         }
 
         reloadAll()
@@ -174,6 +181,9 @@ class NotificationControlActivity : AppBarActivity() {
                 chipHistory48.text = "48h Log (${snap.history48h.size})"
                 chipSilenced.text = "Silenced (${snap.silencedApps.size})"
                 chipListeners.text = "Listeners (${snap.listeners.size})"
+                val xtraCount = (moe.shizuku.manager.cloner.AppSpaceEngine.getClonedPackages() +
+                    moe.shizuku.manager.cloner.AppSpaceEngine.getStandaloneClones().keys).size
+                chipXtraSpace.text = "XtraSpace ($xtraCount)"
 
                 renderList()
             } finally {
@@ -260,8 +270,176 @@ class NotificationControlActivity : AppBarActivity() {
                 }
                 summaryText.text = "${rows.size} enabled Notification Listener service(s) · tap to revoke"
             }
+
+            Tab.XTRASPACE -> {
+                val listenerOn = moe.shizuku.manager.cloner.XtraSpaceNotificationListener.isListenerEnabled(this)
+                if (!listenerOn) {
+                    rows.add(
+                        Row(
+                            title = "Enable Notification Access for XtraSpace",
+                            subtitle = "Required for Private Mask & custom clone notifications",
+                            detail = "Tap to open Android Notification Access settings and enable Shizuku Xtra",
+                            badge = "ACTION",
+                            isWarning = true
+                        ) {
+                            moe.shizuku.manager.cloner.XtraSpaceNotificationListener.openNotificationAccessSettings(this)
+                        }
+                    )
+                }
+                val sandboxPkgs = moe.shizuku.manager.cloner.AppSpaceEngine.getClonedPackages()
+                val standaloneMap = moe.shizuku.manager.cloner.AppSpaceEngine.getStandaloneClones()
+                val allPkgs = (sandboxPkgs + standaloneMap.keys).sorted()
+                val spaceUid = moe.shizuku.manager.cloner.AppSpaceEngine.getSavedSpaceUserId().coerceAtLeast(0)
+                for (pkg in allPkgs) {
+                    val label = moe.shizuku.manager.cloner.AppSpaceEngine.getCustomLabel(pkg) ?: runCatching {
+                        packageManager.getApplicationInfo(pkg, 0).loadLabel(packageManager).toString()
+                    }.getOrDefault(pkg)
+                    val policy = moe.shizuku.manager.cloner.AppSpaceEngine.getCloneNotifPolicy(pkg)
+                    if (q.isNotEmpty() && !matchesQuery(q, label, pkg, policy.label, policy.badge)) continue
+                    val isStandalone = pkg in standaloneMap
+                    val uid = if (isStandalone) moe.shizuku.manager.cloner.AppSpaceEngine.getStandaloneCloneUserId(pkg) else spaceUid
+                    val tmpl = moe.shizuku.manager.cloner.AppSpaceEngine.getCustomNotifTemplate(pkg)
+                    val detail = when (policy) {
+                        moe.shizuku.manager.cloner.AppSpaceEngine.CloneNotifPolicy.PRIVATE_MASK ->
+                            "Shows: \"$label has a notification.\" with Open & Silence buttons"
+                        moe.shizuku.manager.cloner.AppSpaceEngine.CloneNotifPolicy.CUSTOM ->
+                            "Custom: \"${tmpl?.title?.ifBlank { label } ?: label}\" — ${tmpl?.body.orEmpty()}"
+                        moe.shizuku.manager.cloner.AppSpaceEngine.CloneNotifPolicy.SILENT ->
+                            "All notifications silenced"
+                        moe.shizuku.manager.cloner.AppSpaceEngine.CloneNotifPolicy.NORMAL ->
+                            "Delivered normally"
+                    }
+                    rows.add(
+                        Row(
+                            title = label,
+                            subtitle = "$pkg · ${if (uid > 0) "Private Space U$uid" else "Custom clone"}",
+                            detail = detail,
+                            badge = policy.badge,
+                            isWarning = policy == moe.shizuku.manager.cloner.AppSpaceEngine.CloneNotifPolicy.SILENT
+                        ) { showXtraSpaceNotifDialog(pkg, label, uid, isStandalone) }
+                    )
+                }
+                summaryText.text = "${allPkgs.size} XtraSpace app(s) · tap to mask, silence, or customize notifications"
+            }
         }
         adapter.notifyDataSetChanged()
+    }
+
+    private fun showXtraSpaceNotifDialog(pkg: String, label: String, uid: Int, isStandalone: Boolean) {
+        val current = moe.shizuku.manager.cloner.AppSpaceEngine.getCloneNotifPolicy(pkg)
+        val options = arrayOf(
+            "Private Mask (\"$label has a notification.\" + Open / Silence)",
+            "Custom Notification Template…",
+            "Silence All Notifications",
+            "Normal (No masking)"
+        )
+        val preselect = when (current) {
+            moe.shizuku.manager.cloner.AppSpaceEngine.CloneNotifPolicy.PRIVATE_MASK -> 0
+            moe.shizuku.manager.cloner.AppSpaceEngine.CloneNotifPolicy.CUSTOM -> 1
+            moe.shizuku.manager.cloner.AppSpaceEngine.CloneNotifPolicy.SILENT -> 2
+            moe.shizuku.manager.cloner.AppSpaceEngine.CloneNotifPolicy.NORMAL -> 3
+        }
+        var picked = preselect
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Notifications: $label")
+            .setSingleChoiceItems(options, preselect) { _, which -> picked = which }
+            .setPositiveButton("Apply") { _, _ ->
+                when (picked) {
+                    0 -> {
+                        moe.shizuku.manager.cloner.AppSpaceEngine.setCloneNotifPolicy(
+                            pkg,
+                            moe.shizuku.manager.cloner.AppSpaceEngine.CloneNotifPolicy.PRIVATE_MASK
+                        )
+                        lifecycleScope.launch {
+                            moe.shizuku.manager.cloner.AppSpaceEngine.applyNotificationSilenceViaShell(pkg, uid, isStandalone, silence = false)
+                            moe.shizuku.manager.cloner.AppSpaceEngine.setCloneNotifPolicy(
+                                pkg,
+                                moe.shizuku.manager.cloner.AppSpaceEngine.CloneNotifPolicy.PRIVATE_MASK
+                            )
+                            Toast.makeText(this@NotificationControlActivity, "Private Mask ON for $label", Toast.LENGTH_SHORT).show()
+                            if (!moe.shizuku.manager.cloner.XtraSpaceNotificationListener.isListenerEnabled(this@NotificationControlActivity)) {
+                                moe.shizuku.manager.cloner.XtraSpaceNotificationListener.openNotificationAccessSettings(this@NotificationControlActivity)
+                            }
+                            renderList()
+                        }
+                    }
+                    1 -> showXtraCustomTemplateDialog(pkg, label)
+                    2 -> {
+                        lifecycleScope.launch {
+                            val (_, msg) = moe.shizuku.manager.cloner.AppSpaceEngine.applyNotificationSilenceViaShell(pkg, uid, isStandalone, silence = true)
+                            Toast.makeText(this@NotificationControlActivity, "$label: $msg", Toast.LENGTH_SHORT).show()
+                            renderList()
+                        }
+                    }
+                    3 -> {
+                        lifecycleScope.launch {
+                            moe.shizuku.manager.cloner.AppSpaceEngine.applyNotificationSilenceViaShell(pkg, uid, isStandalone, silence = false)
+                            Toast.makeText(this@NotificationControlActivity, "Restored normal notifications for $label", Toast.LENGTH_SHORT).show()
+                            renderList()
+                        }
+                    }
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun showXtraCustomTemplateDialog(pkg: String, label: String) {
+        val existing = moe.shizuku.manager.cloner.AppSpaceEngine.getCustomNotifTemplate(pkg)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(4))
+        }
+        val titleEt = EditText(this).apply {
+            hint = "Custom notification title"
+            setText(existing?.title?.ifBlank { label } ?: "System Update")
+        }
+        val bodyEt = EditText(this).apply {
+            hint = "Custom notification body"
+            setText(existing?.body?.ifBlank { "$label has a notification." } ?: "$label has a notification.")
+        }
+        val subEt = EditText(this).apply {
+            hint = "Sub-header (optional)"
+            setText(existing?.subText.orEmpty())
+        }
+        val silentCb = CheckBox(this).apply {
+            text = "Deliver silently (no sound or vibration)"
+            isChecked = existing?.silent == true
+        }
+        box.addView(titleEt)
+        box.addView(bodyEt)
+        box.addView(subEt)
+        box.addView(silentCb)
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Custom Alert for $label")
+            .setView(box)
+            .setPositiveButton("Save & Enable") { _, _ ->
+                moe.shizuku.manager.cloner.AppSpaceEngine.setCustomNotifTemplate(
+                    pkg,
+                    moe.shizuku.manager.cloner.AppSpaceEngine.CloneNotifTemplate(
+                        title = titleEt.text.toString().trim(),
+                        body = bodyEt.text.toString().trim(),
+                        subText = subEt.text.toString().trim(),
+                        silent = silentCb.isChecked
+                    )
+                )
+                moe.shizuku.manager.cloner.AppSpaceEngine.setCloneNotifPolicy(
+                    pkg,
+                    moe.shizuku.manager.cloner.AppSpaceEngine.CloneNotifPolicy.CUSTOM
+                )
+                Toast.makeText(this, "Custom notification saved for $label", Toast.LENGTH_SHORT).show()
+                if (!moe.shizuku.manager.cloner.XtraSpaceNotificationListener.isListenerEnabled(this)) {
+                    moe.shizuku.manager.cloner.XtraSpaceNotificationListener.openNotificationAccessSettings(this)
+                }
+                renderList()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    companion object {
+        const val EXTRA_OPEN_XTRASPACE_TAB = "extra_open_xtraspace_tab"
     }
 
     private fun matchesQuery(q: String, vararg fields: String): Boolean =

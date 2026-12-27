@@ -74,10 +74,10 @@ class ShizukuBootSplashView @JvmOverloads constructor(
         private const val CIRCLE_R_U = 48.0f
         private const val HEX_R_U = 26.0f
 
-        private const val LEFT_EYE_X = 17.4f
-        private const val LEFT_EYE_Y = 59.5f
-        private const val RIGHT_EYE_X = 40.8f
-        private const val RIGHT_EYE_Y = 71.0f
+        private const val LEFT_EYE_X = 14.0f
+        private const val LEFT_EYE_Y = 60.6f
+        private const val RIGHT_EYE_X = 39.7f
+        private const val RIGHT_EYE_Y = 72.7f
         private const val EYE_RADIUS = 3.05f
 
         // Mouth center directly below midpoint of the two tilted eyes
@@ -312,17 +312,18 @@ class ShizukuBootSplashView @JvmOverloads constructor(
         }
         hexagonPath.close()
 
-        // Flush bottom-left cat silhouette positioned identically to ZukuWire (extends past bottom edge y=104)
+        // Flush bottom-left cat silhouette following the exact smooth contour of ic_icon_fg_standard.png
+        // using 7 smooth cubic Bezier curves (left/bottom edges extended straight off-screen).
         catPath.reset()
         catPath.moveTo(-2f, 104f)
-        catPath.lineTo(-2f, 47.6f)
-        catPath.cubicTo(2.4f, 46.8f, 5.4f, 45.9f, 7.2f, 44.6f)
-        catPath.cubicTo(9.6f, 39.2f, 13.2f, 34.4f, 16.5f, 32.5f)
-        catPath.cubicTo(21.4f, 35.4f, 25.6f, 40.8f, 28.2f, 46.2f)
-        catPath.cubicTo(34.6f, 47.4f, 40.8f, 49.8f, 45.8f, 53.2f)
-        catPath.cubicTo(51.8f, 52.0f, 58.4f, 52.5f, 63.2f, 54.4f)
-        catPath.cubicTo(62.2f, 60.4f, 59.6f, 66.2f, 56.5f, 70.5f)
-        catPath.cubicTo(58.6f, 80.5f, 56.6f, 91.2f, 51.5f, 104f)
+        catPath.lineTo(-2f, 48.6f)
+        catPath.cubicTo(0.0f, 47.4f, 2.2f, 46.2f, 4.2f, 45.2f)
+        catPath.cubicTo(4.8f, 39.2f, 8.8f, 32.8f, 13.2f, 31.4f)
+        catPath.cubicTo(17.8f, 32.6f, 23.2f, 39.2f, 26.6f, 45.6f)
+        catPath.cubicTo(33.8f, 46.4f, 40.8f, 49.0f, 45.8f, 53.8f)
+        catPath.cubicTo(51.4f, 52.6f, 58.0f, 52.8f, 63.4f, 54.8f)
+        catPath.cubicTo(63.0f, 60.4f, 60.4f, 66.8f, 56.5f, 71.6f)
+        catPath.cubicTo(57.6f, 81.2f, 55.8f, 92.2f, 48.8f, 104f)
         catPath.close()
     }
 

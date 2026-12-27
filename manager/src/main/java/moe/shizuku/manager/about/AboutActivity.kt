@@ -270,6 +270,18 @@ class AboutActivity : AppActivity() {
 
         val entries = listOf(
             BuildEntry(
+                version = "v13.7.0-xtra · Build 1368",
+                highlights = listOf(
+                    "Added XtraSpace Launcher with open-app tabs, Recents cards, floating window option, and foldable layout support",
+                    "Added a floating edge arrow and spinning cat switcher with theme-matched eyes, plus left/right/bottom position in Settings",
+                    "Added Quick Settings tiles (master full-color picker plus two assignable app slots)",
+                    "Added Decoy PIN, Auto-Sleep timer slider, Fake Crash Cover, and Freeze All & Lock",
+                    "Added Move to Private Space option, pre-clone compatibility checks, and a quick intro card",
+                    "Added private & custom notifications with an XtraSpace tab in Notification Control, per-app vibration patterns, and red bell badges",
+                    "Refined the XtraSpace status card with a spinning settings gear, cleaner bold Xtra header, and smoother boot splash silhouette"
+                )
+            ),
+            BuildEntry(
                 version = "v13.7.0-xtra · Build 1367",
                 highlights = listOf(
                     "Unified XtraSpace into one space with optional app-drawer visibility",

@@ -491,6 +491,11 @@
         android:title="About">
 
         <Preference
+            android:key="xtraspace_bubble_edge"
+            android:title="XtraSpace Bubble Edge"
+            android:summary="Choose left, right, or bottom edge for the floating arrow" />
+
+        <Preference
             android:key="action_open_about"
             android:title="About"
             android:summary="App info, Shell 2000 report and official links" />
