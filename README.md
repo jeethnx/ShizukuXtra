@@ -6,7 +6,7 @@
 
 </div>
 
-Honestly, I wanted Shizuku to actually let me inspect, harden, and tweak my phone properly without needing a VPN slot or a custom ROM, so I vibe-coded **ShizukuXtra** in Android Studio on top of [**RikkaApps/Shizuku**](https://github.com/RikkaApps/Shizuku) — and yeah, it ended up pretty packed with tools.
+Honestly, I wanted Shizuku to just do a lot more things and actually use its authority natively in the app as much,so I vibe-coded **ShizukuXtra** in Android Studio on top of [**RikkaApps/Shizuku**](https://github.com/RikkaApps/Shizuku) — and yeah, it ended up pretty packed with tools.
 
 ---
 
