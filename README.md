@@ -6,7 +6,7 @@
 
 </div>
 
-Honestly, I wanted Shizuku to just do a lot more things and actually use its authority natively in the app as much,so I vibe-coded **ShizukuXtra** in Android Studio on top of [**RikkaApps/Shizuku**](https://github.com/RikkaApps/Shizuku) — and yeah, it ended up pretty packed with tools.
+Honestly, I wanted Shizuku to just do a lot more things and actually use its authority natively within the app itself,instead of it essentially just being a plug-in for other apps, so I vibe-coded **ShizukuXtra** in Android Studio on top of [**RikkaApps/Shizuku**](https://github.com/RikkaApps/Shizuku) — and yeah, it ended up pretty packed with tools.
 
 ---
 
