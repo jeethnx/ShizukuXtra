@@ -155,7 +155,8 @@ class AppSpaceActivity : AppBarActivity() {
         val packageName: String,
         val displayLabel: String,
         val hasDisguise: Boolean,
-        val isStandalone: Boolean
+        val isStandalone: Boolean,
+        val isContainer: Boolean = false
     )
 
     private val gridItems = mutableListOf<ClonedGridItem>()
@@ -173,23 +174,24 @@ class AppSpaceActivity : AppBarActivity() {
             }
         }
 
-    private var pendingApkInstallTargetUserId: Int = 0
-
     private val externalApkPicker =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri == null) return@registerForActivityResult
-            val targetUid = pendingApkInstallTargetUserId
-            val targetLabel = if (targetUid > 0) "Private Space" else "Device"
-            val dlg = showProgressDialog("Installing APK to $targetLabel", "Reading APK file…")
+            val overlay = moe.shizuku.manager.plugins.PluginInstallOverlay.show(
+                context = this,
+                pluginTitle = "Container APK Import",
+                iconRes = R.drawable.ic_app_space_24,
+                actionLabel = "Installing…",
+                initialDetail = "Reading external APK…"
+            )
             lifecycleScope.launch {
-                val (ok, msg) = AppSpaceEngine.installExternalApkUri(
+                val (ok, msg) = moe.shizuku.manager.cloner.container.XtraContainerManager.importExternalApkIntoContainer(
                     context = applicationContext,
-                    apkUri = uri,
-                    targetUserId = targetUid
+                    apkUri = uri
                 ) { prog ->
-                    withContext(Dispatchers.Main) { dlg.update(prog) }
+                    withContext(Dispatchers.Main) { overlay.update(prog.percent, prog.stage) }
                 }
-                dlg.dismissSafe()
+                overlay.dismissSafe()
                 if (isFinishing || isDestroyed) return@launch
                 Toast.makeText(this@AppSpaceActivity, msg, Toast.LENGTH_LONG).show()
                 if (ok) refreshState(showIndicator = true)
@@ -199,31 +201,58 @@ class AppSpaceActivity : AppBarActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        if (!ShizukuShell.isAvailable()) {
-            Toast.makeText(this, R.string.tool_requires_shizuku, Toast.LENGTH_SHORT).show()
+        // Strictly Xtra-only plugin
+        if (moe.shizuku.manager.app.AppExperienceController.isEffectiveStandardMode()) {
             finish()
             return
         }
+
+        val promotePkg = intent.getStringExtra(
+            moe.shizuku.manager.cloner.container.BaseXtraContainerSlotActivity.EXTRA_PROMOTE_STANDALONE_PKG
+        )?.takeIf { it.isNotBlank() }
 
         val shortcutPkg = intent.getStringExtra(AppSpaceEngine.EXTRA_LAUNCH_PKG)
         val shortcutUid = intent.getIntExtra(AppSpaceEngine.EXTRA_LAUNCH_USER_ID, -1)
         val launchPkg = shortcutPkg?.takeIf { it.isNotBlank() && shortcutUid >= 0 }
 
+        val proceedIntoUi = {
+            val openBody = {
+                initSpaceUi()
+                if (promotePkg != null) {
+                    val lbl = runCatching {
+                        packageManager.getApplicationInfo(promotePkg, 0).loadLabel(packageManager).toString()
+                    }.getOrDefault(promotePkg)
+                    runResignedCloneWizard(promotePkg, lbl, targetUserId = 0)
+                }
+            }
+            if (!moe.shizuku.manager.cloner.container.XtraContainerManager.hasAcceptedResourceWarning()) {
+                moe.shizuku.manager.cloner.container.XtraContainerManager.showResourceWarningDialog(
+                    context = this,
+                    title = "XtraSpace Container Notice",
+                    confirmLabel = "Accept & Continue",
+                    onAccept = { openBody() },
+                    onAbort = { finish() }
+                )
+            } else {
+                openBody()
+            }
+        }
+
         val continueLaunch = {
             if (AppSpaceEngine.isSpaceLockEnabled()) {
                 authenticateBeforeProceeding(
-                    title = if (launchPkg != null) "Unlock App" else "Unlock Xtra Space"
+                    title = if (launchPkg != null) "Unlock App" else "Unlock XtraSpace"
                 ) {
                     if (launchPkg != null) {
                         launchFromShortcut(launchPkg, shortcutUid)
                     } else {
-                        initSpaceUi()
+                        proceedIntoUi()
                     }
                 }
             } else if (launchPkg != null) {
                 launchFromShortcut(launchPkg, shortcutUid)
             } else {
-                initSpaceUi()
+                proceedIntoUi()
             }
         }
 
@@ -899,16 +928,17 @@ class AppSpaceActivity : AppBarActivity() {
         }
 
         primaryBtn.setOnClickListener {
-            val existing = activeSpaceUser
-            if (existing == null) {
-                showCreateSandboxPicker()
+            if (AppSpaceEngine.isCachedSpaceSleeping()) {
+                val msg = moe.shizuku.manager.cloner.container.XtraContainerManager.wakeContainerSpace()
+                Toast.makeText(this@AppSpaceActivity, msg, Toast.LENGTH_SHORT).show()
+                renderStatusCard()
             } else {
                 primaryBtn.isEnabled = false
                 lifecycleScope.launch {
-                    val (ok, msg) = AppSpaceEngine.setSpaceSleep(existing.id, sleep = false)
+                    val msg = moe.shizuku.manager.cloner.container.XtraContainerManager.optimizeResources(applicationContext)
                     primaryBtn.isEnabled = true
-                    Toast.makeText(this@AppSpaceActivity, msg, Toast.LENGTH_SHORT).show()
-                    if (ok) refreshState(showIndicator = true)
+                    Toast.makeText(this@AppSpaceActivity, msg, Toast.LENGTH_LONG).show()
+                    renderStatusCard()
                 }
             }
         }
@@ -1051,49 +1081,68 @@ class AppSpaceActivity : AppBarActivity() {
                 }
 
                 AppSpaceEngine.CloneFeasibilityTier.FULL_CUSTOM_FEASIBLE -> {
+                    val opts = listOf(
+                        CloneChoiceOption(
+                            title = "Instant Container (Recommended)",
+                            subtitle = "Zero Android user space · <1s setup · auto-reaps to 0 MB idle RAM · hidden from app drawer",
+                            recommended = true
+                        ) { runInstantContainerClone(packageName, report.label) },
+                        CloneChoiceOption(
+                            title = "Rebuild APK (Isolated Standalone)",
+                            subtitle = "Standalone copy ($packageName.xtra) on User 0 with custom icon & name · zero user space"
+                        ) { runResignedCloneWizard(packageName, report.label, targetUserId = 0) }
+                    )
                     showCloneChoiceDialog(
-                        title = "Clone ${report.label}",
-                        subtitle = "Choose whether to build a re-signed standalone copy with a custom icon or keep the original signature inside Private Space.",
-                        options = listOf(
-                            CloneChoiceOption(
-                                title = "Rebuild APK",
-                                subtitle = "Standalone copy ($packageName.xtra) with custom icon & name",
-                                recommended = true
-                            ) { runResignedCloneWizard(packageName, report.label, targetUserId = 0) },
-                            CloneChoiceOption(
-                                title = "Keep Original Signature (XtraSpace Only)",
-                                subtitle = "Hidden from app drawer · pin a custom Icon Studio shortcut if you want"
-                            ) { runIntactSandboxClone(packageName, report.label, hideFromDrawer = true) },
-                            CloneChoiceOption(
-                                title = "Move Solely to Private Space",
-                                subtitle = "Install intact in Private Space and hide or remove from main profile"
-                            ) { showMoveToPrivateSpaceDialog(packageName, report.label) }
-                        )
+                        title = "Add ${report.label} to XtraSpace",
+                        subtitle = "Run inside the self-contained zero-user-space container, or build an isolated standalone copy.",
+                        options = opts
                     )
                 }
 
                 AppSpaceEngine.CloneFeasibilityTier.COMPLICATED_INTEGRITY -> {
                     val reasonText = report.reasons.joinToString("\n") { "• $it" }
+                    val opts = listOf(
+                        CloneChoiceOption(
+                            title = "Instant Container (Zero User Space)",
+                            subtitle = "Fast isolated sandbox slot · auto-reaps to 0 MB idle RAM when closed",
+                            recommended = true
+                        ) { runInstantContainerClone(packageName, report.label) },
+                        CloneChoiceOption(
+                            title = "Try Isolated Standalone (.xtra)",
+                            subtitle = "Standalone $packageName.xtra on User 0 · some strict integrity checks may fail"
+                        ) { runResignedCloneWizard(packageName, report.label, targetUserId = 0) }
+                    )
                     showCloneChoiceDialog(
                         title = "Compatibility Note: ${report.label}",
-                        subtitle = "$reasonText\n\nXtraSpace-only apps can still be pinned to your Home screen with custom Icon Studio shortcuts.",
-                        options = listOf(
-                            CloneChoiceOption(
-                                title = "XtraSpace Only (Recommended)",
-                                subtitle = "Original signature · hidden from app drawer · best compatibility",
-                                recommended = true
-                            ) { runIntactSandboxClone(packageName, report.label, hideFromDrawer = true) },
-                            CloneChoiceOption(
-                                title = "Move Solely to Private Space",
-                                subtitle = "Hide or remove from main profile and keep intact inside Private Space"
-                            ) { showMoveToPrivateSpaceDialog(packageName, report.label) },
-                            CloneChoiceOption(
-                                title = "Try Re-signed Clone Anyway",
-                                subtitle = "Standalone $packageName.xtra · login or integrity checks may fail"
-                            ) { runResignedCloneWizard(packageName, report.label, targetUserId = 0) }
-                        )
+                        subtitle = "$reasonText\n\nChoose how to run ${report.label} inside XtraSpace.",
+                        options = opts
                     )
                 }
+            }
+        }
+    }
+
+    private fun runInstantContainerClone(packageName: String, appLabel: String) {
+        val overlay = moe.shizuku.manager.plugins.PluginInstallOverlay.show(
+            context = this,
+            pluginTitle = appLabel,
+            iconRes = R.drawable.ic_app_space_24,
+            actionLabel = "Installing…",
+            initialDetail = "Creating isolated container sandbox…"
+        )
+        lifecycleScope.launch {
+            val (ok, msg) = moe.shizuku.manager.cloner.container.XtraContainerManager.installAppIntoContainer(
+                context = applicationContext,
+                packageName = packageName
+            ) { prog ->
+                withContext(Dispatchers.Main) { overlay.update(prog.percent, prog.stage) }
+            }
+            overlay.dismissSafe()
+            if (isFinishing || isDestroyed) return@launch
+            Toast.makeText(this@AppSpaceActivity, msg, Toast.LENGTH_LONG).show()
+            if (ok) {
+                renderStatusCard()
+                renderClonedGrid()
             }
         }
     }
@@ -1744,7 +1793,9 @@ class AppSpaceActivity : AppBarActivity() {
                 setTextColor(onSurface)
             })
             val subText = buildString {
-                append(if (session.userId > 0) "Private · U${session.userId}" else "Custom")
+                val isCont = !session.isStandalone &&
+                    moe.shizuku.manager.cloner.container.XtraContainerManager.isInstalledInContainer(this@AppSpaceActivity, session.packageName)
+                append(if (isCont) "Container" else "Standalone")
                 if (session.inFreeform) append(" · Win")
             }
             textCol.addView(TextView(this).apply {
@@ -1763,10 +1814,11 @@ class AppSpaceActivity : AppBarActivity() {
                 setOnClickListener {
                     it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                     lifecycleScope.launch {
-                        val (_, msg) = AppSpaceEngine.closeOpenSession(session)
+                        val (_, msg) = AppSpaceEngine.closeOpenSession(session, context = applicationContext)
                         Toast.makeText(this@AppSpaceActivity, msg, Toast.LENGTH_SHORT).show()
                         renderOpenTabs()
                         renderClonedGrid()
+                        renderStatusCard()
                     }
                 }
             }
@@ -1853,72 +1905,58 @@ class AppSpaceActivity : AppBarActivity() {
     }
 
     private fun showManageSpaceDialog() {
-        val space = activeSpaceUser
+        val isSleeping = AppSpaceEngine.isCachedSpaceSleeping()
+        val reapSec = moe.shizuku.manager.cloner.container.XtraContainerManager.getIdleReapSeconds()
+        val reapLabel = if (reapSec <= 0) "Off" else "${reapSec}s idle"
         val actions = mutableListOf<Pair<String, () -> Unit>>()
-        if (space != null) {
-            actions.add("Install APK into Private Space…" to {
-                pendingApkInstallTargetUserId = space.id
-                externalApkPicker.launch(arrayOf("application/vnd.android.package-archive", "*/*"))
-            })
-        }
-        actions.add("Install APK onto Device (User 0)…" to {
-            pendingApkInstallTargetUserId = 0
+
+        actions.add("Import External APK into Container…" to {
             externalApkPicker.launch(arrayOf("application/vnd.android.package-archive", "*/*"))
         })
-        if (space != null) {
-            actions.add("Rename to \"Xtra Space\"" to {
-                lifecycleScope.launch {
-                    val (_, msg) = AppSpaceEngine.renameSpaceToXtra(space.id)
-                    Toast.makeText(this@AppSpaceActivity, msg, Toast.LENGTH_SHORT).show()
-                    refreshState(showIndicator = true)
-                }
-            })
-            actions.add(
-                (if (space.isSleeping) "Unpause / Wake Xtra Space" else "Pause / Sleep Xtra Space") to {
-                    lifecycleScope.launch {
-                        val (_, msg) = AppSpaceEngine.setSpaceSleep(space.id, sleep = !space.isSleeping)
-                        Toast.makeText(this@AppSpaceActivity, msg, Toast.LENGTH_SHORT).show()
-                        refreshState(showIndicator = true)
-                    }
-                }
-            )
-            actions.add("Suppress duplicate system icons" to {
-                lifecycleScope.launch {
-                    Toast.makeText(this@AppSpaceActivity, "Hiding duplicate system apps…", Toast.LENGTH_SHORT).show()
-                    val (_, msg) = AppSpaceEngine.hideSystemClutter(space.id)
-                    Toast.makeText(this@AppSpaceActivity, msg, Toast.LENGTH_LONG).show()
-                    refreshState(showIndicator = true)
-                }
-            })
-            val otherSpaces = allUsers.filter { it.id != 0 && !it.isManagedProfile }
-            if (otherSpaces.size > 1) {
-                actions.add("Switch Xtra Space (${otherSpaces.size} found)" to {
-                    val labels = otherSpaces.map { u -> "Xtra Space · ${u.kind.label} (User ${u.id})" }.toTypedArray()
-                    MaterialAlertDialogBuilder(this)
-                        .setTitle("Switch Xtra Space")
-                        .setItems(labels) { _, which ->
-                            AppSpaceEngine.setSavedSpaceUserId(otherSpaces[which].id)
-                            refreshState(showIndicator = true)
-                        }
-                        .setNegativeButton(android.R.string.cancel, null)
-                        .show()
-                })
+        actions.add("Optimize RAM, Battery & Trim Caches" to {
+            lifecycleScope.launch {
+                val msg = moe.shizuku.manager.cloner.container.XtraContainerManager.optimizeResources(applicationContext)
+                Toast.makeText(this@AppSpaceActivity, msg, Toast.LENGTH_LONG).show()
+                renderStatusCard()
             }
-            actions.add("Remove Xtra Space (User ${space.id})" to {
-                MaterialAlertDialogBuilder(this)
-                    .setTitle("Remove Xtra Space?")
-                    .setMessage("This deletes User ${space.id} and all app data inside the sandbox. On-device APK clones are unaffected.")
-                    .setPositiveButton("Remove") { _, _ ->
-                        lifecycleScope.launch {
-                            val (_, msg) = AppSpaceEngine.removeSpaceUser(space.id)
-                            Toast.makeText(this@AppSpaceActivity, msg, Toast.LENGTH_LONG).show()
-                            refreshState(showIndicator = true)
-                        }
+        })
+        actions.add(
+            (if (isSleeping) "Wake XtraSpace Container" else "Sleep XtraSpace Container (0 MB RAM)") to {
+                lifecycleScope.launch {
+                    val msg = if (isSleeping) {
+                        moe.shizuku.manager.cloner.container.XtraContainerManager.wakeContainerSpace()
+                    } else {
+                        moe.shizuku.manager.cloner.container.XtraContainerManager.sleepContainerSpace(applicationContext)
                     }
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show()
-            })
-        }
+                    Toast.makeText(this@AppSpaceActivity, msg, Toast.LENGTH_LONG).show()
+                    renderStatusCard()
+                    renderOpenTabs()
+                }
+            }
+        )
+        actions.add("Background Idle Auto-Reap: $reapLabel" to {
+            val labels = arrayOf(
+                "Ultra-Light (15s after backgrounding)",
+                "Balanced (60s after backgrounding · Recommended)",
+                "Relaxed (3 min after backgrounding)",
+                "Manual Only (Keep slots until closed)"
+            )
+            val values = intArrayOf(15, 60, 180, 0)
+            val pre = values.indexOfFirst { it == reapSec }.coerceAtLeast(1)
+            MaterialAlertDialogBuilder(this)
+                .setTitle("Idle Slot Auto-Reap")
+                .setSingleChoiceItems(labels, pre) { d, which ->
+                    moe.shizuku.manager.cloner.container.XtraContainerManager.setIdleReapSeconds(values[which])
+                    Toast.makeText(
+                        this,
+                        if (values[which] == 0) "Manual slot cleanup selected" else "Idle slots auto-reap after ${values[which]}s",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    d.dismiss()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        })
 
         val privNotifOn = AppSpaceEngine.isPrivateNotifEnabled()
         actions.add((if (privNotifOn) "Private Notifications: ON (Default mask)" else "Private Notifications: OFF (Tap to enable)") to {
@@ -1945,10 +1983,11 @@ class AppSpaceActivity : AppBarActivity() {
         actions.add("Freeze All & Lock (Panic)" to {
             MaterialAlertDialogBuilder(this)
                 .setTitle("Freeze All & Lock XtraSpace?")
-                .setMessage("Force-stops all open cloned apps, hides Private Space apps from the drawer, puts Private Space to sleep, clears open tabs, and turns on XtraSpace Lock.")
+                .setMessage("Reaps all active container slots to 0 MB RAM, trims caches, stops standalone clones, clears open tabs, and turns on XtraSpace Lock.")
                 .setPositiveButton("Freeze & Lock") { _, _ ->
                     lifecycleScope.launch {
-                        val (_, msg) = AppSpaceEngine.panicFreezeAndLock(activeSpaceUser?.id)
+                        val (_, msg) = AppSpaceEngine.panicFreezeAndLock(null, applicationContext)
+                        XtraSpaceBubbleService.stop(applicationContext)
                         Toast.makeText(this@AppSpaceActivity, msg, Toast.LENGTH_LONG).show()
                         syncHeaderLockIcon(animated = true)
                         refreshState(showIndicator = true)
@@ -1958,7 +1997,27 @@ class AppSpaceActivity : AppBarActivity() {
                 .show()
         })
 
-        actions.add("Show Cloning Rules & Tips" to {
+        // Optional one-tap cleanup ONLY if an old Android secondary profile was left behind from an older version
+        val legacyProfiles = allUsers.filter { it.id > 0 }
+        if (legacyProfiles.isNotEmpty() && ShizukuShell.isAvailable()) {
+            val firstLegacy = legacyProfiles.first()
+            actions.add("Clean Up Old Android Profile (User ${firstLegacy.id})…" to {
+                MaterialAlertDialogBuilder(this)
+                    .setTitle("Remove Old Android Profile (User ${firstLegacy.id})?")
+                    .setMessage("XtraSpace now runs natively inside its own zero-user-space container and no longer needs User ${firstLegacy.id}. Remove that legacy profile now?")
+                    .setPositiveButton("Remove Legacy Profile") { _, _ ->
+                        lifecycleScope.launch {
+                            val (_, msg) = AppSpaceEngine.removeSpaceUser(firstLegacy.id)
+                            Toast.makeText(this@AppSpaceActivity, msg, Toast.LENGTH_LONG).show()
+                            refreshState(showIndicator = true)
+                        }
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            })
+        }
+
+        actions.add("Show Container Rules & Resource Tips" to {
             AppSpaceEngine.setIntroDismissed(false)
             introCard.alpha = 0f
             introCard.visibility = View.VISIBLE
@@ -1967,7 +2026,7 @@ class AppSpaceActivity : AppBarActivity() {
         })
 
         MaterialAlertDialogBuilder(this)
-            .setTitle(if (space != null) "Xtra Space · ${space.kind.label}" else "Xtra Space Tools")
+            .setTitle("XtraSpace Container Tools")
             .setItems(actions.map { it.first }.toTypedArray()) { _, which ->
                 actions[which].second()
             }
@@ -2098,45 +2157,37 @@ class AppSpaceActivity : AppBarActivity() {
     }
 
     private fun renderStatusCard() {
-        val legacyWork = allUsers.firstOrNull { it.isManagedProfile }
-        if (legacyWork != null) {
-            workWarningCard.visibility = View.VISIBLE
-            workWarningTitle.text = "Legacy Work Profile detected (User ${legacyWork.id})"
-            workWarningDesc.text = "Android enables Work features for managed profiles. XtraSpace ignores it — rename or remove it cleanly."
-        } else {
-            workWarningCard.visibility = View.GONE
-        }
+        workWarningCard.visibility = View.GONE
 
-        val space = activeSpaceUser
-        val isSleeping = space?.isSleeping == true
-        AppSpaceEngine.setCachedSpaceSleeping(isSleeping)
+        val isSleeping = AppSpaceEngine.isCachedSpaceSleeping()
         supportActionBar?.title = buildStyledSpaceTitle(isSleeping)
 
         val updatedSuffix = if (lastUpdatedLabel.isNotEmpty()) " · Updated $lastUpdatedLabel" else ""
-        val totalClones = if (isDecoyMode) 0 else (AppSpaceEngine.getClonedPackages() + AppSpaceEngine.getStandaloneClones().keys).size
-
-        if (space == null) {
-            statusTitle.text = buildStyledSpaceTitle(false)
-            statusSubtitle.text = if (totalClones > 0) {
-                "$totalClones clone${if (totalClones == 1) "" else "s"} ready · Optional Private Space not created$updatedSuffix"
-            } else {
-                "Search below to clone apps · Optional Private Space not created$updatedSuffix"
-            }
-            primaryBtn.visibility = View.VISIBLE
-            primaryBtn.text = "Create Private Space"
-            manageBtn.visibility = View.VISIBLE
-            manageBtn.text = "Install APK"
-            statusActions.visibility = View.VISIBLE
+        val containerApps = moe.shizuku.manager.cloner.container.XtraContainerManager.listContainerApps(this)
+        val stats = moe.shizuku.manager.cloner.container.XtraContainerManager.collectResourceStats(this)
+        val totalClones = if (isDecoyMode) 0 else (
+            containerApps.map { it.packageName }.toSet() +
+                AppSpaceEngine.getStandaloneClones().keys
+            ).size
+        val storageMb = String.format(Locale.US, "%.1f MB", stats.totalStorageBytes / (1024.0 * 1024.0))
+        val ramStr = if (stats.activeSlotCount > 0) {
+            "${stats.activeSlotCount} active slot(s) · ${stats.activeSlotRamKb / 1024} MB RAM"
         } else {
-            val runState = if (isSleeping) "Paused · Asleep" else "Active"
-            statusTitle.text = buildStyledSpaceTitle(isSleeping, " · ${space.kind.label} (User ${space.id})")
-            statusSubtitle.text = "$runState · $totalClones clone${if (totalClones == 1) "" else "s"}$updatedSuffix"
-            primaryBtn.visibility = if (isSleeping) View.VISIBLE else View.GONE
-            primaryBtn.text = "Unpause Space"
-            manageBtn.visibility = View.VISIBLE
-            manageBtn.text = "Manage Space"
-            statusActions.visibility = View.VISIBLE
+            "0 MB idle RAM"
         }
+
+        val runState = if (isSleeping) "Asleep" else "Active"
+        statusTitle.text = buildStyledSpaceTitle(isSleeping, " · Container")
+        statusSubtitle.text = if (totalClones > 0) {
+            "$runState · $totalClones app${if (totalClones == 1) "" else "s"} · $storageMb · $ramStr$updatedSuffix"
+        } else {
+            "$runState · Zero-user-space container · $ramStr$updatedSuffix"
+        }
+        primaryBtn.visibility = View.VISIBLE
+        primaryBtn.text = if (isSleeping) "Wake Space" else "Optimize RAM"
+        manageBtn.visibility = View.VISIBLE
+        manageBtn.text = "Manage Space"
+        statusActions.visibility = View.VISIBLE
     }
 
     private fun runDebouncedSearch(query: String) {
@@ -2242,10 +2293,11 @@ class AppSpaceActivity : AppBarActivity() {
             gridAdapter.notifyDataSetChanged()
             return
         }
-        val space = activeSpaceUser
-        val sandboxCloned = if (space != null) AppSpaceEngine.getClonedPackages() else emptySet()
+        val containerPkgs = moe.shizuku.manager.cloner.container.XtraContainerManager.listContainerApps(this)
+            .map { it.packageName }
+            .toSet()
         val standaloneCloned = AppSpaceEngine.getStandaloneClones().keys
-        val allPkgs = (sandboxCloned + standaloneCloned).sorted()
+        val allPkgs = (containerPkgs + standaloneCloned).sorted()
 
         gridItems.clear()
         if (allPkgs.isEmpty()) {
@@ -2254,19 +2306,23 @@ class AppSpaceActivity : AppBarActivity() {
             return
         }
         clonedCard.visibility = View.VISIBLE
-        clonedHeader.text = "Xtra Space (${allPkgs.size}) · Tap to launch · Hold for themes & options"
+        clonedHeader.text = "XtraSpace (${allPkgs.size}) · Tap to launch · Hold for options"
 
         allPkgs.forEach { pkg ->
-            val defaultLabel = runCatching {
-                packageManager.getApplicationInfo(pkg, 0).loadLabel(packageManager).toString()
-            }.getOrDefault(pkg)
+            val defaultLabel = moe.shizuku.manager.cloner.container.XtraContainerManager.getContainerApp(this, pkg)?.label
+                ?: runCatching {
+                    packageManager.getApplicationInfo(pkg, 0).loadLabel(packageManager).toString()
+                }.getOrDefault(pkg)
             val customLabel = AppSpaceEngine.getCustomLabel(pkg) ?: defaultLabel
+            val isStandalone = pkg in standaloneCloned && pkg !in containerPkgs
+            val isContainer = pkg in containerPkgs
             gridItems.add(
                 ClonedGridItem(
                     packageName = pkg,
                     displayLabel = customLabel,
                     hasDisguise = SpaceDisguiseNotificationManager.getDisguiseFor(pkg)?.active == true,
-                    isStandalone = pkg in standaloneCloned
+                    isStandalone = isStandalone,
+                    isContainer = isContainer
                 )
             )
         }
@@ -2274,6 +2330,147 @@ class AppSpaceActivity : AppBarActivity() {
     }
 
     private fun showAppOptionsDialog(item: ClonedGridItem) {
+        if (item.isContainer) {
+            val pkg = item.packageName
+            val label = item.displayLabel
+            val containerApp = moe.shizuku.manager.cloner.container.XtraContainerManager.getContainerApp(this, pkg)
+            val slotNum = (containerApp?.slotIndex ?: 0) + 1
+            val appCrashOn = AppSpaceEngine.isFakeCrashEnabledForApp(pkg)
+            val actions = mutableListOf<Pair<String, () -> Unit>>(
+                "Open $label (Container Slot $slotNum)" to {
+                    launchClonedAndToast(pkg, 0, isStandalone = false)
+                },
+                "Kill Slot Process (Free 100% RAM)" to {
+                    moe.shizuku.manager.cloner.container.XtraContainerManager.reapSlot(this, containerApp?.slotIndex ?: 0)
+                    AppSpaceEngine.removeOpenSession(pkg, 0, false)
+                    renderOpenTabs()
+                    renderStatusCard()
+                    Toast.makeText(this, "Stopped slot $slotNum & freed RAM", Toast.LENGTH_SHORT).show()
+                },
+                "Clear Container Cache" to {
+                    val freed = moe.shizuku.manager.cloner.container.XtraContainerManager.clearContainerAppCache(this, pkg)
+                    val mb = String.format(Locale.US, "%.1f MB", freed / (1024.0 * 1024.0))
+                    Toast.makeText(this, "Cleared $mb cache for $label", Toast.LENGTH_SHORT).show()
+                    renderStatusCard()
+                },
+                "Reset Container Data (Fresh Start)…" to {
+                    MaterialAlertDialogBuilder(this)
+                        .setTitle("Reset $label Data?")
+                        .setMessage("Deletes $label's isolated logins, databases, and sandbox files inside XtraSpace Container.")
+                        .setPositiveButton("Reset") { _, _ ->
+                            moe.shizuku.manager.cloner.container.XtraContainerManager.clearContainerAppData(this, pkg)
+                            renderOpenTabs()
+                            renderStatusCard()
+                            Toast.makeText(this, "Reset container data for $label", Toast.LENGTH_SHORT).show()
+                        }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show()
+                },
+                (if (appCrashOn) "Fake Crash Cover: ON (Tap to turn OFF)" else "Fake Crash Cover: OFF (Per-app)") to {
+                    val next = !appCrashOn
+                    AppSpaceEngine.setFakeCrashEnabledForApp(pkg, next)
+                    Toast.makeText(
+                        this,
+                        if (next) "Fake Crash Cover ON for $label — long-press 'Close app' or triple-tap title to open"
+                        else "Fake Crash Cover OFF for $label",
+                        Toast.LENGTH_LONG
+                    ).show()
+                },
+                "Assign to Quick Settings Tile…" to {
+                    val tileChoices = arrayOf("Customize Xtra Slot 1", "Customize Xtra Slot 2", "Clear Tile Assignment")
+                    MaterialAlertDialogBuilder(this)
+                        .setTitle("Quick Tile for $label")
+                        .setItems(tileChoices) { _, which ->
+                            when (which) {
+                                0 -> showQuickTileCustomizerDialog(1, pkg, label)
+                                1 -> showQuickTileCustomizerDialog(2, pkg, label)
+                                2 -> {
+                                    AppSpaceEngine.clearTileAssignmentsForPackage(pkg)
+                                    requestXtraTileRefresh(1)
+                                    requestXtraTileRefresh(2)
+                                    Toast.makeText(this, "Cleared Quick Tile assignment", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show()
+                },
+                "Pin Custom Shortcut to Home" to {
+                    val baseDrawable = ShortcutIconStudio.loadOriginalOrUnmodifiedAppIcon(this, pkg)
+                    val cfg = ShortcutIconStudio.loadConfigForPackage(pkg)
+                    val bmp = ShortcutIconStudio.renderCustomIcon(this, baseDrawable, cfg, 192)
+                    val pinned = AppSpaceEngine.pinClonedShortcutToHome(
+                        context = this,
+                        packageName = pkg,
+                        label = label,
+                        userId = 0,
+                        customBitmap = bmp,
+                        shortcutIdSuffix = "${System.currentTimeMillis() % 10000}"
+                    )
+                    Toast.makeText(
+                        this,
+                        if (pinned) "Pinned '$label' to Home" else "Launcher did not support pinning",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                },
+                "Customize Icon & Badge (Icon Studio)" to {
+                    ShortcutIconStudio.showCustomizerDialog(this, pkg, label, 0) {
+                        renderClonedGrid()
+                        renderOpenTabs()
+                    }
+                },
+                "Rename / Differentiate Label" to {
+                    val input = EditText(this).apply {
+                        setText(label)
+                        hint = "Custom name inside XtraSpace"
+                    }
+                    MaterialAlertDialogBuilder(this)
+                        .setTitle("Rename Container App")
+                        .setView(input)
+                        .setPositiveButton("Save") { _, _ ->
+                            val next = input.text?.toString()?.trim().orEmpty()
+                            AppSpaceEngine.setCustomLabel(pkg, next.ifEmpty { null })
+                            renderClonedGrid()
+                        }
+                        .setNeutralButton("Reset") { _, _ ->
+                            AppSpaceEngine.setCustomLabel(pkg, null)
+                            renderClonedGrid()
+                        }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show()
+                },
+                (if (item.hasDisguise) "Edit Disguise Notification" else "Disguise as Persistent Notification") to {
+                    SpaceDisguiseNotificationManager.showDisguiseDialog(this, pkg, label, 0) {
+                        renderClonedGrid()
+                    }
+                },
+                "Switch to Isolated Standalone (.xtra)" to {
+                    runResignedCloneWizard(pkg, label, targetUserId = 0)
+                },
+                "Remove $label from Container" to {
+                    MaterialAlertDialogBuilder(this)
+                        .setTitle("Remove $label?")
+                        .setMessage("Deletes $label's isolated container data and frees all storage immediately.")
+                        .setPositiveButton("Remove") { _, _ ->
+                            SpaceDisguiseNotificationManager.removeDisguise(applicationContext, pkg)
+                            moe.shizuku.manager.cloner.container.XtraContainerManager.removeContainerApp(this, pkg)
+                            renderStatusCard()
+                            renderClonedGrid()
+                            renderOpenTabs()
+                            Toast.makeText(this, "Removed $label from XtraSpace Container", Toast.LENGTH_SHORT).show()
+                        }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show()
+                }
+            )
+            MaterialAlertDialogBuilder(this)
+                .setTitle("$label · Container Slot $slotNum")
+                .setItems(actions.map { it.first }.toTypedArray()) { _, which -> actions[which].second() }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+            return
+        }
+
         val targetUserId = if (item.isStandalone) {
             AppSpaceEngine.getStandaloneCloneUserId(item.packageName)
         } else {
@@ -2422,19 +2619,7 @@ class AppSpaceActivity : AppBarActivity() {
                 .setNegativeButton(android.R.string.cancel, null)
                 .show()
         })
-        if (!item.isStandalone && AppSpaceEngine.isMovedDisabledOnMain(pkg)) {
-            actions.add("Restore on Main Profile" to {
-                lifecycleScope.launch {
-                    val (_, msg) = AppSpaceEngine.restoreAppToMainProfile(pkg)
-                    Toast.makeText(this@AppSpaceActivity, msg, Toast.LENGTH_SHORT).show()
-                    renderClonedGrid()
-                }
-            })
-        } else if (!item.isStandalone) {
-            actions.add("Move Solely to Private Space…" to {
-                showMoveToPrivateSpaceDialog(pkg, label)
-            })
-        }
+        // Removed legacy Move Solely to Private Space (User 10) option; standalone clones live cleanly on User 0.
         actions.add("Pin Custom Shortcut to Home" to {
             val baseDrawable = ShortcutIconStudio.loadOriginalOrUnmodifiedAppIcon(this, pkg)
             val cfg = ShortcutIconStudio.loadConfigForPackage(pkg)
@@ -3108,11 +3293,11 @@ class AppSpaceActivity : AppBarActivity() {
             }
 
             holder.root.setOnClickListener {
-                val uid = if (item.isStandalone) {
-                    AppSpaceEngine.getStandaloneCloneUserId(item.packageName)
-                } else {
-                    activeSpaceUser?.id ?: return@setOnClickListener
+                if (item.isContainer) {
+                    launchClonedAndToast(item.packageName, 0, isStandalone = false)
+                    return@setOnClickListener
                 }
+                val uid = AppSpaceEngine.getStandaloneCloneUserId(item.packageName)
                 launchClonedAndToast(item.packageName, uid, item.isStandalone)
             }
             holder.root.setOnLongClickListener {

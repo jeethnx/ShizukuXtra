@@ -195,6 +195,20 @@ class ShizukuApplication : Application() {
         super.onCreate()
         application = this
         appContext = applicationContext
+
+        // Ultra-lightweight path for isolated `:xtra_slot0..3` container processes:
+        // skips main-app Watchdog/WorkManager/LogSentinel to keep container RAM & battery near zero!
+        val procName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            getProcessName()
+        } else {
+            runCatching { java.io.File("/proc/self/cmdline").readText().trim('\u0000') }.getOrNull()
+        }
+        if (moe.shizuku.manager.cloner.container.XtraContainerRuntime.isContainerSlotProcess(procName)) {
+            ShizukuSettings.initialize(this)
+            moe.shizuku.manager.cloner.container.XtraContainerRuntime.initSlotProcess(this, procName!!)
+            return
+        }
+
         CrashWatchdog.install(this)
         init(this)
     }

@@ -107,7 +107,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
                             android:lineSpacingExtra="3dp"
-                            android:text="• Integrity-checked apps (like Snapchat, WhatsApp, Instagram, and DRM games) keep their original signature inside XtraSpace. They stay hidden from your app drawer by default, and you can save customized shortcuts to your home screen.\n• Apps that cannot launch outside XtraSpace will remain solely inside XtraSpace.\n• Banking, wallet, payment, and authenticator apps are blocked from cloning entirely to protect your accounts.\n• Simple and utility apps can be customized with custom colors, names, and Icon Studio badges directly in your app drawer."
+                            android:text="• XtraSpace runs apps inside its own self-contained container slots with zero Android user profiles.\n• Active container slots automatically reap back to 0 MB idle RAM after backgrounding and trim caches on close or sleep to minimize battery and memory use.\n• Apps that require their own dedicated Android UID (such as strict Play Services or integrity-checked apps) can switch to Isolated Standalone (.xtra) with 1 tap.\n• Banking, wallet, payment, and authenticator apps are never cloned to keep your accounts safe."
                             android:textColor="?android:textColorSecondary"
                             android:textSize="12.5sp" />
 
@@ -147,7 +147,7 @@
                             android:layout_height="wrap_content"
                             android:paddingStart="18dp"
                             android:paddingEnd="18dp"
-                            android:text="Hold any app for icons, discreet mode and options"
+                            android:text="Hold any app for icons, Quick Tiles, cache &amp; container options"
                             android:textColor="?android:textColorSecondary"
                             android:textSize="11.5sp" />
 

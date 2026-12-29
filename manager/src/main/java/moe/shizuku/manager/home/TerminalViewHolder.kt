@@ -40,7 +40,10 @@ class TerminalViewHolder(private val binding: HomeTerminalBinding, private val r
         if (!data.isRunning || !data.permission) {
             root.isEnabled = false
             summary.text =
-                context.getString(R.string.home_status_service_not_running, context.getString(R.string.app_name))
+                context.getString(
+                    R.string.home_status_service_not_running,
+                    moe.shizuku.manager.app.AppExperienceController.getDisplayAppName(context)
+                )
         } else {
             root.isEnabled = true
             summary.text = context.getString(R.string.home_terminal_builtin_desc)

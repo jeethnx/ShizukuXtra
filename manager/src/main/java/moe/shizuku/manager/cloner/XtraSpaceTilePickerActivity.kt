@@ -68,14 +68,14 @@ class XtraSpaceTilePickerActivity : AppCompatActivity() {
             setTextColor(Color.WHITE)
         })
 
-        val sandboxPkgs = AppSpaceEngine.getClonedPackages()
+        val containerApps = moe.shizuku.manager.cloner.container.XtraContainerManager.listContainerApps(this)
+        val containerPkgs = containerApps.map { it.packageName }.toSet()
         val standaloneMap = AppSpaceEngine.getStandaloneClones()
-        val allPkgs = (sandboxPkgs + standaloneMap.keys).sorted()
-        val spaceUid = AppSpaceEngine.getSavedSpaceUserId().coerceAtLeast(0)
+        val allPkgs = (containerPkgs + standaloneMap.keys).sorted()
 
         if (allPkgs.isEmpty()) {
             content.addView(TextView(this).apply {
-                text = "No cloned apps yet. Open XtraSpace to add your first app."
+                text = "No apps in XtraSpace yet. Open XtraSpace to add your first app."
                 textSize = 13f
                 setTextColor(Color.parseColor("#BFC7E0"))
                 setPadding(0, dp(14), 0, dp(8))
@@ -90,11 +90,12 @@ class XtraSpaceTilePickerActivity : AppCompatActivity() {
                 ).apply { topMargin = dp(14) }
             }
             allPkgs.forEach { pkg ->
-                val isStandalone = pkg in standaloneMap
-                val uid = if (isStandalone) AppSpaceEngine.getStandaloneCloneUserId(pkg) else spaceUid
-                val label = AppSpaceEngine.getCustomLabel(pkg) ?: runCatching {
-                    packageManager.getApplicationInfo(pkg, 0).loadLabel(packageManager).toString()
-                }.getOrDefault(pkg)
+                val isStandalone = pkg in standaloneMap && pkg !in containerPkgs
+                val label = AppSpaceEngine.getCustomLabel(pkg)
+                    ?: containerApps.firstOrNull { it.packageName == pkg }?.label
+                    ?: runCatching {
+                        packageManager.getApplicationInfo(pkg, 0).loadLabel(packageManager).toString()
+                    }.getOrDefault(pkg)
                 val bmp = ShortcutIconStudio.loadCrispCloneDisplayBitmap(
                     context = this,
                     packageName = pkg,
@@ -114,7 +115,7 @@ class XtraSpaceTilePickerActivity : AppCompatActivity() {
                         setColor(Color.TRANSPARENT)
                     }
                     setOnClickListener {
-                        launchAndClose(pkg, uid, isStandalone)
+                        launchAndClose(pkg, 0, isStandalone)
                     }
                 }
                 item.addView(ImageView(this).apply {

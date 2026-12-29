@@ -34,9 +34,10 @@ class ServerStatusViewHolder(private val binding: HomeServerStatusBinding, root:
 
     override fun onBind() {
         val context = itemView.context
+        val displayAppName = moe.shizuku.manager.app.AppExperienceController.getDisplayAppName(context)
         if (EmergencyKillSwitchEngine.isHalted()) {
             iconView.setImageDrawable(ContextCompat.getDrawable(context, R.drawable.ic_server_error_24dp))
-            textView.text = "${context.getString(R.string.app_name)} is halted"
+            textView.text = "$displayAppName is halted"
             summaryView.text = "Emergency Kill Switch active · All functions and auto-starts blocked"
             summaryView.visibility = View.VISIBLE
             return
@@ -53,9 +54,9 @@ class ServerStatusViewHolder(private val binding: HomeServerStatusBinding, root:
         }
         val user = if (isRoot) "root" else "adb"
         val title = if (ok) {
-            context.getString(R.string.home_status_service_is_running, context.getString(R.string.app_name))
+            context.getString(R.string.home_status_service_is_running, displayAppName)
         } else {
-            context.getString(R.string.home_status_service_not_running, context.getString(R.string.app_name))
+            context.getString(R.string.home_status_service_not_running, displayAppName)
         }
         val summary = if (ok) {
             if (apiVersion != Shizuku.getLatestServiceVersion() || status.patchVersion != ShizukuApiConstants.SERVER_PATCH_VERSION) {

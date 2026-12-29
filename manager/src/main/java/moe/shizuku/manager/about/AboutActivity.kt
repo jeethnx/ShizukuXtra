@@ -274,6 +274,17 @@ class AboutActivity : AppActivity() {
 
         val entries = listOf(
             BuildEntry(
+                version = "v13.7.5-xtra · Build 1374",
+                highlights = listOf(
+                    "Converted XtraSpace into a lightweight, uninstallable self-contained container plugin under Settings → Plugins and Home → Plugins",
+                    "Replaced secondary Android profiles with isolated zero-user-space container slots (:xtra_slot0..3), direct external APK import, and 1-tap Isolated Standalone fallback",
+                    "Added a thick outlined theme-matching loading bar overlay (Installing… / Uninstalling…) across all plugins and container staging",
+                    "Added a storage, RAM, and battery resource notice dialog with Accept / Abort before enabling XtraSpace Container",
+                    "Optimized RAM, battery, and storage with configurable idle slot auto-reap (0 MB idle RAM), onTrimMemory cache trimming, primary-ABI-only library extraction, and APK hard-linking",
+                    "Removed all remaining Xtra references and splash elements from the Standard Shizuku interface"
+                )
+            ),
+            BuildEntry(
                 version = "v13.7.4-xtra · Build 1370",
                 highlights = listOf(
                     "Added Shizuku Link Interceptor plugin (strips tracking parameters, unwraps redirects, expands shortlinks, and screens Threat Intel)",
@@ -887,7 +898,7 @@ class AboutActivity : AppActivity() {
             .map { it.ruleName.ifBlank { it.ruleId } }
             .distinct()
             .take(6)
-        val sandboxCount = AppSpaceEngine.getClonedPackages().size
+        val containerCount = moe.shizuku.manager.cloner.container.XtraContainerManager.listContainerApps(context).size
         val standaloneCount = AppSpaceEngine.getStandaloneClones().size
         val sleepLabel = if (AppSpaceEngine.isCachedSpaceSleeping()) "Asleep" else "Active"
 
@@ -899,7 +910,7 @@ class AboutActivity : AppActivity() {
                 recentScriptNames.joinToString(", ")
             } else "None executed yet",
             "ACTIVE_TRIGGERS" to "${autoStats?.activeTriggersCount ?: 0}",
-            "XTRA_SPACE_CLONES" to "${sandboxCount + standaloneCount} ($sandboxCount sandbox · $standaloneCount APK · $sleepLabel)"
+            "XTRA_SPACE_APPS" to "${containerCount + standaloneCount} ($containerCount container · $standaloneCount standalone · $sleepLabel)"
         )
 
         return listOf(

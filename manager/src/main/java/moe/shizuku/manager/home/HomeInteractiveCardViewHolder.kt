@@ -316,7 +316,10 @@ class HomeInteractiveCardViewHolder(
         val canOpen = !d.requiresShizukuToOpen || d.isRunning
         root.isEnabled = canOpen
         if (!canOpen) {
-            binding.text2.text = ctx.getString(R.string.home_status_service_not_running, ctx.getString(R.string.app_name))
+            binding.text2.text = ctx.getString(
+                R.string.home_status_service_not_running,
+                moe.shizuku.manager.app.AppExperienceController.getDisplayAppName(ctx)
+            )
             return
         }
 
@@ -749,39 +752,36 @@ class HomeInteractiveCardViewHolder(
     private fun bindDuplicateSpaceQuick() {
         val ctx = itemView.context
         val bound = data ?: return
-        val clonedCount = AppSpaceEngine.getClonedPackages().size + AppSpaceEngine.getStandaloneClones().size
+        val containerApps = moe.shizuku.manager.cloner.container.XtraContainerManager.listContainerApps(ctx)
+        val containerStats = moe.shizuku.manager.cloner.container.XtraContainerManager.collectResourceStats(ctx)
+        val clonedCount = (
+            containerApps.map { it.packageName }.toSet() +
+                AppSpaceEngine.getStandaloneClones().keys
+            ).size
+        val slotInfo = if (containerStats.activeSlotCount > 0) {
+            " · ${containerStats.activeSlotCount} active slot(s) · ${containerStats.activeSlotRamKb / 1024} MB RAM"
+        } else {
+            " · 0 MB idle RAM"
+        }
         fun applySleepUi(sleeping: Boolean) {
             binding.text2.text = when {
                 sleeping -> if (clonedCount == 0) {
-                    "Xtra Space is asleep · Tap zzz to unpause"
+                    "XtraSpace Container is asleep · Tap zzz to wake"
                 } else {
-                    "$clonedCount cloned app${if (clonedCount == 1) "" else "s"} · Asleep (tap zzz to unpause)"
+                    "$clonedCount app${if (clonedCount == 1) "" else "s"} · Asleep (0 MB RAM · tap zzz to wake)"
                 }
                 clonedCount == 0 -> ctx.getString(R.string.home_duplicate_space_desc)
-                else -> "$clonedCount cloned app${if (clonedCount == 1) "" else "s"} inside Xtra Space"
+                else -> "$clonedCount app${if (clonedCount == 1) "" else "s"} in XtraSpace Container$slotInfo"
             }
             if (sleeping) {
                 binding.cardSleepIndicator.visibility = View.VISIBLE
                 startSleepZzzAnimation()
                 binding.cardSleepIndicator.setOnClickListener {
                     stopSleepZzzAnimation()
-                    binding.cardSleepIndicator.isEnabled = false
-                    scope.launch {
-                        val space = AppSpaceEngine.resolveSpaceUser()
-                        if (space != null) {
-                            val (ok, msg) = AppSpaceEngine.setSpaceSleep(space.id, sleep = false)
-                            Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
-                            if (data === bound) {
-                                binding.cardSleepIndicator.isEnabled = true
-                                applySleepUi(!ok)
-                            }
-                        } else {
-                            AppSpaceEngine.setCachedSpaceSleeping(false)
-                            if (data === bound) {
-                                binding.cardSleepIndicator.isEnabled = true
-                                applySleepUi(false)
-                            }
-                        }
+                    val msg = moe.shizuku.manager.cloner.container.XtraContainerManager.wakeContainerSpace()
+                    Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+                    if (data === bound) {
+                        applySleepUi(false)
                     }
                 }
             } else {
@@ -805,14 +805,6 @@ class HomeInteractiveCardViewHolder(
 
         applySleepUi(AppSpaceEngine.isCachedSpaceSleeping())
         applyTopLeftBellBadge()
-
-        bindJob = scope.launch {
-            val sleeping = AppSpaceEngine.syncSpaceSleepState()
-            if (data === bound) {
-                applySleepUi(sleeping)
-                applyTopLeftBellBadge()
-            }
-        }
     }
 
     /**

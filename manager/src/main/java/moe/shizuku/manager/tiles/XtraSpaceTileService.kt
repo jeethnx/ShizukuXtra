@@ -17,23 +17,24 @@ import moe.shizuku.manager.cloner.AppSpaceEngine
 import moe.shizuku.manager.cloner.ShortcutIconStudio
 import moe.shizuku.manager.cloner.XtraSpaceBubbleService
 import moe.shizuku.manager.cloner.XtraSpaceTilePickerActivity
-import moe.shizuku.manager.utils.ShizukuShell
+import moe.shizuku.manager.cloner.container.XtraContainerManager
 
 /**
  * Master XtraSpace Quick Settings tile:
- * Opens a frosted picker displaying every cloned app with its full-color custom Icon Studio artwork.
+ * Opens a frosted picker displaying every containerized & standalone app with its custom Icon Studio artwork.
  */
 class XtraSpaceTileService : TileService() {
 
     override fun onStartListening() {
         super.onStartListening()
         val tile = qsTile ?: return
-        val count = (AppSpaceEngine.getClonedPackages() + AppSpaceEngine.getStandaloneClones().keys).size
-        val running = ShizukuShell.isAvailable()
+        val containerPkgs = XtraContainerManager.listContainerApps(this).map { it.packageName }.toSet()
+        val count = (containerPkgs + AppSpaceEngine.getStandaloneClones().keys).size
+        val active = XtraContainerManager.isPluginActive(this)
         tile.label = "XtraSpace"
-        tile.state = if (running && count > 0) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+        tile.state = if (active && count > 0) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            tile.subtitle = if (running) "$count cloned" else "Tap to open"
+            tile.subtitle = if (active && count > 0) "$count app${if (count == 1) "" else "s"}" else "Tap to open"
         }
         tile.icon = Icon.createWithResource(this, R.drawable.ic_app_space_24)
         tile.updateTile()
@@ -54,8 +55,8 @@ class XtraSpaceTileService : TileService() {
 }
 
 /**
- * Direct 1-tap Quick Settings tile slots for pinned cloned apps (assignable via long-press inside XtraSpace).
- * Note: Android SystemUI requires static TileService declarations and renders QS tile icons as monochrome silhouettes.
+ * Direct 1-tap Quick Settings tile slots for pinned XtraSpace apps (assignable via long-press inside XtraSpace).
+ * Works directly with XtraSpace Container apps (zero Shizuku / zero Android User 10 required).
  */
 abstract class BaseXtraSpaceSlotTileService(private val slot: Int) : TileService() {
 
@@ -75,13 +76,15 @@ abstract class BaseXtraSpaceSlotTileService(private val slot: Int) : TileService
         }
         val label = AppSpaceEngine.getTileCustomLabel(slot)
             ?: AppSpaceEngine.getCustomLabel(pkg)
+            ?: XtraContainerManager.getContainerApp(this, pkg)?.label
             ?: runCatching {
                 packageManager.getApplicationInfo(pkg, 0).loadLabel(packageManager).toString()
             }.getOrDefault(pkg)
+        val active = XtraContainerManager.isPluginActive(this)
         tile.label = label
-        tile.state = if (ShizukuShell.isAvailable()) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+        tile.state = if (active) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            tile.subtitle = if (ShizukuShell.isAvailable()) "Tap to launch" else "Shizuku offline"
+            tile.subtitle = if (active) "Tap to launch" else "Container paused"
         }
         val savedBadgeName = AppSpaceEngine.getTileCustomBadgeId(slot)
         val chosenBadge = savedBadgeName
@@ -113,22 +116,17 @@ abstract class BaseXtraSpaceSlotTileService(private val slot: Int) : TileService
             val intent = Intent(this, AppSpaceActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 putExtra(AppSpaceEngine.EXTRA_LAUNCH_PKG, pkg)
-                putExtra(
-                    AppSpaceEngine.EXTRA_LAUNCH_USER_ID,
-                    if (AppSpaceEngine.isStandaloneClone(pkg)) AppSpaceEngine.getStandaloneCloneUserId(pkg)
-                    else AppSpaceEngine.getSavedSpaceUserId().coerceAtLeast(0)
-                )
+                putExtra(AppSpaceEngine.EXTRA_LAUNCH_USER_ID, 0)
             }
             launchFromTile(this, 4110 + slot, intent)
             return
         }
-        val isStandalone = AppSpaceEngine.isStandaloneClone(pkg)
-        val uid = if (isStandalone) AppSpaceEngine.getStandaloneCloneUserId(pkg) else AppSpaceEngine.getSavedSpaceUserId().coerceAtLeast(0)
+        val isStandalone = AppSpaceEngine.isStandaloneClone(pkg) && !XtraContainerManager.isInstalledInContainer(this, pkg)
         CoroutineScope(Dispatchers.Main).launch {
             val (ok, msg) = AppSpaceEngine.launchClonedApp(
                 context = applicationContext,
                 packageName = pkg,
-                userId = uid,
+                userId = 0,
                 autoUnhide = true,
                 isStandalone = isStandalone,
                 asDocumentCard = true

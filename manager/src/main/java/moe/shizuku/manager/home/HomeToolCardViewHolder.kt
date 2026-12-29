@@ -69,7 +69,10 @@ class HomeToolCardViewHolder(
         if (d.requiresShizukuToOpen && !d.isRunning) {
             root.isEnabled = false
             binding.text2.text =
-                context.getString(R.string.home_status_service_not_running, context.getString(R.string.app_name))
+                context.getString(
+                    R.string.home_status_service_not_running,
+                    moe.shizuku.manager.app.AppExperienceController.getDisplayAppName(context)
+                )
         } else {
             root.isEnabled = true
             binding.text2.setText(d.summaryRes)

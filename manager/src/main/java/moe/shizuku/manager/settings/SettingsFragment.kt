@@ -368,7 +368,10 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
         }
 
         translationPreference.apply {
-            summary = context.getString(R.string.settings_translation_summary, context.getString(R.string.app_name))
+            summary = context.getString(
+                R.string.settings_translation_summary,
+                moe.shizuku.manager.app.AppExperienceController.getDisplayAppName(context)
+            )
             setOnPreferenceClickListener {
                 CustomTabsHelper.launchUrlOrCopy(context, context.getString(R.string.translation_url))
                 true
@@ -551,6 +554,128 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
             true
         }
 
+        // Native XtraSpace Container Plugin (installable & uninstallable; thick outlined loading bar on install/uninstall)
+        val xtraSpacePluginPref = findPreference<PluginTogglePreference>("plugin_xtraspace")
+        fun refreshXtraSpacePluginUi() {
+            val ctx = context ?: return
+            val installed = moe.shizuku.manager.cloner.container.XtraContainerManager.isPluginInstalled(ctx)
+            val active = moe.shizuku.manager.cloner.container.XtraContainerManager.isPluginActive(ctx)
+            val appCount = moe.shizuku.manager.cloner.container.XtraContainerManager.listContainerApps(ctx).size +
+                moe.shizuku.manager.cloner.AppSpaceEngine.getStandaloneCloneRecords().size
+            xtraSpacePluginPref?.isToggleChecked = active
+            xtraSpacePluginPref?.summary = if (!installed) {
+                "Not installed · Tap to install lightweight container plugin"
+            } else {
+                buildString {
+                    append(if (active) "Container: ACTIVE" else "Container: PAUSED")
+                    if (appCount > 0) append(" · $appCount app(s)")
+                    append(" · Installed · Tap for options")
+                }
+            }
+        }
+        refreshXtraSpacePluginUi()
+        fun runXtraSpaceInstallFlow(ctx: Context) {
+            val overlay = moe.shizuku.manager.plugins.PluginInstallOverlay.show(
+                context = ctx,
+                pluginTitle = "XtraSpace Container",
+                iconRes = R.drawable.ic_app_space_24,
+                actionLabel = "Installing…",
+                initialDetail = "Preparing zero-user-space container…"
+            )
+            lifecycleScope.launch {
+                val (_, msg) = moe.shizuku.manager.cloner.container.XtraContainerManager.installPlugin(ctx.applicationContext) { pct, stage ->
+                    withContext(Dispatchers.Main) { overlay.update(pct, stage) }
+                }
+                overlay.dismissSafe()
+                if (isAdded) {
+                    Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+                    refreshXtraSpacePluginUi()
+                }
+            }
+        }
+        fun promptAndRunXtraSpaceInstall(ctx: Context) {
+            moe.shizuku.manager.cloner.container.XtraContainerManager.showResourceWarningDialog(
+                context = ctx,
+                title = "Install XtraSpace Container?",
+                confirmLabel = "Accept & Install",
+                onAccept = { runXtraSpaceInstallFlow(ctx) },
+                onAbort = { refreshXtraSpacePluginUi() }
+            )
+        }
+        xtraSpacePluginPref?.onToggleChanged = { enable ->
+            val installed = moe.shizuku.manager.cloner.container.XtraContainerManager.isPluginInstalled(context)
+            if (enable && !installed) {
+                promptAndRunXtraSpaceInstall(context)
+            } else {
+                moe.shizuku.manager.cloner.container.XtraContainerManager.setPluginActive(context.applicationContext, enable)
+                Toast.makeText(
+                    context,
+                    if (enable) "XtraSpace Container active" else "XtraSpace Container paused (slots freed)",
+                    Toast.LENGTH_SHORT
+                ).show()
+                refreshXtraSpacePluginUi()
+            }
+        }
+        xtraSpacePluginPref?.setOnPreferenceClickListener {
+            val ctx = context ?: return@setOnPreferenceClickListener false
+            val installed = moe.shizuku.manager.cloner.container.XtraContainerManager.isPluginInstalled(ctx)
+            if (!installed) {
+                promptAndRunXtraSpaceInstall(ctx)
+            } else {
+                val opts = arrayOf(
+                    "Open XtraSpace Container",
+                    "Optimize RAM, Battery & Cache",
+                    "Uninstall Plugin"
+                )
+                com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+                    .setIcon(R.drawable.ic_app_space_24)
+                    .setTitle("XtraSpace Container")
+                    .setItems(opts) { _, which ->
+                        when (which) {
+                            0 -> startActivity(Intent(ctx, moe.shizuku.manager.cloner.AppSpaceActivity::class.java))
+                            1 -> {
+                                lifecycleScope.launch {
+                                    val summary = moe.shizuku.manager.cloner.container.XtraContainerManager.optimizeResources(ctx.applicationContext)
+                                    if (isAdded) Toast.makeText(ctx, summary, Toast.LENGTH_LONG).show()
+                                }
+                            }
+                            2 -> {
+                                com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+                                    .setTitle("Uninstall XtraSpace Container?")
+                                    .setMessage("Stops all container processes, disables XtraSpace components, clears container files, and removes its card from Home.")
+                                    .setPositiveButton("Uninstall") { _, _ ->
+                                        val overlay = moe.shizuku.manager.plugins.PluginInstallOverlay.show(
+                                            context = ctx,
+                                            pluginTitle = "XtraSpace Container",
+                                            iconRes = R.drawable.ic_app_space_24,
+                                            actionLabel = "Uninstalling…",
+                                            initialDetail = "Stopping isolated slots…"
+                                        )
+                                        lifecycleScope.launch {
+                                            val (_, msg) = moe.shizuku.manager.cloner.container.XtraContainerManager.uninstallPlugin(
+                                                ctx.applicationContext,
+                                                wipeContainerData = true
+                                            ) { pct, stage ->
+                                                withContext(Dispatchers.Main) { overlay.update(pct, stage) }
+                                            }
+                                            overlay.dismissSafe()
+                                            if (isAdded) {
+                                                Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+                                                refreshXtraSpacePluginUi()
+                                            }
+                                        }
+                                    }
+                                    .setNegativeButton(android.R.string.cancel, null)
+                                    .show()
+                            }
+                        }
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            }
+            true
+        }
+
         // Native Shizuku Installer Plugin (installable & uninstallable; switch = default Android installer)
         val installerPluginPref = findPreference<PluginTogglePreference>("plugin_shizuku_installer")
         fun refreshInstallerPluginUi() {
@@ -568,6 +693,32 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
             }
         }
         refreshInstallerPluginUi()
+        fun runInstallerInstallFlow(ctx: Context) {
+            val overlay = moe.shizuku.manager.plugins.PluginInstallOverlay.show(
+                context = ctx,
+                pluginTitle = "Shizuku Installer",
+                iconRes = R.drawable.ic_plugin_shizuku_installer,
+                actionLabel = "Installing…",
+                initialDetail = "Fetching native installer plugin…"
+            )
+            lifecycleScope.launch {
+                var pct = 15
+                overlay.update(pct, "Fetching native installer plugin…")
+                val (_, msg) = moe.shizuku.manager.apk.ShizukuPackageInstaller.downloadAndInstallNativePlugin(
+                    ctx.applicationContext
+                ) { step ->
+                    pct = (pct + 22).coerceAtMost(95)
+                    lifecycleScope.launch(Dispatchers.Main) { overlay.update(pct, step) }
+                }
+                overlay.update(100, "Finishing installation…")
+                kotlinx.coroutines.delay(180L)
+                overlay.dismissSafe()
+                if (isAdded) {
+                    Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+                    refreshInstallerPluginUi()
+                }
+            }
+        }
         installerPluginPref?.onToggleChanged = { enable ->
             lifecycleScope.launch {
                 val msg = moe.shizuku.manager.apk.ShizukuPackageInstaller.setDefaultAndroidInstaller(context.applicationContext, enable)
@@ -585,16 +736,7 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
                     .setIcon(R.drawable.ic_plugin_shizuku_installer)
                     .setTitle("Shizuku Installer")
                     .setMessage("Install the native Shizuku Installer plugin to handle .apk, .apks, .xapk, and .apkm bundles and show its quick card on Home.")
-                    .setPositiveButton("Install Plugin") { _, _ ->
-                        Toast.makeText(ctx, "Installing native Shizuku Installer plugin…", Toast.LENGTH_SHORT).show()
-                        lifecycleScope.launch {
-                            val (_, msg) = moe.shizuku.manager.apk.ShizukuPackageInstaller.downloadAndInstallNativePlugin(ctx.applicationContext)
-                            if (isAdded) {
-                                Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
-                                refreshInstallerPluginUi()
-                            }
-                        }
-                    }
+                    .setPositiveButton("Install Plugin") { _, _ -> runInstallerInstallFlow(ctx) }
                     .setNegativeButton(android.R.string.cancel, null)
                     .show()
             } else {
@@ -609,23 +751,25 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
                     .setItems(options) { _, which ->
                         when (which) {
                             0 -> startActivity(Intent(ctx, moe.shizuku.manager.apk.ShizukuInstallerActivity::class.java))
-                            1 -> {
-                                Toast.makeText(ctx, "Reinstalling native Shizuku Installer plugin…", Toast.LENGTH_SHORT).show()
-                                lifecycleScope.launch {
-                                    val (_, msg) = moe.shizuku.manager.apk.ShizukuPackageInstaller.downloadAndInstallNativePlugin(ctx.applicationContext)
-                                    if (isAdded) {
-                                        Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
-                                        refreshInstallerPluginUi()
-                                    }
-                                }
-                            }
+                            1 -> runInstallerInstallFlow(ctx)
                             2 -> {
                                 com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
                                     .setTitle("Uninstall Shizuku Installer?")
                                     .setMessage("This reverts Android's default installer, uninstalls the plugin package, and removes its card from Home.")
                                     .setPositiveButton("Uninstall") { _, _ ->
+                                        val overlay = moe.shizuku.manager.plugins.PluginInstallOverlay.show(
+                                            context = ctx,
+                                            pluginTitle = "Shizuku Installer",
+                                            iconRes = R.drawable.ic_plugin_shizuku_installer,
+                                            actionLabel = "Uninstalling…",
+                                            initialDetail = "Removing installer plugin…"
+                                        )
                                         lifecycleScope.launch {
+                                            overlay.update(45, "Reverting default installer & removing package…")
                                             val (_, msg) = moe.shizuku.manager.apk.ShizukuPackageInstaller.uninstallNativePlugin(ctx.applicationContext)
+                                            overlay.update(100, "Uninstalled")
+                                            kotlinx.coroutines.delay(160L)
+                                            overlay.dismissSafe()
                                             if (isAdded) {
                                                 Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
                                                 refreshInstallerPluginUi()
@@ -663,18 +807,45 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
             }
         }
         refreshLinkPluginUi()
-        linkPluginPref?.onToggleChanged = { enable ->
-            if (enable) {
+        fun runLinkInstallFlow(ctx: Context, autoEnableIntercept: Boolean = false) {
+            val overlay = moe.shizuku.manager.plugins.PluginInstallOverlay.show(
+                context = ctx,
+                pluginTitle = "Shizuku Link Interceptor",
+                iconRes = R.drawable.ic_plugin_link_interceptor,
+                actionLabel = "Installing…",
+                initialDetail = "Registering tracker scrubbing rules…"
+            )
+            lifecycleScope.launch {
+                overlay.update(35, "Configuring URL & Threat Intel filter…")
+                kotlinx.coroutines.delay(220L)
+                overlay.update(75, "Enabling Link Interceptor components…")
                 moe.shizuku.manager.plugins.linkinterceptor.LinkInterceptorEngine.installPlugin()
+                if (autoEnableIntercept) {
+                    moe.shizuku.manager.plugins.linkinterceptor.LinkInterceptorEngine.setInterceptorEnabled(ctx.applicationContext, true)
+                }
+                kotlinx.coroutines.delay(200L)
+                overlay.update(100, "Installed")
+                kotlinx.coroutines.delay(150L)
+                overlay.dismissSafe()
+                if (isAdded) {
+                    refreshLinkPluginUi()
+                    Toast.makeText(ctx, "Shizuku Link Interceptor installed", Toast.LENGTH_SHORT).show()
+                }
             }
-            moe.shizuku.manager.plugins.linkinterceptor.LinkInterceptorEngine.setInterceptorEnabled(context.applicationContext, enable)
-            Toast.makeText(
-                context,
-                if (enable) "Link Interceptor installed & active"
-                else "Link Interceptor OS interception paused",
-                Toast.LENGTH_SHORT
-            ).show()
-            refreshLinkPluginUi()
+        }
+        linkPluginPref?.onToggleChanged = { enable ->
+            val installed = moe.shizuku.manager.plugins.linkinterceptor.LinkInterceptorEngine.isPluginInstalled(context)
+            if (enable && !installed) {
+                runLinkInstallFlow(context, autoEnableIntercept = true)
+            } else {
+                moe.shizuku.manager.plugins.linkinterceptor.LinkInterceptorEngine.setInterceptorEnabled(context.applicationContext, enable)
+                Toast.makeText(
+                    context,
+                    if (enable) "Link Interceptor active" else "Link Interceptor OS interception paused",
+                    Toast.LENGTH_SHORT
+                ).show()
+                refreshLinkPluginUi()
+            }
         }
         linkPluginPref?.setOnPreferenceClickListener {
             val ctx = context ?: return@setOnPreferenceClickListener false
@@ -684,11 +855,7 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
                     .setIcon(R.drawable.ic_plugin_link_interceptor)
                     .setTitle("Shizuku Link Interceptor")
                     .setMessage("Install the Link Interceptor plugin to auto-strip tracking params, unwrap shortlinks, screen URLs against Threat Intel, and add its card to Home.")
-                    .setPositiveButton("Install Plugin") { _, _ ->
-                        moe.shizuku.manager.plugins.linkinterceptor.LinkInterceptorEngine.installPlugin()
-                        refreshLinkPluginUi()
-                        Toast.makeText(ctx, "Shizuku Link Interceptor installed", Toast.LENGTH_SHORT).show()
-                    }
+                    .setPositiveButton("Install Plugin") { _, _ -> runLinkInstallFlow(ctx, autoEnableIntercept = false) }
                     .setNegativeButton(android.R.string.cancel, null)
                     .show()
             } else {
@@ -719,11 +886,28 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
                             3 -> {
                                 com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
                                     .setTitle("Uninstall Link Interceptor?")
-                                    .setMessage("This disables OS link interception and removes the Link Interceptor card from Home.")
+                                    .setMessage("This disables OS link interception, clears history, and removes the Link Interceptor card from Home.")
                                     .setPositiveButton("Uninstall") { _, _ ->
-                                        moe.shizuku.manager.plugins.linkinterceptor.LinkInterceptorEngine.uninstallPlugin(ctx.applicationContext)
-                                        refreshLinkPluginUi()
-                                        Toast.makeText(ctx, "Link Interceptor uninstalled", Toast.LENGTH_SHORT).show()
+                                        val overlay = moe.shizuku.manager.plugins.PluginInstallOverlay.show(
+                                            context = ctx,
+                                            pluginTitle = "Shizuku Link Interceptor",
+                                            iconRes = R.drawable.ic_plugin_link_interceptor,
+                                            actionLabel = "Uninstalling…",
+                                            initialDetail = "Disabling link handler…"
+                                        )
+                                        lifecycleScope.launch {
+                                            overlay.update(55, "Clearing interception handler & history…")
+                                            moe.shizuku.manager.plugins.linkinterceptor.LinkInterceptorEngine.clearHistory()
+                                            moe.shizuku.manager.plugins.linkinterceptor.LinkInterceptorEngine.uninstallPlugin(ctx.applicationContext)
+                                            kotlinx.coroutines.delay(220L)
+                                            overlay.update(100, "Uninstalled")
+                                            kotlinx.coroutines.delay(150L)
+                                            overlay.dismissSafe()
+                                            if (isAdded) {
+                                                refreshLinkPluginUi()
+                                                Toast.makeText(ctx, "Link Interceptor uninstalled", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
                                     }
                                     .setNegativeButton(android.R.string.cancel, null)
                                     .show()
@@ -754,16 +938,45 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
             }
         }
         refreshClipPluginUi()
-        clipPluginPref?.onToggleChanged = { enable ->
-            if (enable) {
+        fun runClipInstallFlow(ctx: Context, autoStart: Boolean = false) {
+            val overlay = moe.shizuku.manager.plugins.PluginInstallOverlay.show(
+                context = ctx,
+                pluginTitle = "Clipboard Guardian",
+                iconRes = R.drawable.ic_plugin_clipboard_guardian,
+                actionLabel = "Installing…",
+                initialDetail = "Initializing AES-GCM Quick-Vault…"
+            )
+            lifecycleScope.launch {
+                overlay.update(35, "Configuring OTP & secret detection…")
+                kotlinx.coroutines.delay(220L)
+                overlay.update(75, "Enabling Clipboard Guardian plugin…")
                 moe.shizuku.manager.plugins.clipboard.ClipboardGuardianEngine.installPlugin()
+                if (autoStart) {
+                    moe.shizuku.manager.plugins.clipboard.ClipboardGuardianService.start(ctx.applicationContext)
+                }
+                kotlinx.coroutines.delay(200L)
+                overlay.update(100, "Installed")
+                kotlinx.coroutines.delay(150L)
+                overlay.dismissSafe()
+                if (isAdded) {
+                    refreshClipPluginUi()
+                    Toast.makeText(ctx, "Clipboard Guardian installed", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        clipPluginPref?.onToggleChanged = { enable ->
+            val installed = moe.shizuku.manager.plugins.clipboard.ClipboardGuardianEngine.isPluginInstalled()
+            if (enable && !installed) {
+                runClipInstallFlow(context, autoStart = true)
+            } else if (enable) {
                 moe.shizuku.manager.plugins.clipboard.ClipboardGuardianService.start(context.applicationContext)
-                Toast.makeText(context, "Clipboard Guardian installed & active", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "Clipboard Guardian active", Toast.LENGTH_SHORT).show()
+                refreshClipPluginUi()
             } else {
                 moe.shizuku.manager.plugins.clipboard.ClipboardGuardianService.stop(context.applicationContext)
                 Toast.makeText(context, "Clipboard Guardian paused", Toast.LENGTH_SHORT).show()
+                refreshClipPluginUi()
             }
-            refreshClipPluginUi()
         }
         clipPluginPref?.setOnPreferenceClickListener {
             val ctx = context ?: return@setOnPreferenceClickListener false
@@ -773,11 +986,7 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
                     .setIcon(R.drawable.ic_plugin_clipboard_guardian)
                     .setTitle("Clipboard Guardian")
                     .setMessage("Install the Clipboard Guardian plugin to auto-wipe copied OTPs & secrets, lock background apps out of READ_CLIPBOARD via Shizuku, and add its card to Home.")
-                    .setPositiveButton("Install Plugin") { _, _ ->
-                        moe.shizuku.manager.plugins.clipboard.ClipboardGuardianEngine.installPlugin()
-                        refreshClipPluginUi()
-                        Toast.makeText(ctx, "Clipboard Guardian installed", Toast.LENGTH_SHORT).show()
-                    }
+                    .setPositiveButton("Install Plugin") { _, _ -> runClipInstallFlow(ctx, autoStart = false) }
                     .setNegativeButton(android.R.string.cancel, null)
                     .show()
             } else {
@@ -807,11 +1016,28 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
                             3 -> {
                                 com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
                                     .setTitle("Uninstall Clipboard Guardian?")
-                                    .setMessage("This stops the clipboard monitor service and removes the Clipboard Guardian card from Home.")
+                                    .setMessage("This stops the clipboard monitor service, wipes the Quick-Vault, and removes the Clipboard Guardian card from Home.")
                                     .setPositiveButton("Uninstall") { _, _ ->
-                                        moe.shizuku.manager.plugins.clipboard.ClipboardGuardianEngine.uninstallPlugin(ctx.applicationContext)
-                                        refreshClipPluginUi()
-                                        Toast.makeText(ctx, "Clipboard Guardian uninstalled", Toast.LENGTH_SHORT).show()
+                                        val overlay = moe.shizuku.manager.plugins.PluginInstallOverlay.show(
+                                            context = ctx,
+                                            pluginTitle = "Clipboard Guardian",
+                                            iconRes = R.drawable.ic_plugin_clipboard_guardian,
+                                            actionLabel = "Uninstalling…",
+                                            initialDetail = "Stopping clipboard monitor…"
+                                        )
+                                        lifecycleScope.launch {
+                                            overlay.update(55, "Wiping encrypted Quick-Vault & stopping service…")
+                                            moe.shizuku.manager.plugins.clipboard.ClipboardGuardianEngine.clearVault()
+                                            moe.shizuku.manager.plugins.clipboard.ClipboardGuardianEngine.uninstallPlugin(ctx.applicationContext)
+                                            kotlinx.coroutines.delay(220L)
+                                            overlay.update(100, "Uninstalled")
+                                            kotlinx.coroutines.delay(150L)
+                                            overlay.dismissSafe()
+                                            if (isAdded) {
+                                                refreshClipPluginUi()
+                                                Toast.makeText(ctx, "Clipboard Guardian uninstalled", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
                                     }
                                     .setNegativeButton(android.R.string.cancel, null)
                                     .show()
@@ -828,6 +1054,11 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
         val openAboutPref = findPreference<Preference>("action_open_about")
         val isStdInit = moe.shizuku.manager.app.AppExperienceController.isEffectiveStandardMode()
         openAboutPref?.title = if (isStdInit) "About Shizuku" else "About"
+        openAboutPref?.summary = if (isStdInit) {
+            "App info, service status and official links"
+        } else {
+            "App info, Shell 2000 report and official links"
+        }
         openAboutPref?.setOnPreferenceClickListener {
             startActivity(Intent(context, moe.shizuku.manager.about.AboutActivity::class.java))
             true
@@ -1545,8 +1776,18 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
             "action_reset_all_overrides"
         )
 
-        findPreference<Preference>("action_open_about")?.title =
-            if (isStandardMode) "About Shizuku" else "About"
+        findPreference<Preference>("action_open_about")?.apply {
+            title = if (isStandardMode) "About Shizuku" else "About"
+            summary = if (isStandardMode) {
+                "App info, service status and official links"
+            } else {
+                "App info, Shell 2000 report and official links"
+            }
+        }
+        findPreference<Preference>("translation")?.summary = requireContext().getString(
+            R.string.settings_translation_summary,
+            moe.shizuku.manager.app.AppExperienceController.getDisplayAppName(requireContext())
+        )
 
         for (i in 0 until screen.preferenceCount) {
             val item = screen.getPreference(i)
@@ -1699,8 +1940,8 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
         val sectionDefs = listOf(
             HomeAdapter.SECTION_DEFAULT_SECURITY to "Security (Firewall, Tracker Blocker, Permissions, Policy)",
             HomeAdapter.SECTION_DEFAULT_MONITORING to "Monitoring (Device, Kernel, Battery)",
-            HomeAdapter.SECTION_DEFAULT_PLUGINS to "Plugins (Installed plugins only)",
-            HomeAdapter.SECTION_DEFAULT_APP_CONTROL to "App Control (Debloater, App Freezer, XtraSpace)",
+            HomeAdapter.SECTION_DEFAULT_PLUGINS to "Plugins (XtraSpace, Installer, Link Interceptor, Clipboard Guardian)",
+            HomeAdapter.SECTION_DEFAULT_APP_CONTROL to "App Control (Debloater, App Freezer)",
             HomeAdapter.SECTION_DEFAULT_AUTOMATION to "Automation (Scripts, Automation Center)",
             HomeAdapter.SECTION_DEFAULT_MORE to "More (Hide Shizuku, Developer Guide)"
         )

@@ -6,12 +6,13 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import moe.shizuku.manager.cloner.container.XtraContainerManager
 import java.util.concurrent.TimeUnit
 
 /**
- * Battery-friendly Auto-Sleep timer for XtraSpace.
- * Scheduled via WorkManager whenever the user leaves XtraSpace or launches a cloned app,
- * and cancelled as soon as XtraSpace returns to the foreground.
+ * Battery-friendly Auto-Sleep timer for XtraSpace Container (100% Zero User Space).
+ * Reaps all active container slots to 0 MB RAM, trims caches, closes open tabs, stops the
+ * floating bubble, clamps standalone `.xtra` clones to restricted standby, and marks XtraSpace asleep.
  */
 class XtraSpaceAutoSleepWorker(
     appContext: Context,
@@ -20,12 +21,7 @@ class XtraSpaceAutoSleepWorker(
 
     override suspend fun doWork(): Result {
         if (!AppSpaceEngine.isAutoSleepEnabled()) return Result.success()
-        val space = AppSpaceEngine.resolveSpaceUser()
-        AppSpaceEngine.closeAllOpenSessions(rehideIfPrivate = true)
-        if (space != null && space.id > 0 && !space.isSleeping) {
-            AppSpaceEngine.setSpaceSleep(space.id, sleep = true)
-        }
-        runCatching { XtraSpaceBubbleService.stop(applicationContext) }
+        XtraContainerManager.sleepContainerSpace(applicationContext)
         return Result.success()
     }
 

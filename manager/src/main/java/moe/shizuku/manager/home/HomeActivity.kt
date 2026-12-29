@@ -145,7 +145,11 @@ abstract class HomeActivity : AppBarActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        supportActionBar?.title = pageTitle
+        supportActionBar?.title = if (moe.shizuku.manager.app.AppExperienceController.isEffectiveStandardMode()) {
+            "Shizuku"
+        } else {
+            pageTitle
+        }
         if (showBackArrow) {
             supportActionBar?.setDisplayHomeAsUpEnabled(true)
         }
@@ -322,7 +326,9 @@ abstract class HomeActivity : AppBarActivity() {
             setupBottomOverscrollUnlockKey(binding, recyclerView)
         }
 
-        if (showBootSplash) {
+        val skipXtraBootSplash = moe.shizuku.manager.app.AppExperienceController.isEffectiveStandardMode() &&
+            !moe.shizuku.manager.app.AppExperienceController.shouldShowFirstBootChooser()
+        if (showBootSplash && !skipXtraBootSplash) {
             // Pre-attach the first-boot chooser underneath the splash view so the splash
             // fades straight into the picker with zero flash of the Home screen.
             if (homeMode == HomeAdapter.Mode.DEFAULT_HOME &&
@@ -2592,9 +2598,11 @@ abstract class HomeActivity : AppBarActivity() {
                 )
             )
         }
-        binding.versionName.text = "v" + runCatching {
+        val rawVer = runCatching {
             packageManager.getPackageInfo(packageName, 0).versionName
-        }.getOrDefault("1.0")
+        }.getOrNull().orEmpty().ifBlank { "1.0" }
+        val displayVer = if (isStd) rawVer.substringBefore("-xtra").ifBlank { "13.7.0" } else rawVer
+        binding.versionName.text = "v$displayVer"
         val pillContainer = com.google.android.material.color.MaterialColors.getColor(
             this,
             com.google.android.material.R.attr.colorPrimaryContainer,
@@ -2644,8 +2652,10 @@ abstract class HomeActivity : AppBarActivity() {
             dialog.dismiss()
         }
         binding.icon.setOnClickListener {
-            dialog.dismiss()
-            ShizukuBootSplashView.attachOverlay(this, forcePlay = true)
+            if (!isStd) {
+                dialog.dismiss()
+                ShizukuBootSplashView.attachOverlay(this, forcePlay = true)
+            }
         }
         dialog.setOnShowListener {
             moe.shizuku.manager.app.AppFontHelper.applyToView(this, dialog.window?.decorView)

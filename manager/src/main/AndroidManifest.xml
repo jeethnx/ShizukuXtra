@@ -451,6 +451,42 @@
             android:label="@string/home_duplicate_space_title"
             android:windowSoftInputMode="adjustResize" />
         <activity
+            android:name=".cloner.container.XtraContainerSlot0Activity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|density|uiMode|fontScale"
+            android:excludeFromRecents="false"
+            android:exported="false"
+            android:process=":xtra_slot0"
+            android:resizeableActivity="true"
+            android:taskAffinity="moe.shizuku.xtra.slot0"
+            android:theme="@style/Theme.Material3.DayNight.NoActionBar" />
+        <activity
+            android:name=".cloner.container.XtraContainerSlot1Activity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|density|uiMode|fontScale"
+            android:excludeFromRecents="false"
+            android:exported="false"
+            android:process=":xtra_slot1"
+            android:resizeableActivity="true"
+            android:taskAffinity="moe.shizuku.xtra.slot1"
+            android:theme="@style/Theme.Material3.DayNight.NoActionBar" />
+        <activity
+            android:name=".cloner.container.XtraContainerSlot2Activity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|density|uiMode|fontScale"
+            android:excludeFromRecents="false"
+            android:exported="false"
+            android:process=":xtra_slot2"
+            android:resizeableActivity="true"
+            android:taskAffinity="moe.shizuku.xtra.slot2"
+            android:theme="@style/Theme.Material3.DayNight.NoActionBar" />
+        <activity
+            android:name=".cloner.container.XtraContainerSlot3Activity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|density|uiMode|fontScale"
+            android:excludeFromRecents="false"
+            android:exported="false"
+            android:process=":xtra_slot3"
+            android:resizeableActivity="true"
+            android:taskAffinity="moe.shizuku.xtra.slot3"
+            android:theme="@style/Theme.Material3.DayNight.NoActionBar" />
+        <activity
             android:name=".cloner.XtraSpaceTilePickerActivity"
             android:excludeFromRecents="true"
             android:exported="false"

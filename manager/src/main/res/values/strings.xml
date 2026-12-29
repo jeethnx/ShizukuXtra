@@ -489,6 +489,7 @@
     <!-- Categorized Home Section Headers -->
     <string name="home_cat_system_score">System Posture</string>
     <string name="home_cat_status">Shizuku Xtra Status</string>
+    <string name="home_cat_status_standard" translatable="false">Shizuku Status</string>
     <string name="home_cat_security">Security</string>
     <string name="home_cat_favorites">Pinned Favorites</string>
     <string name="home_cat_search_results">Search Results</string>
@@ -914,8 +915,8 @@
     <string name="home_permissions_desc" translatable="false">Read and modify every legally revocable runtime permission and special power requested by apps</string>
     <string name="home_system_profiles_title" translatable="false">System Profiles</string>
     <string name="home_system_profiles_desc" translatable="false">One-tap Gaming, Battery Ultra, Privacy Lockdown and Focus modes with automatic baseline snapshot and clean revert</string>
-    <string name="home_duplicate_space_title" translatable="false">Xtra Space</string>
-    <string name="home_duplicate_space_desc" translatable="false">Search to clone apps into your private space with custom icons, badges and discreet mode</string>
+    <string name="home_duplicate_space_title" translatable="false">XtraSpace</string>
+    <string name="home_duplicate_space_desc" translatable="false">Lightweight zero-user-space container to run isolated apps with minimal RAM &amp; battery use</string>
     <string name="qs_tile_profiles" translatable="false">System Profiles</string>
     <string name="settings_active_overrides_drawer_title" translatable="false">Overrides Strip</string>
     <string name="settings_active_overrides_drawer_summary" translatable="false">Show a pull-down strip of buttons in Experimental Tools for active system overrides</string>

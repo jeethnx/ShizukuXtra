@@ -118,7 +118,7 @@ class ManageAppsViewHolder(private val binding: HomeManageAppsItemBinding, root:
                 } else {
                     context.getString(
                         R.string.home_status_service_not_running,
-                        context.getString(R.string.app_name)
+                        moe.shizuku.manager.app.AppExperienceController.getDisplayAppName(context)
                     )
                 }
             }

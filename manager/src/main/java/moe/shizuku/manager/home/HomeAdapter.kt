@@ -367,7 +367,7 @@ class HomeAdapter(
             // Classic Default Shizuku Top: Status + Authorized Apps + Start Methods (fixed, non-jumping order)
             addTop(
                 HomeSectionHeaderViewHolder.CREATOR,
-                HomeSectionHeaderData(R.string.home_cat_status),
+                HomeSectionHeaderData(if (isStandardMode) R.string.home_cat_status_standard else R.string.home_cat_status),
                 ID_HEADER_STATUS
             )
             addTop(ServerStatusViewHolder.CREATOR, status, ID_STATUS)
@@ -508,13 +508,32 @@ class HomeAdapter(
             }
 
             // Section 3: Installed Plugins (own collapsible section — only shown when at least 1 plugin is installed)
-            val hasAnyPluginInstalled =
-                moe.shizuku.manager.apk.ShizukuPackageInstaller.isPluginInstalled(appContext) ||
-                    moe.shizuku.manager.plugins.linkinterceptor.LinkInterceptorEngine.isPluginInstalled(appContext) ||
-                    moe.shizuku.manager.plugins.clipboard.ClipboardGuardianEngine.isPluginInstalled()
+            val xtraSpaceInstalled = moe.shizuku.manager.cloner.container.XtraContainerManager.isPluginInstalled(appContext)
+            val installerInstalled = moe.shizuku.manager.apk.ShizukuPackageInstaller.isPluginInstalled(appContext)
+            val linkInstalled = moe.shizuku.manager.plugins.linkinterceptor.LinkInterceptorEngine.isPluginInstalled(appContext)
+            val clipInstalled = moe.shizuku.manager.plugins.clipboard.ClipboardGuardianEngine.isPluginInstalled()
+            val hasAnyPluginInstalled = xtraSpaceInstalled || installerInstalled || linkInstalled || clipInstalled
             if (hasAnyPluginInstalled) {
                 addCollapsibleSection(R.string.home_cat_plugins, ID_HEADER_PLUGINS, SECTION_DEFAULT_PLUGINS) { list ->
-                    if (moe.shizuku.manager.apk.ShizukuPackageInstaller.isPluginInstalled(appContext)) {
+                    if (xtraSpaceInstalled) {
+                        list.add(
+                            entry(
+                                interactiveCreator,
+                                HomeInteractiveCardData(
+                                    kind = InteractiveCardKind.DUPLICATE_SPACE_QUICK,
+                                    iconRes = R.drawable.ic_app_space_24,
+                                    titleRes = R.string.home_duplicate_space_title,
+                                    summaryRes = R.string.home_duplicate_space_desc,
+                                    isRunning = toolsReady,
+                                    requiresShizukuToOpen = false,
+                                    activityClass = AppSpaceActivity::class.java
+                                ),
+                                ID_DUPLICATE_SPACE,
+                                SECTION_DEFAULT_PLUGINS
+                            )
+                        )
+                    }
+                    if (installerInstalled) {
                         list.add(
                             entry(
                                 interactiveCreator,
@@ -532,7 +551,7 @@ class HomeAdapter(
                             )
                         )
                     }
-                    if (moe.shizuku.manager.plugins.linkinterceptor.LinkInterceptorEngine.isPluginInstalled(appContext)) {
+                    if (linkInstalled) {
                         list.add(
                             entry(
                                 interactiveCreator,
@@ -550,7 +569,7 @@ class HomeAdapter(
                             )
                         )
                     }
-                    if (moe.shizuku.manager.plugins.clipboard.ClipboardGuardianEngine.isPluginInstalled()) {
+                    if (clipInstalled) {
                         list.add(
                             entry(
                                 interactiveCreator,
@@ -571,7 +590,7 @@ class HomeAdapter(
                 }
             }
 
-            // Section 4: App Control (App Debloater, App Freezer, XtraSpace)
+            // Section 4: App Control (App Debloater, App Freezer)
             addCollapsibleSection(R.string.home_cat_tools, ID_HEADER_TOOLS, SECTION_DEFAULT_APP_CONTROL) { list ->
                 list.add(
                     entry(
@@ -600,21 +619,6 @@ class HomeAdapter(
                             activityClass = AppFreezerActivity::class.java
                         ),
                         ID_APP_FREEZER,
-                        SECTION_DEFAULT_APP_CONTROL
-                    )
-                )
-                list.add(
-                    entry(
-                        interactiveCreator,
-                        HomeInteractiveCardData(
-                            kind = InteractiveCardKind.DUPLICATE_SPACE_QUICK,
-                            iconRes = R.drawable.ic_app_space_24,
-                            titleRes = R.string.home_duplicate_space_title,
-                            summaryRes = R.string.home_duplicate_space_desc,
-                            isRunning = toolsReady,
-                            activityClass = AppSpaceActivity::class.java
-                        ),
-                        ID_DUPLICATE_SPACE,
                         SECTION_DEFAULT_APP_CONTROL
                     )
                 )

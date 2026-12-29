@@ -1057,7 +1057,7 @@ object AppSpaceEngine {
     fun getLastLaunchMillis(pkg: String): Long =
         ShizukuSettings.getPreferences()?.getLong("$PREF_LAST_LAUNCH_PREFIX$pkg", 0L) ?: 0L
 
-    private fun incrementLaunchStats(pkg: String) {
+    fun incrementLaunchStats(pkg: String) {
         val prefs = ShizukuSettings.getPreferences() ?: return
         val nextCount = prefs.getInt("$PREF_LAUNCH_COUNT_PREFIX$pkg", 0) + 1
         prefs.edit()
@@ -1072,8 +1072,17 @@ object AppSpaceEngine {
      */
     suspend fun closeOpenSession(
         session: OpenAppSession,
-        rehideIfPrivate: Boolean = !isShowInDrawerEnabled()
+        rehideIfPrivate: Boolean = !isShowInDrawerEnabled(),
+        context: Context? = null
     ): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        if (context != null && !session.isStandalone) {
+            val containerApp = moe.shizuku.manager.cloner.container.XtraContainerManager.getContainerApp(context, session.packageName)
+            if (containerApp != null) {
+                moe.shizuku.manager.cloner.container.XtraContainerManager.reapSlot(context, containerApp.slotIndex)
+                removeOpenSession(session.packageName, 0, false)
+                return@withContext true to "Closed ${session.label} & freed slot RAM"
+            }
+        }
         val targetPkg = if (session.isStandalone) {
             getClonePackageForStandalone(session.packageName) ?: buildClonePackageName(session.packageName)
         } else {
@@ -1093,46 +1102,42 @@ object AppSpaceEngine {
     }
 
     suspend fun closeAllOpenSessions(
-        rehideIfPrivate: Boolean = !isShowInDrawerEnabled()
+        rehideIfPrivate: Boolean = !isShowInDrawerEnabled(),
+        context: Context? = null
     ): Pair<Boolean, String> = withContext(Dispatchers.IO) {
         val sessions = getOpenSessions()
-        sessions.forEach { closeOpenSession(it, rehideIfPrivate = rehideIfPrivate) }
+        sessions.forEach { closeOpenSession(it, rehideIfPrivate = rehideIfPrivate, context = context) }
+        if (context != null) {
+            moe.shizuku.manager.cloner.container.XtraContainerManager.killAllContainerProcesses(context)
+        }
         clearOpenSessions()
         true to "Closed ${sessions.size} app${if (sessions.size == 1) "" else "s"}"
     }
 
     /**
-     * XtraSpace-native Panic Freeze:
-     * Force-stops every running clone, hides Private Space clones from the app drawer,
-     * puts Private Space to sleep, clears Open Apps tabs, and turns on XtraSpace Lock.
+     * XtraSpace-native Panic Freeze (Zero User Space):
+     * Reaps all active container slot processes, trims caches, force-stops any standalone clones,
+     * marks XtraSpace asleep, clears Open Apps tabs, and turns on XtraSpace Lock.
      */
-    suspend fun panicFreezeAndLock(spaceUserId: Int?): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+    suspend fun panicFreezeAndLock(spaceUserId: Int?, context: Context? = null): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        if (context != null) {
+            moe.shizuku.manager.cloner.container.XtraContainerManager.killAllContainerProcesses(context)
+            moe.shizuku.manager.cloner.container.XtraContainerManager.trimAllContainerCaches(context)
+        }
         val sessions = getOpenSessions()
         sessions.forEach { s ->
             val targetPkg = if (s.isStandalone) {
                 getClonePackageForStandalone(s.packageName) ?: buildClonePackageName(s.packageName)
             } else s.packageName
             val uid = if (s.isStandalone) getStandaloneCloneUserId(s.packageName) else s.userId
-            if (PKG_NAME_REGEX.matches(targetPkg)) {
+            if (PKG_NAME_REGEX.matches(targetPkg) && ShizukuShell.isAvailable()) {
                 ShizukuShell.exec("am force-stop --user $uid $targetPkg 2>/dev/null", timeoutMs = 6_000L)
             }
         }
         clearOpenSessions()
-
-        if (spaceUserId != null && spaceUserId > 0) {
-            val sandboxPkgs = getClonedPackages()
-            val hidden = getHiddenClonedPackages().toMutableSet()
-            sandboxPkgs.forEach { pkg ->
-                if (PKG_NAME_REGEX.matches(pkg)) {
-                    ShizukuShell.exec("am force-stop --user $spaceUserId $pkg 2>/dev/null; pm disable-user --user $spaceUserId $pkg 2>/dev/null", timeoutMs = 6_000L)
-                    hidden.add(pkg)
-                }
-            }
-            saveHiddenClonedPackages(hidden)
-            setSpaceSleep(spaceUserId, sleep = true)
-        }
+        setCachedSpaceSleeping(true)
         setSpaceLockEnabled(true)
-        true to "XtraSpace frozen, hidden & locked"
+        true to "XtraSpace container frozen, RAM freed & locked"
     }
 
     fun isShowInDrawerEnabled(): Boolean =
@@ -1915,12 +1920,11 @@ object AppSpaceEngine {
 
         val pm = context.packageManager
         val standalone = getStandaloneClones()
+        val containerPkgs = moe.shizuku.manager.cloner.container.XtraContainerManager.listContainerApps(context)
+            .map { it.packageName }
         val clonedSet = buildSet {
+            addAll(containerPkgs)
             addAll(standalone.keys)
-            addAll(getClonedPackages())
-            if (spaceUserId != null && spaceUserId > 0) {
-                addAll(listThirdPartyPackagesInUser(spaceUserId))
-            }
         }
 
         @Suppress("DEPRECATION")
@@ -3060,6 +3064,17 @@ object AppSpaceEngine {
         asDocumentCard: Boolean = true,
         freeformWindow: Boolean = false
     ): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        // 0. Zero-User-Space Container FAST PATH (works without Shizuku or Android User 10!)
+        if (!isStandalone && moe.shizuku.manager.cloner.container.XtraContainerManager.isInstalledInContainer(context, packageName)) {
+            val res = withContext(Dispatchers.Main) {
+                moe.shizuku.manager.cloner.container.XtraContainerManager.launchContainerApp(context, packageName)
+            }
+            if (res.first) {
+                setPendingNotification(context, packageName, false)
+            }
+            return@withContext res
+        }
+
         val targetPkg = if (isStandalone) {
             getClonePackageForStandalone(packageName) ?: buildClonePackageName(packageName)
         } else {

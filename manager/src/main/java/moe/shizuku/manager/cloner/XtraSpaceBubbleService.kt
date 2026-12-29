@@ -833,7 +833,7 @@ class XtraSpaceBubbleService : Service() {
                 it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                 scheduleAutoTuck(7000L)
                 scope.launch {
-                    AppSpaceEngine.closeOpenSession(session)
+                    AppSpaceEngine.closeOpenSession(session, context = applicationContext)
                     rebuildFanItems()
                     updateMainBellBadge()
                 }

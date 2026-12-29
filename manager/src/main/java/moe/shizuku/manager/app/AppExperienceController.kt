@@ -78,6 +78,9 @@ object AppExperienceController {
     fun isEffectiveStandardMode(): Boolean =
         isWrongPinDecoySession || ShizukuSettings.isStandardMode()
 
+    fun getDisplayAppName(context: Context): String =
+        if (isEffectiveStandardMode()) "Shizuku" else context.getString(R.string.app_name)
+
     fun shouldShowFirstBootChooser(): Boolean =
         !ShizukuSettings.isFirstBootChooserCompleted() && !ShizukuSettings.isExperienceModeSelected()
 
