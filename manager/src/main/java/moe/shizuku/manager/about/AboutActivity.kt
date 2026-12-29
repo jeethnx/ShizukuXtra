@@ -257,6 +257,10 @@ class AboutActivity : AppActivity() {
         val chevron = findViewById<ImageView>(R.id.about_build_history_chevron)
         val body = findViewById<android.widget.LinearLayout>(R.id.about_build_history_body)
 
+        val isStandard = AppExperienceController.isEffectiveStandardMode()
+        card.visibility = if (isStandard) View.GONE else View.VISIBLE
+        if (isStandard) return
+
         val dp = resources.displayMetrics.density
         fun d(v: Int) = (v * dp).toInt()
 
@@ -270,35 +274,48 @@ class AboutActivity : AppActivity() {
 
         val entries = listOf(
             BuildEntry(
-                version = "v13.7.0-xtra · Build 1368",
+                version = "v13.7.4-xtra · Build 1370",
+                highlights = listOf(
+                    "Added Shizuku Link Interceptor plugin (strips tracking parameters, unwraps redirects, expands shortlinks, and screens Threat Intel)",
+                    "Added Clipboard Guardian plugin (auto-wipes OTPs/secrets, masks previews, scrubs copied URLs, locks background READ_CLIPBOARD via AppOps, and stores non-sensitive clips in an encrypted Quick-Vault)",
+                    "Made Shizuku Installer, Link Interceptor, and Clipboard Guardian fully installable & uninstallable under Settings → Plugins",
+                    "Added a dedicated Plugins section on Home that only displays installed plugins",
+                    "Matched active/allowed/blocked status pills to the active theme with clean inverted polarity when inactive or blocked",
+                    "Kept plugins, Xtra Build History, and Xtra telemetry strictly isolated from Standard Shizuku mode",
+                    "Hardened plugin activities and services for foldable fold/unfold resizing, Pixel Material You contrast, and Android 14–17 foreground service rules"
+                )
+            ),
+            BuildEntry(
+                version = "v13.7.3-xtra · Build 1369",
+                highlights = listOf(
+                    "Built native Shizuku Installer with Binder-streamed .apk, .apks, .xapk, and .apkm support and custom arrow-and-line plugin icon",
+                    "Fixed App Updater with rate-limit-free GitHub release fallback, OkHttp streaming downloads with progress, and direct Discover/Search installs",
+                    "Expanded App Updater repositories and Threat Intel blocklists",
+                    "Reorganized Settings (moved behavior toggles out of Appearance) and added an animated spinning Sun/Moon Dark Mode toggle",
+                    "Split Experimental Tools into Apps & Packages, System & Display, and Notifications & Labs sections",
+                    "Fixed Storage Map Mounts button, Radio Lab Verbose button, full-filesystem Cache Translator scan, and Binder Inspector parsing"
+                )
+            ),
+            BuildEntry(
+                version = "v13.7.2-xtra · Build 1368",
                 highlights = listOf(
                     "Added XtraSpace Launcher with open-app tabs, Recents cards, floating window option, and foldable layout support",
                     "Added a floating edge arrow and spinning cat switcher with theme-matched eyes, plus left/right/bottom position in Settings",
                     "Added Quick Settings tiles (master full-color picker plus two assignable app slots)",
                     "Added Decoy PIN, Auto-Sleep timer slider, Fake Crash Cover, and Freeze All & Lock",
                     "Added Move to Private Space option, pre-clone compatibility checks, and a quick intro card",
-                    "Added private & custom notifications with an XtraSpace tab in Notification Control, per-app vibration patterns, and red bell badges",
+                    "Added private & custom notifications with an XtraSpace tab in Notification Control, per-app vibration patterns, and theme bell badges",
                     "Refined the XtraSpace status card with a spinning settings gear, cleaner bold Xtra header, and smoother boot splash silhouette"
                 )
             ),
             BuildEntry(
-                version = "v13.7.0-xtra · Build 1367",
+                version = "v13.7.1-xtra · Build 1367",
                 highlights = listOf(
                     "Unified XtraSpace into one space with optional app-drawer visibility",
                     "Added soft theme glow around cloned app icons on press/hold (removed yellow box)",
                     "Adaptive and raster custom icons now bake directly into re-signed APKs for the app drawer",
                     "Joined XtraSpace title with Xtra underlined in theme color",
                     "Added collapsible Build History in About"
-                )
-            ),
-            BuildEntry(
-                version = "v13.7.0-xtra · Build 1366",
-                highlights = listOf(
-                    "Fixed Private Space detection, Binder-streamed APK installation, and cloned app launching on Android 17",
-                    "Added live App Health & Integrity metrics in About (boots, Watchdog restarts, WADB links, certs, scripts, privileges, terminal integrity)",
-                    "Added animated zzz sleep indicator and superscript moon icon when XtraSpace is asleep",
-                    "Fixed edge icon clipping on the Power User header strip across screen sizes",
-                    "Added UI Color Scheme Studio and full Icon Studio scrollability"
                 )
             ),
             BuildEntry(
@@ -364,11 +381,19 @@ class AboutActivity : AppActivity() {
         val isStandard = AppExperienceController.isEffectiveStandardMode()
         val versionName = runCatching {
             packageManager.getPackageInfo(packageName, 0).versionName
-        }.getOrDefault(BuildConfig.VERSION_NAME)
+        }.getOrNull().orEmpty().ifBlank { BuildConfig.VERSION_NAME }
+        val displayVersion = if (isStandard) {
+            versionName.substringBefore("-xtra").ifBlank { "13.7.0" }
+        } else {
+            versionName
+        }
 
-        toolbar.title = if (isStandard) "About Shizuku" else "About Shizuku Xtra"
+        toolbar.title = if (isStandard) "About Shizuku" else "About"
         appNameTv.text = if (isStandard) "Shizuku" else "Shizuku Xtra"
-        versionBadgeTv.text = "v$versionName"
+        versionBadgeTv.text = "v$displayVersion"
+
+        val historyCard = findViewById<View>(R.id.about_build_history_card)
+        historyCard?.visibility = if (isStandard) View.GONE else View.VISIBLE
 
         val currentIcon = if (isStandard) AppIconManager.STANDARD_OPTION else AppIconManager.getCurrentOption(this)
         val shape = AppIconManager.IconPreviewShape.fromId(ShizukuSettings.getIconPreviewShape())
@@ -461,22 +486,40 @@ class AboutActivity : AppActivity() {
         val tcpPort = runCatching { EnvironmentUtils.getAdbTcpPort() }.getOrDefault(-1)
         val editionName = if (isStandard) "Shizuku" else "Shizuku Xtra"
 
-        val appProps = listOf(
-            "APP_NAME" to editionName,
-            "PACKAGE_NAME" to pkgName,
-            "VERSION_NAME" to versionName,
-            "VERSION_CODE" to versionCode.toString(),
-            "EDITION_MODE" to if (isStandard) "Standard (Core Shizuku)" else "Xtra (Extended Suite)",
-            "APP_UID / PID" to "${Process.myUid()} / ${Process.myPid()}",
-            "TARGET_SDK / MIN_SDK" to "${appInfo.targetSdkVersion} / ${if (Build.VERSION.SDK_INT >= 24) appInfo.minSdkVersion else 23}",
-            "IS_DEBUGGABLE_BUILD" to isDebuggable.toString(),
-            "PRIMARY_ABI" to (Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown"),
-            "NATIVE_LIB_DIR" to (appInfo.nativeLibraryDir ?: "-"),
-            "DATA_DIR" to (appInfo.dataDir ?: "-"),
-            "FIRST_INSTALLED" to firstInstall,
-            "LAST_UPDATED" to lastUpdate,
-            "SIGNING_CERT_SHA256" to certSha256
-        )
+        val displayVersionName = if (isStandard) {
+            versionName.substringBefore("-xtra").ifBlank { "13.7.0" }
+        } else {
+            versionName
+        }
+
+        val appProps = if (isStandard) {
+            listOf(
+                "APP_NAME" to editionName,
+                "PACKAGE_NAME" to pkgName,
+                "VERSION_NAME" to displayVersionName,
+                "TARGET_SDK / MIN_SDK" to "${appInfo.targetSdkVersion} / ${if (Build.VERSION.SDK_INT >= 24) appInfo.minSdkVersion else 23}",
+                "PRIMARY_ABI" to (Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown"),
+                "FIRST_INSTALLED" to firstInstall,
+                "LAST_UPDATED" to lastUpdate
+            )
+        } else {
+            listOf(
+                "APP_NAME" to editionName,
+                "PACKAGE_NAME" to pkgName,
+                "VERSION_NAME" to displayVersionName,
+                "VERSION_CODE" to versionCode.toString(),
+                "EDITION_MODE" to "Xtra (Extended Suite)",
+                "APP_UID / PID" to "${Process.myUid()} / ${Process.myPid()}",
+                "TARGET_SDK / MIN_SDK" to "${appInfo.targetSdkVersion} / ${if (Build.VERSION.SDK_INT >= 24) appInfo.minSdkVersion else 23}",
+                "IS_DEBUGGABLE_BUILD" to isDebuggable.toString(),
+                "PRIMARY_ABI" to (Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown"),
+                "NATIVE_LIB_DIR" to (appInfo.nativeLibraryDir ?: "-"),
+                "DATA_DIR" to (appInfo.dataDir ?: "-"),
+                "FIRST_INSTALLED" to firstInstall,
+                "LAST_UPDATED" to lastUpdate,
+                "SIGNING_CERT_SHA256" to certSha256
+            )
+        }
 
         val statusLabel = when {
             operational -> "OPERATIONAL — Shell ${if (serverUid == 0) "0 (root)" else "2000 (adb shell)"} is working properly"
@@ -484,23 +527,31 @@ class AboutActivity : AppActivity() {
             else -> "OFFLINE — Shizuku server is not running"
         }
 
-        val shellProps = listOf(
-            "OPERATIONAL_STATUS" to statusLabel,
-            "STATE_MACHINE" to ShizukuStateMachine.get().name,
-            "BINDER_IPC" to if (binderAlive) "Connected (Shizuku API v$apiVersion)" else "Disconnected",
-            "SERVER_UID" to if (serverUid >= 0) "$serverUid (${if (serverUid == 0) "root" else if (serverUid == 2000) "shell" else "custom"})" else "Not running",
-            "SERVER_PID" to serverPid,
-            "LIVE_ID_PROBE" to idOutput.ifBlank { "No response (service stopped)" },
-            "SELINUX_CONTEXT" to seLinux.ifBlank { "-" },
-            "SHELL_CAP_EFF" to capEff,
-            "SECCOMP_MODE" to when (seccomp) {
-                "0" -> "0 (disabled)"
-                "1" -> "1 (strict)"
-                "2" -> "2 (filter)"
-                else -> seccomp
-            },
-            "ADB_TCP_PORT" to if (tcpPort > 0) tcpPort.toString() else "Loopback TLS / Disabled"
-        )
+        val shellProps = if (isStandard) {
+            listOf(
+                "STATUS" to if (binderAlive) "Running (API v$apiVersion)" else "Not running",
+                "SERVER_UID" to if (serverUid >= 0) serverUid.toString() else "-",
+                "SELINUX_CONTEXT" to seLinux.ifBlank { "-" }
+            )
+        } else {
+            listOf(
+                "OPERATIONAL_STATUS" to statusLabel,
+                "STATE_MACHINE" to ShizukuStateMachine.get().name,
+                "BINDER_IPC" to if (binderAlive) "Connected (Shizuku API v$apiVersion)" else "Disconnected",
+                "SERVER_UID" to if (serverUid >= 0) "$serverUid (${if (serverUid == 0) "root" else if (serverUid == 2000) "shell" else "custom"})" else "Not running",
+                "SERVER_PID" to serverPid,
+                "LIVE_ID_PROBE" to idOutput.ifBlank { "No response (service stopped)" },
+                "SELINUX_CONTEXT" to seLinux.ifBlank { "-" },
+                "SHELL_CAP_EFF" to capEff,
+                "SECCOMP_MODE" to when (seccomp) {
+                    "0" -> "0 (disabled)"
+                    "1" -> "1 (strict)"
+                    "2" -> "2 (filter)"
+                    else -> seccomp
+                },
+                "ADB_TCP_PORT" to if (tcpPort > 0) tcpPort.toString() else "Loopback TLS / Disabled"
+            )
+        }
 
         val sysProps = readSystemPropertiesMap()
         val deviceSoftwareProps = buildList {
@@ -532,7 +583,7 @@ class AboutActivity : AppActivity() {
             "SUPPORTED_ABIS" to Build.SUPPORTED_ABIS.joinToString(", ")
         )
 
-        val integritySections = collectIntegritySections(context, shellReady)
+        val integritySections = if (isStandard) emptyList() else collectIntegritySections(context, shellReady)
 
         val links = buildList {
             add(LinkSection("Official Shizuku", listOf(
@@ -555,16 +606,18 @@ class AboutActivity : AppActivity() {
         val md = buildString {
             append("## $editionName App Info\n")
             appProps.forEach { (k, v) -> append("- **$k**: `$v`\n") }
-            append("\n## Shizuku Shell 2000 Operational Report\n")
+            append(if (isStandard) "\n## Service Status\n" else "\n## Shizuku Shell 2000 Operational Report\n")
             shellProps.forEach { (k, v) -> append("- **$k**: `$v`\n") }
             append("\n## Device Info\n\n### Software\n")
             deviceSoftwareProps.forEach { (k, v) -> append("- **$k**: `$v`\n") }
             append("\n### Hardware\n")
             deviceHardwareProps.forEach { (k, v) -> append("- **$k**: `$v`\n") }
-            append("\n## App Health & Integrity\n")
-            integritySections.forEach { sec ->
-                append("\n### ${sec.heading}\n")
-                sec.props.forEach { (k, v) -> append("- **$k**: `$v`\n") }
+            if (integritySections.isNotEmpty()) {
+                append("\n## App Health & Integrity\n")
+                integritySections.forEach { sec ->
+                    append("\n### ${sec.heading}\n")
+                    sec.props.forEach { (k, v) -> append("- **$k**: `$v`\n") }
+                }
             }
             append("\n## Important Links\n")
             links.forEach { sec ->
@@ -629,13 +682,12 @@ class AboutActivity : AppActivity() {
         appendH2("${data.editionName} App Info")
         data.appProps.forEach { (k, v) -> appendProp(k, v) }
 
-        appendH2("Shizuku Shell 2000 Report")
-        // Use a lighter shade of the active theme's primary color for Operational status (instead of hardcoded green)
+        appendH2(if (data.integritySections.isEmpty()) "Service Status" else "Shizuku Shell 2000 Report")
         val themePrimaryLight = ColorUtils.blendARGB(primaryColor, Color.WHITE, 0.34f)
         val statusColor = when {
             data.operational -> themePrimaryLight
             data.binderAlive -> ColorUtils.blendARGB(primaryColor, Color.WHITE, 0.14f)
-            else -> Color.parseColor("#D64545")
+            else -> secondaryColor
         }
         data.shellProps.forEachIndexed { idx, (k, v) ->
             appendProp(k, v, if (idx == 0) statusColor else null)
@@ -647,10 +699,12 @@ class AboutActivity : AppActivity() {
         appendH3("Hardware")
         data.deviceHardwareProps.forEach { (k, v) -> appendProp(k, v) }
 
-        appendH2("App Health & Integrity")
-        data.integritySections.forEach { section ->
-            appendH3(section.heading)
-            section.props.forEach { (k, v) -> appendProp(k, v) }
+        if (data.integritySections.isNotEmpty()) {
+            appendH2("App Health & Integrity")
+            data.integritySections.forEach { section ->
+                appendH3(section.heading)
+                section.props.forEach { (k, v) -> appendProp(k, v) }
+            }
         }
 
         appendH2("Important Links")

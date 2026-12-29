@@ -115,6 +115,9 @@ enum class InteractiveCardKind {
     CACHE_TRANSLATOR_QUICK,
     CRASH_FORENSICS_QUICK,
     APP_UPDATER_QUICK,
+    SHIZUKU_INSTALLER_QUICK,
+    LINK_INTERCEPTOR_QUICK,
+    CLIPBOARD_GUARDIAN_QUICK,
     FILE_VAULT_QUICK,
     INTENT_SNIFFER_QUICK,
     FEATURE_FLAGS_QUICK,
@@ -301,6 +304,7 @@ class HomeInteractiveCardViewHolder(
         stopSleepZzzAnimation()
         binding.cardSleepIndicator.visibility = View.GONE
         binding.cardSleepIndicator.setOnClickListener(null)
+        (topLeftBellBadge?.tag as? android.animation.ValueAnimator)?.cancel()
         topLeftBellBadge?.visibility = View.GONE
 
         if (ShizukuSettings.isEmergencyKillSwitchActive()) {
@@ -359,6 +363,9 @@ class HomeInteractiveCardViewHolder(
             InteractiveCardKind.CACHE_TRANSLATOR_QUICK -> bindCacheTranslatorQuick()
             InteractiveCardKind.CRASH_FORENSICS_QUICK -> bindCrashForensicsQuick()
             InteractiveCardKind.APP_UPDATER_QUICK -> bindAppUpdaterQuick()
+            InteractiveCardKind.SHIZUKU_INSTALLER_QUICK -> bindShizukuInstallerQuick()
+            InteractiveCardKind.LINK_INTERCEPTOR_QUICK -> bindLinkInterceptorQuick()
+            InteractiveCardKind.CLIPBOARD_GUARDIAN_QUICK -> bindClipboardGuardianQuick()
             InteractiveCardKind.FILE_VAULT_QUICK -> bindFileVaultQuick()
             InteractiveCardKind.INTENT_SNIFFER_QUICK -> bindIntentSnifferQuick()
             InteractiveCardKind.FEATURE_FLAGS_QUICK -> bindFeatureFlagsQuick()
@@ -809,8 +816,8 @@ class HomeInteractiveCardViewHolder(
     }
 
     /**
-     * Shows the red circle bell alert badge on the TOP-LEFT corner of the XtraSpace home card,
-     * visible ONLY when at least one cloned app has a waiting notification.
+     * Shows the theme-colored pulsing bell alert badge on the TOP-RIGHT corner of the XtraSpace
+     * home card, visible ONLY when at least one cloned app has an unread/unopened notification.
      */
     private fun applyTopLeftBellBadge() {
         val cardView = root as? com.google.android.material.card.MaterialCardView ?: return
@@ -823,19 +830,20 @@ class HomeInteractiveCardViewHolder(
                 badge.layoutParams = android.widget.FrameLayout.LayoutParams(
                     (22 * d).toInt(),
                     (22 * d).toInt(),
-                    android.view.Gravity.TOP or android.view.Gravity.START
+                    android.view.Gravity.TOP or android.view.Gravity.END
                 ).apply {
                     val m = (-4 * d).toInt()
-                    setMargins(m, m, 0, 0)
+                    setMargins(0, m, m, 0)
                 }
                 cardView.clipToPadding = false
                 cardView.clipChildren = false
-                // MaterialCardView extends FrameLayout, so adding with TOP|START puts it directly in the top-left corner!
                 cardView.addView(badge)
                 topLeftBellBadge = badge
             }
             topLeftBellBadge?.visibility = View.VISIBLE
+            (topLeftBellBadge?.tag as? android.animation.ValueAnimator)?.let { if (!it.isStarted) it.start() }
         } else {
+            (topLeftBellBadge?.tag as? android.animation.ValueAnimator)?.cancel()
             topLeftBellBadge?.visibility = View.GONE
         }
     }
@@ -2638,6 +2646,104 @@ class HomeInteractiveCardViewHolder(
         }
         binding.cardSecondaryBtn.setOnClickListener {
             moe.shizuku.manager.updater.AppUpdaterActivity.openSecurityTab(ctx)
+        }
+    }
+
+    private fun bindShizukuInstallerQuick() {
+        val ctx = itemView.context
+        val bound = data ?: return
+        val dp = ctx.resources.displayMetrics.density
+        val isDefault = moe.shizuku.manager.apk.ShizukuPackageInstaller.isDefaultAndroidInstallerEnabled(ctx)
+        val hasPlugin = moe.shizuku.manager.apk.ShizukuPackageInstaller.findInstalledNativePluginPkg(ctx) != null
+        binding.text2.text = buildString {
+            append(if (isDefault) "Default Android installer: ON" else "Default Android installer: OFF")
+            if (hasPlugin) append(" · Native plugin active")
+            append(" · .apk / .apks / .xapk")
+        }
+        binding.cardActionRow.visibility = View.VISIBLE
+        binding.cardPrimaryBtn.visibility = View.VISIBLE
+        binding.cardSecondaryBtn.visibility = View.VISIBLE
+        (binding.cardSecondaryBtn.layoutParams as? ViewGroup.MarginLayoutParams)?.marginStart = (8 * dp).toInt()
+        binding.cardPrimaryBtn.text = "Open Installer"
+        binding.cardSecondaryBtn.text = if (isDefault) "Default: ON" else "Set Default"
+
+        binding.cardPrimaryBtn.setOnClickListener {
+            ctx.startActivity(Intent(ctx, moe.shizuku.manager.apk.ShizukuInstallerActivity::class.java))
+        }
+        binding.cardSecondaryBtn.setOnClickListener {
+            val next = !moe.shizuku.manager.apk.ShizukuPackageInstaller.isDefaultAndroidInstallerEnabled(ctx)
+            binding.cardSecondaryBtn.isEnabled = false
+            scope.launch {
+                val msg = moe.shizuku.manager.apk.ShizukuPackageInstaller.setDefaultAndroidInstaller(ctx.applicationContext, next)
+                if (data === bound) {
+                    binding.cardSecondaryBtn.isEnabled = true
+                    bindShizukuInstallerQuick()
+                }
+                Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun bindLinkInterceptorQuick() {
+        val ctx = itemView.context
+        val dp = ctx.resources.displayMetrics.density
+        val enabled = moe.shizuku.manager.plugins.linkinterceptor.LinkInterceptorEngine.isInterceptorEnabled(ctx)
+        val cleaned = moe.shizuku.manager.plugins.linkinterceptor.LinkInterceptorEngine.getTotalCleanedCount()
+        val stripped = moe.shizuku.manager.plugins.linkinterceptor.LinkInterceptorEngine.getTotalTrackersStripped()
+        binding.text2.text = buildString {
+            append(if (enabled) "OS Intercept: ON" else "OS Intercept: OFF")
+            if (cleaned > 0) append(" · $cleaned links ($stripped trackers)")
+            else append(" · Strip trackers & check Threat Intel")
+        }
+        binding.cardActionRow.visibility = View.VISIBLE
+        binding.cardPrimaryBtn.visibility = View.VISIBLE
+        binding.cardSecondaryBtn.visibility = View.VISIBLE
+        (binding.cardSecondaryBtn.layoutParams as? ViewGroup.MarginLayoutParams)?.marginStart = (8 * dp).toInt()
+        binding.cardPrimaryBtn.text = "Open Interceptor"
+        binding.cardSecondaryBtn.text = if (enabled) "Intercept: ON" else "Enable"
+
+        binding.cardPrimaryBtn.setOnClickListener {
+            ctx.startActivity(Intent(ctx, moe.shizuku.manager.plugins.linkinterceptor.LinkInterceptorActivity::class.java))
+        }
+        binding.cardSecondaryBtn.setOnClickListener {
+            val next = !moe.shizuku.manager.plugins.linkinterceptor.LinkInterceptorEngine.isInterceptorEnabled(ctx)
+            moe.shizuku.manager.plugins.linkinterceptor.LinkInterceptorEngine.setInterceptorEnabled(ctx.applicationContext, next)
+            bindLinkInterceptorQuick()
+            Toast.makeText(
+                ctx,
+                if (next) "Link Interceptor active" else "Link Interceptor disabled",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    private fun bindClipboardGuardianQuick() {
+        val ctx = itemView.context
+        val dp = ctx.resources.displayMetrics.density
+        val active = moe.shizuku.manager.plugins.clipboard.ClipboardGuardianService.isRunning ||
+            moe.shizuku.manager.plugins.clipboard.ClipboardGuardianEngine.isGuardianEnabled()
+        val wiped = moe.shizuku.manager.plugins.clipboard.ClipboardGuardianEngine.getWipedCount()
+        val delaySec = moe.shizuku.manager.plugins.clipboard.ClipboardGuardianEngine.getAutoWipeSeconds()
+        binding.text2.text = buildString {
+            append(if (active) "Auto-wipe: ON (${if (delaySec > 0) "${delaySec}s" else "Manual"})" else "Auto-wipe: OFF")
+            if (wiped > 0) append(" · $wiped wiped")
+            else append(" · Guard OTPs, secrets & AppOps")
+        }
+        binding.cardActionRow.visibility = View.VISIBLE
+        binding.cardPrimaryBtn.visibility = View.VISIBLE
+        binding.cardSecondaryBtn.visibility = View.VISIBLE
+        (binding.cardSecondaryBtn.layoutParams as? ViewGroup.MarginLayoutParams)?.marginStart = (8 * dp).toInt()
+        binding.cardPrimaryBtn.text = "Open Guardian"
+        binding.cardSecondaryBtn.text = "Wipe Now"
+
+        binding.cardPrimaryBtn.setOnClickListener {
+            ctx.startActivity(Intent(ctx, moe.shizuku.manager.plugins.clipboard.ClipboardGuardianActivity::class.java))
+        }
+        binding.cardSecondaryBtn.setOnClickListener {
+            moe.shizuku.manager.plugins.clipboard.ClipboardGuardianEngine.wipeClipboardNow(ctx.applicationContext)
+            moe.shizuku.manager.plugins.clipboard.ClipboardGuardianEngine.recordWipe(false)
+            bindClipboardGuardianQuick()
+            Toast.makeText(ctx, "Clipboard wiped cleanly", Toast.LENGTH_SHORT).show()
         }
     }
 

@@ -495,6 +495,10 @@
     <string name="home_search_hint">Search tools, Wi-Fi, certs, DNS, firewall…</string>
     <string name="action_search">Search</string>
     <string name="home_cat_tools">Tools</string>
+    <string name="home_cat_plugins" translatable="false">Plugins</string>
+    <string name="home_cat_exp_apps" translatable="false">Apps &amp; Packages</string>
+    <string name="home_cat_exp_system" translatable="false">System &amp; Display</string>
+    <string name="home_cat_exp_labs" translatable="false">Notifications &amp; Labs</string>
     <string name="home_cat_service">Service Control</string>
     <string name="home_cat_automation">Automation</string>
     <string name="home_cat_more">More</string>
@@ -645,6 +649,15 @@
 
     <string name="home_app_updater_title">App Updater</string>
     <string name="home_app_updater_desc">Check updates across GitHub, stores, and forums</string>
+
+    <string name="home_shizuku_installer_title" translatable="false">Shizuku Installer</string>
+    <string name="home_shizuku_installer_desc" translatable="false">Install .apk, .apks, .xapk and .apkm bundles directly via Shizuku</string>
+
+    <string name="home_link_interceptor_title" translatable="false">Link Interceptor</string>
+    <string name="home_link_interceptor_desc" translatable="false">Strip tracking params, unwrap shortlinks, and screen URLs automatically</string>
+
+    <string name="home_clipboard_guardian_title" translatable="false">Clipboard Guardian</string>
+    <string name="home_clipboard_guardian_desc" translatable="false">Auto-wipe copied OTPs &amp; passwords and block background clipboard snooping</string>
 
     <!-- Advanced Functioning Settings: System Tweaks (Shizuku) -->
     <string name="settings_cat_system_tweaks">System Tweaks</string>

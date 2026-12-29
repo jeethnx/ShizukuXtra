@@ -21,7 +21,6 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
-import android.view.WindowManager
 import android.webkit.WebView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -46,7 +45,6 @@ enum class InfoTab(val label: String) {
     KERNEL("Kernel"),
     SECURITY("Security"),
     RADIO("Radio"),
-    STORAGE("Storage"),
     PROCESSES("Processes")
 }
 
@@ -152,10 +150,58 @@ object DeviceInfoEngine {
             val chargeLimit = DeviceProfileDetector.getProp("persist.vendor.charge.limit").ifEmpty { "default" }
             val bypassProp = DeviceProfileDetector.getProp("vendor.battery.defender.state").ifEmpty { "inactive" }
             add("Pixel Hardware", "Pixel Battery Guard", "charge_limit=$chargeLimit · defender=$bypassProp", InfoTab.OVERVIEW)
+
+            val tensorPlatform = DeviceProfileDetector.getProp("ro.boot.hardware.platform")
+                .ifEmpty { DeviceProfileDetector.getProp("ro.board.platform") }
+                .ifEmpty { Build.HARDWARE }
+            val hwRev = DeviceProfileDetector.getProp("ro.boot.hardware.revision").ifEmpty { "n/a" }
+            val hwSku = DeviceProfileDetector.getProp("ro.boot.hardware.sku").ifEmpty { "n/a" }
+            val hwColor = DeviceProfileDetector.getProp("ro.boot.hardware.color").ifEmpty { "n/a" }
+            val ddrInfo = DeviceProfileDetector.getProp("ro.boot.hardware.ddr").ifEmpty { "n/a" }
+            val ufsInfo = DeviceProfileDetector.getProp("ro.boot.hardware.ufs").ifEmpty { "n/a" }
+            val pageSize = DeviceProfileDetector.getProp("ro.boot.hardware.cpu.pagesize").ifEmpty { "4096" }
+            add("Pixel Hardware", "Tensor Platform / Revision", "$tensorPlatform · rev=$hwRev · sku=$hwSku · color=$hwColor", InfoTab.PROCESSOR)
+            add("Pixel Hardware", "DDR / UFS / Page Size", "DDR=$ddrInfo · UFS=$ufsInfo · page=${pageSize}B", InfoTab.PROCESSOR)
+
+            val bootloader = DeviceProfileDetector.getProp("ro.boot.bootloader").ifEmpty { Build.BOOTLOADER }
+            val vendorPatch = DeviceProfileDetector.getProp("ro.vendor.build.security_patch").ifEmpty { "n/a" }
+            val avbVer = DeviceProfileDetector.getProp("ro.boot.avb_version").ifEmpty { "n/a" }
+            val radioSubtype = DeviceProfileDetector.getProp("ro.boot.hardware.radio.subtype").ifEmpty { "n/a" }
+            val baseband = DeviceProfileDetector.getProp("gsm.version.baseband").ifEmpty { Build.getRadioVersion().orEmpty() }
+            val pixelModem = DeviceProfileDetector.getProp("ro.boot.hardware.modem").ifEmpty {
+                DeviceProfileDetector.getProp("ro.vendor.radio.modem_version").ifEmpty { "n/a" }
+            }
+            val pixelEuicc = DeviceProfileDetector.getProp("ro.boot.hardware.esim").ifEmpty {
+                if (pm.hasSystemFeature(PackageManager.FEATURE_TELEPHONY_EUICC)) "present" else "n/a"
+            }
+            val pixelWarmReset = DeviceProfileDetector.getProp("ro.thermal_warmreset").ifEmpty { "n/a" }
+            val pixelCameraHal = DeviceProfileDetector.getProp("ro.vendor.camera.extensions.package")
+                .ifEmpty { DeviceProfileDetector.getProp("ro.camera.req.fmq.size").ifEmpty { "default" } }
+            val pixelColorProfile = DeviceProfileDetector.getProp("ro.surface_flinger.use_color_management").ifEmpty { "n/a" }
+            add("Pixel Hardware", "Thermal / Camera HAL / Color", "warmreset=$pixelWarmReset · cam_ext=$pixelCameraHal · color_mgmt=$pixelColorProfile", InfoTab.OVERVIEW)
+            add("Pixel Security", "Titan M2 / Bootloader / AVB", "bootloader=$bootloader · avb=$avbVer · vendor_patch=$vendorPatch", InfoTab.SECURITY)
+            add("Pixel Radio", "Modem / Baseband / Subtype", "baseband=$baseband · modem=$pixelModem · subtype=$radioSubtype · eSIM=$pixelEuicc", InfoTab.RADIO)
+
+            val hdrDisplay = DeviceProfileDetector.getProp("ro.surface_flinger.has_HDR_display").ifEmpty { "n/a" }
+            val wideColor = DeviceProfileDetector.getProp("ro.surface_flinger.has_wide_color_display").ifEmpty { "n/a" }
+            val ltpoProp = DeviceProfileDetector.getProp("ro.surface_flinger.use_content_detection_for_refresh_rate").ifEmpty { "n/a" }
+            add("Pixel Display", "HDR / Wide Color / VRR", "HDR=$hdrDisplay · wide_color=$wideColor · content_vrr=$ltpoProp", InfoTab.DISPLAY)
         } else if (profile.oemFamily == OemFamily.SAMSUNG_ONEUI) {
             val oneUi = DeviceProfileDetector.getProp("ro.build.version.oneui").ifEmpty { "n/a" }
             val csc = DeviceProfileDetector.getProp("ro.csc.sales_code").ifEmpty { DeviceProfileDetector.getProp("ril.sales_code").ifEmpty { "n/a" } }
             add("Samsung Hardware", "One UI / CSC Region", "OneUI=$oneUi · CSC=$csc", InfoTab.OVERVIEW)
+        }
+
+        // Foldable / Hinge / Multi-Display telemetry (Pixel Fold, Pixel 9-11 Pro Fold, Galaxy Fold/Flip, etc.)
+        val hasHingeSensor = pm.hasSystemFeature("android.hardware.sensor.hinge_angle")
+        if (hasHingeSensor || context.resources.configuration.smallestScreenWidthDp >= 600) {
+            add("Foldable Hardware", "Hinge Angle Sensor", if (hasHingeSensor) "Present" else "Not reported", InfoTab.OVERVIEW)
+            if (hasShizuku) {
+                val stateOut = ShizukuShell.exec("cmd device_state print-state 2>/dev/null || cmd device_state print-states 2>/dev/null | head -n 3", timeoutMs = 4_000L).stdout.trim()
+                if (stateOut.isNotEmpty()) {
+                    add("Foldable Hardware", "Device Posture State", stateOut.replace("\n", " · "), InfoTab.DISPLAY)
+                }
+            }
         }
 
         add("System", "Uptime", formatUptime(SystemClock.elapsedRealtime()), InfoTab.OVERVIEW)
@@ -187,7 +233,7 @@ object DeviceInfoEngine {
                 val h = runCatching { powerMgr.getThermalHeadroom(10) }.getOrDefault(Float.NaN)
                 if (!h.isNaN() && h >= 0f) String.format(Locale.US, " · headroom10s=%.2f", h) else ""
             } else ""
-            val doze = if (Build.VERSION.SDK_INT >= 23) powerMgr.isDeviceIdleMode else false
+            val doze = powerMgr.isDeviceIdleMode
             add("Power and Thermal", "Thermal Headroom / Doze", "thermal=$thermalStr$headroomStr · powerSave=${powerMgr.isPowerSaveMode} · doze=$doze", InfoTab.OVERVIEW)
         }
 
@@ -356,13 +402,21 @@ object DeviceInfoEngine {
                   [ -n "${d}sz" ] && echo "CACHE|L${d}lvl ${d}typ|${d}sz (shared cpus: ${d}sh)"
                 done
                 if [ -d /sys/class/kgsl/kgsl-3d0 ]; then
-                  echo "GPU_LIVE|Adreno $(cat /sys/class/kgsl/kgsl-3d0/gpu_model 2>/dev/null) · clk=$(( $(cat /sys/class/kgsl/kgsl-3d0/gpuclk 2>/dev/null || echo 0) / 1000000 ))MHz · max=$(( $(cat /sys/class/kgsl/kgsl-3d0/max_gpuclk 2>/dev/null || echo 0) / 1000000 ))MHz · busy=$(cat /sys/class/kgsl/kgsl-3d0/gpu_busy_percentage 2>/dev/null)"
+                  GCLK=${d}(cat /sys/class/kgsl/kgsl-3d0/gpuclk 2>/dev/null || echo "")
+                  if [ -n "${d}GCLK" ]; then
+                    GCLK_MHZ=${d}(( GCLK / 1000000 ))
+                  else
+                    GCLK_MHZ=${d}(cat /sys/class/kgsl/kgsl-3d0/clock_mhz 2>/dev/null || echo "0")
+                  fi
+                  GMAX=${d}(cat /sys/class/kgsl/kgsl-3d0/max_gpuclk 2>/dev/null || echo 0)
+                  echo "GPU_LIVE|Adreno $(cat /sys/class/kgsl/kgsl-3d0/gpu_model 2>/dev/null) · clk=${d}{GCLK_MHZ}MHz · max=${d}(( GMAX / 1000000 ))MHz · busy=$(cat /sys/class/kgsl/kgsl-3d0/gpu_busy_percentage 2>/dev/null)"
                 else
-                  for g in /sys/class/devfreq/*gpu* /sys/class/devfreq/*mali*; do
+                  for g in /sys/class/devfreq/*gpu* /sys/class/devfreq/*mali* /sys/class/devfreq/*gxp* /sys/class/devfreq/*edgetpu* /sys/class/devfreq/*tpu*; do
                     [ -d "${d}g" ] || continue
-                    echo "GPU_LIVE|$(basename "${d}g") · cur=$(( $(cat "${d}g/cur_freq" 2>/dev/null || echo 0) / 1000000 ))MHz · max=$(( $(cat "${d}g/max_freq" 2>/dev/null || echo 0) / 1000000 ))MHz · gov=$(cat "${d}g/governor" 2>/dev/null)"
-                    break
-                  done
+                    CURF=${d}(cat "${d}g/cur_freq" 2>/dev/null || echo 0)
+                    MAXF=${d}(cat "${d}g/max_freq" 2>/dev/null || echo 0)
+                    echo "GPU_LIVE|$(basename "${d}g") · cur=${d}(( CURF / 1000000 ))MHz · max=${d}(( MAXF / 1000000 ))MHz · gov=$(cat "${d}g/governor" 2>/dev/null)"
+                  done | head -n 5
                 fi
                 for cd in /sys/class/thermal/cooling_device*; do
                   t=${d}(cat "${d}cd/type" 2>/dev/null)
@@ -484,14 +538,15 @@ object DeviceInfoEngine {
         val hasHinge = Build.VERSION.SDK_INT >= 30 && pm.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE)
         add("Foldable and Window", "Foldable Hinge Sensor", if (hasHinge) "Supported (Foldable Hardware)" else "Non-foldable / Not reported", InfoTab.DISPLAY)
         runCatching {
-            val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-            @Suppress("DEPRECATION")
-            val display = if (Build.VERSION.SDK_INT >= 30) context.display else wm.defaultDisplay
-            if (display != null) {
-                val modes = display.supportedModes
-                val rates = modes.map { "${it.refreshRate.toInt()} Hz" }.distinct().joinToString(", ")
-                add("Display", "Active / Supported Refresh", "${display.refreshRate.toInt()} Hz (modes: $rates)", InfoTab.DISPLAY)
-                val hdrCaps = display.hdrCapabilities
+            val dispMgr = context.getSystemService(Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager
+            val allDisplays = dispMgr.displays
+            add("Multi-Display", "Active Displays Count", "${allDisplays.size} display(s) enumerated", InfoTab.DISPLAY)
+            allDisplays.forEach { d ->
+                val mode = if (Build.VERSION.SDK_INT >= 23) d.mode else null
+                val rates = if (Build.VERSION.SDK_INT >= 23) {
+                    d.supportedModes.map { "${it.refreshRate.toInt()}Hz" }.distinct().joinToString(", ")
+                } else "${d.refreshRate.toInt()}Hz"
+                val hdrCaps = if (Build.VERSION.SDK_INT >= 24) d.hdrCapabilities else null
                 val hdr = hdrCaps?.supportedHdrTypes?.map {
                     when (it) {
                         1 -> "Dolby Vision"
@@ -510,7 +565,17 @@ object DeviceInfoEngine {
                         hdrCaps.desiredMinLuminance
                     )
                 } else ""
-                add("Display", "HDR and Wide Color Gamut", "${hdr.ifEmpty { "SDR" }} · WCG=${if (Build.VERSION.SDK_INT >= 26) display.isWideColorGamut else false}$lumStr", InfoTab.DISPLAY)
+                val res = if (mode != null) "${mode.physicalWidth}×${mode.physicalHeight}" else "?"
+                val label = if (d.displayId == 0) "Primary Display #0 (${d.name})" else "Secondary Display #${d.displayId} (${d.name})"
+                add(
+                    "Display",
+                    label,
+                    "$res · ${d.refreshRate.toInt()} Hz (modes: $rates) · state=${d.state}",
+                    InfoTab.DISPLAY
+                )
+                if (d.displayId == 0) {
+                    add("Display", "HDR and Wide Color Gamut", "${hdr.ifEmpty { "SDR" }} · WCG=${if (Build.VERSION.SDK_INT >= 26) d.isWideColorGamut else false}$lumStr", InfoTab.DISPLAY)
+                }
             }
         }
 
@@ -595,7 +660,7 @@ object DeviceInfoEngine {
             val thermScript = """
                 echo "WM_SIZE|$(wm size 2>/dev/null | tr '\n' ' ')"
                 echo "WM_DENSITY|$(wm density 2>/dev/null | tr '\n' ' ')"
-                echo "DEV_STATE|$(dumpsys device_state 2>/dev/null | grep -iE 'Committed state|Base state|Supported states' | head -n 3 | tr '\n' ' ')"
+                echo "DEV_STATE|$(dumpsys device_state 2>/dev/null | grep -iE 'mCommittedState|mBaseState|mPendingState|mOverrideState|Committed state|Base state|Supported states' | head -n 5 | tr '\n' ' ')"
                 for z in /sys/class/thermal/thermal_zone*; do
                   t=${d}(cat "${d}z/type" 2>/dev/null)
                   v=${d}(cat "${d}z/temp" 2>/dev/null)
@@ -738,7 +803,7 @@ object DeviceInfoEngine {
         add("Security", "VBMeta State / Flash Lock", "vbmeta=${DeviceProfileDetector.getProp("ro.boot.vbmeta.device_state").ifEmpty { "?" }} · locked=${DeviceProfileDetector.getProp("ro.boot.flash.locked").ifEmpty { "?" }} · oem_unlock=${DeviceProfileDetector.getProp("sys.oem_unlock_allowed").ifEmpty { "?" }}", InfoTab.SECURITY)
         add("Security", "Crypto State / Type", "${DeviceProfileDetector.getProp("ro.crypto.state").ifEmpty { "unknown" }} (${DeviceProfileDetector.getProp("ro.crypto.type").ifEmpty { "n/a" }})", InfoTab.SECURITY)
         val hasStrongBox = Build.VERSION.SDK_INT >= 28 && pm.hasSystemFeature(PackageManager.FEATURE_STRONGBOX_KEYSTORE)
-        val hasIdentityCred = Build.VERSION.SDK_INT >= 30 && pm.hasSystemFeature(PackageManager.FEATURE_IDENTITY_CREDENTIAL_HARDWARE)
+        val hasIdentityCred = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && pm.hasSystemFeature(PackageManager.FEATURE_IDENTITY_CREDENTIAL_HARDWARE)
         add("Security", "Hardware Keystore", "StrongBox=$hasStrongBox · IdentityCred=$hasIdentityCred · HAL=${DeviceProfileDetector.getProp("ro.hardware.keystore").ifEmpty { "default" }}", InfoTab.SECURITY)
         val hasAppAttest = Build.VERSION.SDK_INT >= 31 && pm.hasSystemFeature(PackageManager.FEATURE_KEYSTORE_APP_ATTEST_KEY)
         val hasDeviceIdAttest = Build.VERSION.SDK_INT >= 31 && pm.hasSystemFeature(PackageManager.FEATURE_HARDWARE_KEYSTORE)
@@ -927,13 +992,14 @@ object DeviceInfoEngine {
             }
         }
 
-        // === 7. STORAGE, UFS FLASH HEALTH, SENSORS & INPUT/USB ===
+        // === 7. HARDWARE SUMMARY: DISKSTATS, UFS FLASH HEALTH, INPUT, USB & SENSORS ===
+        // (Full interactive partition & mount tree lives in the Filesystem Map / FileVault module)
         if (hasShizuku) {
             val d = "$"
-            val stOut = ShizukuShell.exec(
+            val hwOut = ShizukuShell.exec(
                 """
-                echo "===DF==="
-                df -h 2>/dev/null | grep -E '^/dev|^tmpfs| /data| /system| /vendor| /product| /storage| /apex' | head -n 30
+                echo "===DISKSTATS==="
+                dumpsys diskstats 2>/dev/null | grep -E '^(Latency|Recent Disk|Data-Free|Cache-Free|System-Free|Metadata-Free|File-based Encryption|App Size|App Cache|Photos Size|Videos Size|Audio Size)' | head -n 14
                 echo "===FLASH==="
                 for blk in /sys/block/sda /sys/block/mmcblk0; do
                   [ -d "${d}blk/device" ] || continue
@@ -947,7 +1013,11 @@ object DeviceInfoEngine {
                   [ -n "${d}la${d}lb${d}eol" ] && echo "UFS_HEALTH|${d}la|${d}lb|${d}eol" && break
                 done
                 echo "===INPUT==="
-                grep -E '^(N: Name=|H: Handlers=)' /proc/bus/input/devices 2>/dev/null | head -n 40
+                if [ -r /proc/bus/input/devices ]; then
+                  grep -E '^(N: Name=|H: Handlers=)' /proc/bus/input/devices 2>/dev/null | head -n 40
+                else
+                  dumpsys input 2>/dev/null | grep -E '^[[:space:]]+[0-9]+:|^[[:space:]]+Name:|^[[:space:]]+Classes:' | head -n 45
+                fi
                 echo "===USB==="
                 for u in /sys/bus/usb/devices/*; do
                   p=${d}(cat "${d}u/product" 2>/dev/null)
@@ -956,19 +1026,21 @@ object DeviceInfoEngine {
                 done | head -n 15
                 """.trimIndent()
             ).stdout
-            var stSec = ""
+            var hwSec = ""
             var lastInputName = ""
-            stOut.lineSequence().forEach { line ->
+            hwOut.lineSequence().forEach { line ->
                 val t = line.trim()
-                if (t == "===DF===" || t == "===FLASH===" || t == "===INPUT===" || t == "===USB===") {
-                    stSec = t.removeSurrounding("===")
+                if (t == "===DISKSTATS===" || t == "===FLASH===" || t == "===INPUT===" || t == "===USB===") {
+                    hwSec = t.removeSurrounding("===")
                     return@forEach
                 }
-                when (stSec) {
-                    "DF" -> {
-                        val parts = t.split(Regex("\\s+"))
-                        if (parts.size >= 6) {
-                            add("Partition", parts[5], "${parts[2]} used / ${parts[1]} total (${parts[4]}) · ${parts[0]}", InfoTab.STORAGE)
+                if (t.isEmpty()) return@forEach
+                when (hwSec) {
+                    "DISKSTATS" -> {
+                        val k = t.substringBefore(':').substringBefore('=').trim()
+                        val v = t.substringAfter(':', t.substringAfter('=', "")).trim()
+                        if (k.isNotEmpty() && v.isNotEmpty()) {
+                            add("Flash & I/O", k, v, InfoTab.OVERVIEW)
                         }
                     }
                     "FLASH" -> {
@@ -979,25 +1051,31 @@ object DeviceInfoEngine {
                                     "UFS Flash Health",
                                     "NAND Wear and Pre-EOL",
                                     "SLC=${decodeUfsLife(p[1])} · TLC/MLC=${decodeUfsLife(p[2])} · Pre-EOL=${decodeUfsEol(p[3])}",
-                                    InfoTab.STORAGE
+                                    InfoTab.OVERVIEW
                                 )
                             }
                         } else {
                             val p = t.split("|")
-                            if (p.size >= 2) add("Flash Hardware", p[0], p.drop(1).joinToString(" · "), InfoTab.STORAGE)
+                            if (p.size >= 2) add("Flash Hardware", p[0], p.drop(1).joinToString(" · "), InfoTab.OVERVIEW)
                         }
                     }
                     "INPUT" -> {
-                        if (t.startsWith("N: Name=")) {
-                            lastInputName = t.removePrefix("N: Name=").trim('"')
-                        } else if (t.startsWith("H: Handlers=") && lastInputName.isNotEmpty()) {
-                            add("Input Device", lastInputName, t.removePrefix("H: Handlers=").trim(), InfoTab.STORAGE)
-                            lastInputName = ""
+                        when {
+                            t.startsWith("N: Name=") -> lastInputName = t.removePrefix("N: Name=").trim('"')
+                            t.startsWith("H: Handlers=") && lastInputName.isNotEmpty() -> {
+                                add("Input Device", lastInputName, t.removePrefix("H: Handlers=").trim(), InfoTab.OVERVIEW)
+                                lastInputName = ""
+                            }
+                            t.startsWith("Name:") -> lastInputName = t.removePrefix("Name:").trim().trim('"')
+                            t.startsWith("Classes:") && lastInputName.isNotEmpty() -> {
+                                add("Input Device", lastInputName, t.removePrefix("Classes:").trim(), InfoTab.OVERVIEW)
+                                lastInputName = ""
+                            }
                         }
                     }
                     "USB" -> {
                         val p = t.split("|", limit = 2)
-                        if (p.size == 2) add("USB Bus", p[0], p[1], InfoTab.STORAGE)
+                        if (p.size == 2) add("USB Bus", p[0], p[1], InfoTab.OVERVIEW)
                     }
                 }
             }
@@ -1005,10 +1083,10 @@ object DeviceInfoEngine {
 
         val sm = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
         val sensors = sm.getSensorList(Sensor.TYPE_ALL)
-        add("Sensors", "Total Hardware Sensors", "${sensors.size} sensors detected", InfoTab.STORAGE)
+        add("Sensors", "Total Hardware Sensors", "${sensors.size} sensors detected", InfoTab.OVERVIEW)
         sensors.forEach { s ->
             val wake = if (s.isWakeUpSensor) "wake-up" else "non-wake"
-            add("Sensor", s.name, "${s.vendor} · ${s.power} mA · max=${s.maximumRange} · fifo=${s.fifoMaxEventCount} · $wake", InfoTab.STORAGE)
+            add("Sensor", s.name, "${s.vendor} · ${s.power} mA · max=${s.maximumRange} · fifo=${s.fifoMaxEventCount} · $wake", InfoTab.OVERVIEW)
         }
 
         // === 8. FULL OS PROCESS & KERNEL THREAD AUDIT ===
@@ -1071,6 +1149,145 @@ object DeviceInfoEngine {
                 InfoTab.PROCESSES
             )
             rows.addAll(procRows)
+        }
+
+        // === UNIVERSAL DEEP TELEMETRY PASS (ALL ANDROID OEMs, PIXEL, SAMSUNG, FOLDABLES, AOSP) ===
+        try {
+            val osProps = listOf(
+                "OnePlus/OPlus Market" to DeviceProfileDetector.getProp("ro.oplus.market.name"),
+                "OPlus Region / OTA" to listOf(
+                    DeviceProfileDetector.getProp("ro.vendor.oplus.regionmark"),
+                    DeviceProfileDetector.getProp("ro.build.display.ota")
+                ).filter { it.isNotEmpty() }.joinToString(" · "),
+                "Xiaomi MIUI / HyperOS" to listOf(
+                    DeviceProfileDetector.getProp("ro.mi.os.version.name"),
+                    DeviceProfileDetector.getProp("ro.miui.ui.version.name"),
+                    DeviceProfileDetector.getProp("ro.boot.hwc")
+                ).filter { it.isNotEmpty() }.joinToString(" · "),
+                "Nothing OS" to DeviceProfileDetector.getProp("ro.nothing.version.id")
+                    .ifEmpty { DeviceProfileDetector.getProp("ro.build.nothing.version") },
+                "Motorola Carrier / Display" to listOf(
+                    DeviceProfileDetector.getProp("ro.vendor.product.display"),
+                    DeviceProfileDetector.getProp("ro.carrier")
+                ).filter { it.isNotEmpty() }.joinToString(" · "),
+                "Sony / ASUS / Vivo" to listOf(
+                    DeviceProfileDetector.getProp("ro.semc.version.sw"),
+                    DeviceProfileDetector.getProp("ro.build.asus.version"),
+                    DeviceProfileDetector.getProp("ro.vivo.os.build.display.id")
+                ).filter { it.isNotEmpty() }.joinToString(" · ")
+            )
+            osProps.forEach { (k, v) -> if (v.isNotEmpty()) add("OEM Extended", k, v, InfoTab.OVERVIEW) }
+
+            val bootReason = DeviceProfileDetector.getProp("ro.boot.bootreason")
+            val bootMode = DeviceProfileDetector.getProp("ro.boot.mode")
+            val bootDevice = DeviceProfileDetector.getProp("ro.boot.bootdevice")
+            val verityMode = DeviceProfileDetector.getProp("ro.boot.veritymode")
+            val vbHashAlg = DeviceProfileDetector.getProp("ro.boot.vbmeta.hash_alg")
+            val vbSize = DeviceProfileDetector.getProp("ro.boot.vbmeta.size")
+            val oemUnlock = DeviceProfileDetector.getProp("persist.sys.oem_unlock_allowed")
+            if (bootReason.isNotEmpty() || bootMode.isNotEmpty() || bootDevice.isNotEmpty()) {
+                add("Boot & Verity", "Boot Reason / Mode / Device", "reason=${bootReason.ifEmpty { "n/a" }} · mode=${bootMode.ifEmpty { "normal" }} · dev=${bootDevice.ifEmpty { "n/a" }}", InfoTab.KERNEL)
+            }
+            if (verityMode.isNotEmpty() || vbHashAlg.isNotEmpty()) {
+                add("Boot & Verity", "dm-verity / VBMeta", "verity=${verityMode.ifEmpty { "n/a" }} · hash=${vbHashAlg.ifEmpty { "n/a" }} · size=${vbSize.ifEmpty { "n/a" }} · oem_unlock=${oemUnlock.ifEmpty { "n/a" }}", InfoTab.SECURITY)
+            }
+
+            // Feature capability flags (eSIM, UWB, NFC, StrongBox, Vulkan, Satellite, Foldable Hinge)
+            val caps = listOf(
+                "eSIM (eUICC)" to pm.hasSystemFeature("android.hardware.telephony.euicc"),
+                "UWB" to pm.hasSystemFeature("android.hardware.uwb"),
+                "NFC" to pm.hasSystemFeature(PackageManager.FEATURE_NFC),
+                "NFC HCE" to pm.hasSystemFeature(PackageManager.FEATURE_NFC_HOST_CARD_EMULATION),
+                "StrongBox" to (Build.VERSION.SDK_INT >= 28 && pm.hasSystemFeature(PackageManager.FEATURE_STRONGBOX_KEYSTORE)),
+                "Vulkan 1.3" to pm.hasSystemFeature("android.hardware.vulkan.version", 0x00403000),
+                "Hinge Sensor" to pm.hasSystemFeature("android.hardware.sensor.hinge_angle"),
+                "Fingerprint" to pm.hasSystemFeature(PackageManager.FEATURE_FINGERPRINT),
+                "Face Auth" to (Build.VERSION.SDK_INT >= 29 && pm.hasSystemFeature(PackageManager.FEATURE_FACE)),
+                "Satellite" to pm.hasSystemFeature("android.hardware.telephony.satellite")
+            )
+            add(
+                "Hardware Matrix",
+                "Capabilities",
+                caps.filter { it.second }.joinToString(" · ") { it.first }.ifEmpty { "Standard" },
+                InfoTab.OVERVIEW
+            )
+
+            // Telephony / Wi-Fi quick identity
+            val opAlpha = DeviceProfileDetector.getProp("gsm.operator.alpha")
+            val netType = DeviceProfileDetector.getProp("gsm.network.type")
+            val wifiCc = DeviceProfileDetector.getProp("ro.boot.wificountrycode")
+            if (opAlpha.isNotEmpty() || netType.isNotEmpty() || wifiCc.isNotEmpty()) {
+                add(
+                    "Radio Extended",
+                    "Carrier / Net / Wi-Fi CC",
+                    "carrier=${opAlpha.ifEmpty { "n/a" }} · net=${netType.ifEmpty { "n/a" }} · wifi_cc=${wifiCc.ifEmpty { "n/a" }}",
+                    InfoTab.RADIO
+                )
+            }
+
+            // Deep dumpsys fallbacks that work reliably under ADB shell UID 2000 on Android 14-17
+            if (hasShizuku) {
+                val deepOut = ShizukuShell.exec(
+                    """
+                    echo "===HOST==="
+                    echo "HOSTNAME|$(cat /proc/sys/kernel/hostname 2>/dev/null)"
+                    echo "SOCKETS_COUNT|tcp=$(tail -n +2 /proc/net/tcp 2>/dev/null | wc -l) · tcp6=$(tail -n +2 /proc/net/tcp6 2>/dev/null | wc -l) · udp=$(tail -n +2 /proc/net/udp 2>/dev/null | wc -l) · udp6=$(tail -n +2 /proc/net/udp6 2>/dev/null | wc -l)"
+                    echo "===BATSVC==="
+                    dumpsys battery 2>/dev/null | grep -E 'AC powered|USB powered|Wireless powered|Dock powered|Max charging|Charge counter|voltage|temperature|Charging state|Charging policy|Capacity level|Manufacturing date|First usage date|Cycle count|State of health' | head -n 16
+                    echo "===MEMSUM==="
+                    dumpsys meminfo 2>/dev/null | grep -E '^(Total RAM:|Free RAM:|Used RAM:|Lost RAM:|ZRAM:|DMA-BUF|ION|GPU|Kernel|Tuning:)' | head -n 12
+                    echo "===GPUSVC==="
+                    dumpsys gpu 2>/dev/null | grep -iE 'vulkan|gles|driver|vendor|renderer|version' | head -n 10
+                    echo "===POWERSVC==="
+                    dumpsys power 2>/dev/null | grep -E 'mWakefulness=|mBatteryLevel=|mScreenOn=|mLightDeviceIdleMode=|mDeviceIdleMode=|mCharging=' | head -n 8
+                    """.trimIndent(),
+                    timeoutMs = 8_000L
+                ).stdout
+                var dSec = ""
+                deepOut.lineSequence().forEach { line ->
+                    val t = line.trim()
+                    if (t.startsWith("===") && t.endsWith("===")) {
+                        dSec = t.removeSurrounding("===")
+                        return@forEach
+                    }
+                    if (t.isEmpty()) return@forEach
+                    when (dSec) {
+                        "HOST" -> {
+                            when {
+                                t.startsWith("HOSTNAME|") -> t.substringAfter("|").takeIf { it.isNotEmpty() }?.let {
+                                    add("Kernel Runtime", "Hostname", it, InfoTab.KERNEL)
+                                }
+                                t.startsWith("SOCKETS_COUNT|") -> add("Network Stack", "Active /proc/net Sockets", t.substringAfter("|"), InfoTab.RADIO)
+                            }
+                        }
+                        "BATSVC" -> {
+                            val k = t.substringBefore(':').trim()
+                            val v = t.substringAfter(':', "").trim()
+                            if (k.isNotEmpty() && v.isNotEmpty()) {
+                                add("Battery Service", k, v, InfoTab.OVERVIEW)
+                            }
+                        }
+                        "MEMSUM" -> {
+                            val k = t.substringBefore(':').trim()
+                            val v = t.substringAfter(':', "").trim()
+                            if (k.isNotEmpty() && v.isNotEmpty()) {
+                                add("Memory Summary (dumpsys)", k, v, InfoTab.PROCESSOR)
+                            }
+                        }
+                        "GPUSVC" -> add("GPU Driver (dumpsys)", "Pipeline", t, InfoTab.PROCESSOR)
+                        "POWERSVC" -> {
+                            val k = t.substringBefore('=').trim()
+                            val v = t.substringAfter('=', "").trim()
+                            if (k.isNotEmpty() && v.isNotEmpty()) {
+                                add("Power State", k, v, InfoTab.OVERVIEW)
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
         }
 
         DeviceInfoSnapshot(profile, rows)

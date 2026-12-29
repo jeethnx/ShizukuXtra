@@ -95,9 +95,11 @@ class XtraSpaceTilePickerActivity : AppCompatActivity() {
                 val label = AppSpaceEngine.getCustomLabel(pkg) ?: runCatching {
                     packageManager.getApplicationInfo(pkg, 0).loadLabel(packageManager).toString()
                 }.getOrDefault(pkg)
-                val baseDrawable = runCatching { packageManager.getApplicationIcon(pkg) }.getOrNull()
-                val cfg = ShortcutIconStudio.loadConfigForPackage(pkg)
-                val bmp = ShortcutIconStudio.renderCustomIcon(this, baseDrawable, cfg, 160)
+                val bmp = ShortcutIconStudio.loadCrispCloneDisplayBitmap(
+                    context = this,
+                    packageName = pkg,
+                    sizePx = 192
+                )
 
                 val item = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
@@ -169,9 +171,6 @@ class XtraSpaceTilePickerActivity : AppCompatActivity() {
 
     private fun launchAndClose(pkg: String, uid: Int, isStandalone: Boolean) {
         lifecycleScope.launch {
-            if (AppSpaceEngine.isFloatingBubbleEnabled()) {
-                XtraSpaceBubbleService.start(applicationContext)
-            }
             val (ok, msg) = AppSpaceEngine.launchClonedApp(
                 context = applicationContext,
                 packageName = pkg,
@@ -180,6 +179,9 @@ class XtraSpaceTilePickerActivity : AppCompatActivity() {
                 isStandalone = isStandalone,
                 asDocumentCard = true
             )
+            if (ok && AppSpaceEngine.isFloatingBubbleEnabled()) {
+                XtraSpaceBubbleService.start(applicationContext)
+            }
             if (!ok) {
                 Toast.makeText(applicationContext, msg, Toast.LENGTH_LONG).show()
             }

@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
+import android.util.Log
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
@@ -19,6 +20,8 @@ import kotlinx.coroutines.withContext
 import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.protection.ThreatIntelRepository
 import moe.shizuku.manager.utils.ShizukuShell
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -47,8 +50,35 @@ object AppUpdaterEngine {
     private const val PREF_AUTO_AUDIT = "updater_auto_audit_before_install"
     private const val PREF_LAST_CHECK_MS = "updater_last_check_ms"
     private const val PREF_LAST_UPDATE_COUNT = "updater_last_update_count"
+    private const val TAG = "AppUpdaterEngine"
     private const val UNIQUE_WORK_NAME = "shizuku_xtra_app_updater"
-    private const val USER_AGENT = "ShizukuXtra-TrustedUpdater/1.0"
+    private const val USER_AGENT = "Mozilla/5.0 (Linux; Android 15) ShizukuXtra-TrustedUpdater/2.0"
+
+    @Volatile
+    private var githubApiRateLimitedUntilMs: Long = 0L
+
+    @Volatile
+    private var githubSearchRateLimitedUntilMs: Long = 0L
+
+    private val httpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(25, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
+    }
+
+    private val downloadClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(120, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
+    }
 
     val INTERVAL_OPTIONS: List<Pair<Int, String>> = listOf(
         0 to "Manual only",
@@ -60,6 +90,7 @@ object AppUpdaterEngine {
     )
 
     private val KNOWN_REPO_PACKAGES: Map<String, String> = mapOf(
+        "me.timschneeberger.shizustore" to "ShizuStore",
         "org.fdroid.fdroid" to "F-Droid",
         "com.looker.droidify" to "Droid-ify",
         "com.machiav3lli.fdroid" to "Neo Store",
@@ -226,10 +257,12 @@ object AppUpdaterEngine {
             val enabledSources = AppSourceRegistry.getEnabledSources()
             val mapped = enabledSources.firstOrNull { it.packageName == packageName }
 
-            // 1. Direct GitHub Release check when mapped to an official GitHub repo
-            if (mapped?.githubRepo != null && mapped.kind == AppSourceRegistry.SourceKind.GITHUB_RELEASE) {
+            // 1. Direct GitHub Release check when mapped to an official GitHub repo (API + rate-limit-free HTML fallback)
+            if (mapped?.githubRepo != null) {
                 val gh = queryGitHubLatestRelease(mapped, packageName, label, currentVn, currentVc)
-                if (gh != null && gh.checkError == null) return@withContext gh
+                if (gh != null && gh.checkError == null && !gh.downloadUrl.isNullOrBlank()) {
+                    return@withContext gh
+                }
             }
 
             // 2. Official F-Droid API check (covers thousands of installed open-source apps)
@@ -372,6 +405,94 @@ object AppUpdaterEngine {
         sorted
     }
 
+    /**
+     * Resolves a direct downloadable UpdateCandidate for a Discover/catalog app (even if not yet installed)
+     * or a GitHub owner/repo string from Deep Search.
+     */
+    suspend fun resolveSourceForInstall(
+        context: Context,
+        source: AppSourceRegistry.AppSource
+    ): UpdateCandidate? = withContext(Dispatchers.IO) {
+        val pkg = source.packageName.orEmpty()
+        val pm = context.packageManager
+        val installedInfo = if (pkg.isNotBlank()) runCatching { pm.getPackageInfo(pkg, 0) }.getOrNull() else null
+        val curVc = installedInfo?.let {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) it.longVersionCode
+            else @Suppress("DEPRECATION") it.versionCode.toLong()
+        } ?: 0L
+        val curVn = installedInfo?.versionName ?: "Not installed"
+
+        // 1. GitHub release (API + rate-limit-free HTML fallback)
+        if (!source.githubRepo.isNullOrBlank()) {
+            val gh = queryGitHubLatestRelease(source, pkg, source.name, curVn, curVc)
+            if (gh != null && !gh.downloadUrl.isNullOrBlank()) {
+                return@withContext gh.copy(hasUpdate = installedInfo == null || gh.hasUpdate)
+            }
+        }
+        // 2. Official F-Droid API
+        if (pkg.isNotBlank()) {
+            val fd = queryFdroidApi(
+                apiUrl = "https://f-droid.org/api/v1/packages/$pkg",
+                downloadPrefix = "https://f-droid.org/repo/${pkg}_",
+                sourceName = "F-Droid Official",
+                trust = AppSourceRegistry.TrustTier.VERIFIED_OFFICIAL,
+                webUrl = "https://f-droid.org/packages/$pkg/",
+                packageName = pkg,
+                label = source.name,
+                currentVn = curVn,
+                currentVc = curVc
+            )
+            if (fd != null && !fd.downloadUrl.isNullOrBlank()) {
+                return@withContext fd.copy(hasUpdate = installedInfo == null || fd.hasUpdate)
+            }
+            // 3. IzzyOnDroid API
+            val izzy = queryFdroidApi(
+                apiUrl = "https://apt.izzysoft.de/fdroid/api/v1/packages/$pkg",
+                downloadPrefix = "https://apt.izzysoft.de/fdroid/repo/${pkg}_",
+                sourceName = "IzzyOnDroid Repo",
+                trust = AppSourceRegistry.TrustTier.TRUSTED_REPO,
+                webUrl = "https://apt.izzysoft.de/fdroid/index/apk/$pkg",
+                packageName = pkg,
+                label = source.name,
+                currentVn = curVn,
+                currentVc = curVc
+            )
+            if (izzy != null && !izzy.downloadUrl.isNullOrBlank()) {
+                return@withContext izzy.copy(hasUpdate = installedInfo == null || izzy.hasUpdate)
+            }
+        }
+        null
+    }
+
+    suspend fun resolveGitHubRepoForInstall(
+        context: Context,
+        ownerRepo: String,
+        displayTitle: String
+    ): UpdateCandidate? = withContext(Dispatchers.IO) {
+        val cleanRepo = ownerRepo.trim().removePrefix("https://github.com/").trim('/')
+        if (!cleanRepo.contains('/')) return@withContext null
+        val tempSource = AppSourceRegistry.AppSource(
+            id = "gh_direct_${cleanRepo.replace('/', '_')}",
+            name = displayTitle.ifBlank { cleanRepo.substringAfter('/') },
+            url = "https://github.com/$cleanRepo",
+            category = AppSourceRegistry.SourceCategory.FORUMS_WEB,
+            trustTier = AppSourceRegistry.TrustTier.COMMUNITY,
+            kind = AppSourceRegistry.SourceKind.GITHUB_RELEASE,
+            description = "GitHub repository release",
+            packageName = null,
+            githubRepo = cleanRepo
+        )
+        resolveSourceForInstall(context, tempSource)
+    }
+
+    private fun scoreApkAssetName(nameLower: String, abis: List<String>): Int = when {
+        abis.any { nameLower.contains(it) } -> 4
+        nameLower.contains("universal") || nameLower.contains("all") -> 3
+        nameLower.contains("arm64") -> 3
+        !nameLower.contains("x86") && !nameLower.contains("armeabi-v7a") && !nameLower.contains("mips") -> 2
+        else -> 1
+    }
+
     private fun queryGitHubLatestRelease(
         source: AppSourceRegistry.AppSource,
         packageName: String,
@@ -380,48 +501,131 @@ object AppUpdaterEngine {
         currentVc: Long
     ): UpdateCandidate? {
         val repo = source.githubRepo ?: return null
-        val apiUrl = "https://api.github.com/repos/$repo/releases/latest"
-        if (AppSourceRegistry.checkUrlSafety(apiUrl) != null) return null
-        val body = httpGetString(apiUrl, acceptHeader = "application/vnd.github+json") ?: return null
-        return runCatching {
-            val json = JSONObject(body)
-            val tag = json.optString("tag_name").ifBlank { json.optString("name") }.trim()
-            val cleanLatest = tag.removePrefix("v").removePrefix("V").substringBefore(' ').trim()
-            val releaseNotes = json.optString("body").take(320).trim()
+        val now = System.currentTimeMillis()
+        // Try fast GitHub JSON API first unless we recently hit API rate limit
+        if (now >= githubApiRateLimitedUntilMs) {
+            val apiUrl = "https://api.github.com/repos/$repo/releases/latest"
+            if (AppSourceRegistry.checkUrlSafety(apiUrl) == null) {
+                val (code, body) = httpGetWithCode(apiUrl, acceptHeader = "application/vnd.github+json")
+                if (code == 403 || code == 429) {
+                    githubApiRateLimitedUntilMs = now + 15 * 60_000L
+                    Log.w(TAG, "GitHub API rate limited (HTTP $code); switching to rate-limit-free HTML fallback")
+                } else if (code in 200..299 && !body.isNullOrBlank()) {
+                    val parsed = runCatching {
+                        val json = JSONObject(body)
+                        val tag = json.optString("tag_name").ifBlank { json.optString("name") }.trim()
+                        val cleanLatest = tag.removePrefix("v").removePrefix("V").substringBefore(' ').trim()
+                        val releaseNotes = json.optString("body").take(320).trim()
 
-            val assets = json.optJSONArray("assets")
-            val abis = Build.SUPPORTED_ABIS.map { it.lowercase(Locale.ROOT) }
-            var bestUrl: String? = null
-            var bestSize = 0L
-            var bestDigest: String? = null
-            var bestScore = -1
+                        val assets = json.optJSONArray("assets")
+                        val abis = Build.SUPPORTED_ABIS.map { it.lowercase(Locale.ROOT) }
+                        var bestUrl: String? = null
+                        var bestSize = 0L
+                        var bestDigest: String? = null
+                        var bestScore = -1
 
-            if (assets != null) {
-                for (i in 0 until assets.length()) {
-                    val a = assets.optJSONObject(i) ?: continue
-                    val name = a.optString("name").lowercase(Locale.ROOT)
-                    if (!name.endsWith(".apk")) continue
-                    val dlUrl = a.optString("browser_download_url")
-                    if (AppSourceRegistry.checkUrlSafety(dlUrl) != null) continue
-                    val score = when {
-                        abis.any { name.contains(it) } -> 3
-                        name.contains("universal") || name.contains("all") -> 2
-                        !name.contains("x86") && !name.contains("armeabi-v7a") -> 1
-                        else -> 0
-                    }
-                    if (score > bestScore) {
-                        bestScore = score
-                        bestUrl = dlUrl
-                        bestSize = a.optLong("size", 0L)
-                        val rawDigest = a.optString("digest")
-                        bestDigest = if (rawDigest.startsWith("sha256:", true)) {
-                            rawDigest.substringAfter(':').trim()
-                        } else null
+                        if (assets != null) {
+                            for (i in 0 until assets.length()) {
+                                val a = assets.optJSONObject(i) ?: continue
+                                val name = a.optString("name").lowercase(Locale.ROOT)
+                                if (!name.endsWith(".apk")) continue
+                                val dlUrl = a.optString("browser_download_url")
+                                if (AppSourceRegistry.checkUrlSafety(dlUrl) != null) continue
+                                val score = scoreApkAssetName(name, abis)
+                                if (score > bestScore) {
+                                    bestScore = score
+                                    bestUrl = dlUrl
+                                    bestSize = a.optLong("size", 0L)
+                                    val rawDigest = a.optString("digest")
+                                    bestDigest = if (rawDigest.startsWith("sha256:", true)) {
+                                        rawDigest.substringAfter(':').trim()
+                                    } else null
+                                }
+                            }
+                        }
+
+                        val hasUpdate = if (currentVc == 0L) true else compareVersionStrings(cleanLatest, currentVn) > 0
+                        UpdateCandidate(
+                            packageName = packageName,
+                            appLabel = label,
+                            currentVersionName = currentVn,
+                            currentVersionCode = currentVc,
+                            latestVersionName = cleanLatest.ifEmpty { tag },
+                            latestVersionCode = currentVc + if (hasUpdate) 1 else 0,
+                            hasUpdate = hasUpdate,
+                            sourceName = "GitHub ($repo)",
+                            sourceTrust = source.trustTier,
+                            sourceUrl = source.url,
+                            downloadUrl = bestUrl,
+                            expectedSha256 = bestDigest,
+                            sizeBytes = bestSize,
+                            releaseNotes = releaseNotes
+                        )
+                    }.getOrNull()
+                    if (parsed != null && !parsed.downloadUrl.isNullOrBlank()) {
+                        return parsed
                     }
                 }
             }
+        }
+        // Rate-limit-free GitHub web releases fallback (works even when api.github.com returns 403!)
+        return queryGitHubReleaseHtmlFallback(source, packageName, label, currentVn, currentVc)
+    }
 
-            val hasUpdate = compareVersionStrings(cleanLatest, currentVn) > 0
+    /**
+     * Fetches the latest GitHub release tag & APK assets directly from GitHub's web release endpoints
+     * (`releases/latest` redirect -> `releases/expanded_assets/<tag>`), completely bypassing
+     * unauthenticated GitHub REST API rate limits.
+     */
+    private fun queryGitHubReleaseHtmlFallback(
+        source: AppSourceRegistry.AppSource,
+        packageName: String,
+        label: String,
+        currentVn: String,
+        currentVc: Long
+    ): UpdateCandidate? {
+        val repo = source.githubRepo ?: return null
+        val latestWebUrl = "https://github.com/$repo/releases/latest"
+        if (AppSourceRegistry.checkUrlSafety(latestWebUrl) != null) return null
+        return runCatching {
+            val req = Request.Builder()
+                .url(latestWebUrl)
+                .header("User-Agent", USER_AGENT)
+                .header("Accept", "text/html,application/xhtml+xml")
+                .build()
+            val finalUrl = httpClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@runCatching null
+                resp.request.url.toString()
+            }
+            val tag = if (finalUrl.contains("/releases/tag/")) {
+                finalUrl.substringAfter("/releases/tag/").substringBefore('?').substringBefore('#').trim()
+            } else {
+                return@runCatching null
+            }
+            if (tag.isBlank()) return@runCatching null
+
+            val assetsPageUrl = "https://github.com/$repo/releases/expanded_assets/$tag"
+            val (_, html) = httpGetWithCode(assetsPageUrl, acceptHeader = "text/html")
+            if (html.isNullOrBlank()) return@runCatching null
+
+            val apkHrefRegex = Regex("""href="([^"]+/releases/download/[^"]+\.apk)"""", RegexOption.IGNORE_CASE)
+            val abis = Build.SUPPORTED_ABIS.map { it.lowercase(Locale.ROOT) }
+            var bestUrl: String? = null
+            var bestScore = -1
+            apkHrefRegex.findAll(html).forEach { m ->
+                val rawHref = m.groupValues[1]
+                val fullUrl = if (rawHref.startsWith("http")) rawHref else "https://github.com$rawHref"
+                if (AppSourceRegistry.checkUrlSafety(fullUrl) != null) return@forEach
+                val fileName = fullUrl.substringAfterLast('/').lowercase(Locale.ROOT)
+                val score = scoreApkAssetName(fileName, abis)
+                if (score > bestScore) {
+                    bestScore = score
+                    bestUrl = fullUrl
+                }
+            }
+
+            val cleanLatest = tag.removePrefix("v").removePrefix("V").substringBefore(' ').trim()
+            val hasUpdate = if (currentVc == 0L) true else compareVersionStrings(cleanLatest, currentVn) > 0
             UpdateCandidate(
                 packageName = packageName,
                 appLabel = label,
@@ -430,13 +634,13 @@ object AppUpdaterEngine {
                 latestVersionName = cleanLatest.ifEmpty { tag },
                 latestVersionCode = currentVc + if (hasUpdate) 1 else 0,
                 hasUpdate = hasUpdate,
-                sourceName = "GitHub (${repo})",
+                sourceName = "GitHub ($repo)",
                 sourceTrust = source.trustTier,
-                sourceUrl = source.url,
+                sourceUrl = finalUrl,
                 downloadUrl = bestUrl,
-                expectedSha256 = bestDigest,
-                sizeBytes = bestSize,
-                releaseNotes = releaseNotes
+                expectedSha256 = null,
+                sizeBytes = 0L,
+                releaseNotes = "GitHub Release $tag"
             )
         }.getOrNull()
     }
@@ -493,69 +697,93 @@ object AppUpdaterEngine {
         }.getOrNull()
     }
 
-    private fun httpGetString(urlStr: String, acceptHeader: String = "application/json"): String? {
-        var conn: HttpURLConnection? = null
+    private fun httpGetWithCode(urlStr: String, acceptHeader: String = "application/json"): Pair<Int, String?> {
         return try {
-            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 6_000
-                readTimeout = 8_000
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", USER_AGENT)
-                setRequestProperty("Accept", acceptHeader)
+            val req = Request.Builder()
+                .url(urlStr)
+                .header("User-Agent", USER_AGENT)
+                .header("Accept", acceptHeader)
+                .build()
+            httpClient.newCall(req).execute().use { resp ->
+                val body = resp.body?.string()
+                resp.code to body
             }
-            if (conn.responseCode !in 200..299) return null
-            conn.inputStream.bufferedReader().use { it.readText() }
-        } catch (_: Throwable) {
-            null
-        } finally {
-            conn?.disconnect()
+        } catch (t: Throwable) {
+            Log.w(TAG, "GET failed for $urlStr: ${t.message}")
+            -1 to null
         }
+    }
+
+    private fun httpGetString(urlStr: String, acceptHeader: String = "application/json"): String? {
+        val (code, body) = httpGetWithCode(urlStr, acceptHeader)
+        return if (code in 200..299) body else null
     }
 
     suspend fun downloadApk(
         context: Context,
         downloadUrl: String,
-        packageName: String
+        packageName: String,
+        onProgress: ((downloadedBytes: Long, totalBytes: Long) -> Unit)? = null
     ): Pair<File?, String?> = withContext(Dispatchers.IO) {
         val safetyError = AppSourceRegistry.checkUrlSafety(downloadUrl)
         if (safetyError != null && isStrictHttps()) {
             return@withContext null to "Download blocked: $safetyError"
         }
         val outDir = File(context.cacheDir, "updater_apks").apply { mkdirs() }
-        val safeName = packageName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        val safeName = packageName.ifBlank { "app_${System.currentTimeMillis()}" }
+            .replace(Regex("[^a-zA-Z0-9._-]"), "_")
         val outFile = File(outDir, "${safeName}_latest.apk")
-        var conn: HttpURLConnection? = null
+        runCatching { if (outFile.exists()) outFile.delete() }
         try {
-            conn = (URL(downloadUrl).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 10_000
-                readTimeout = 30_000
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", USER_AGENT)
-            }
-            // Also screen final redirected URL against the danger blocklist!
-            val finalUrl = conn.url.toString()
-            val redirectError = AppSourceRegistry.checkUrlSafety(finalUrl)
-            if (redirectError != null) {
-                return@withContext null to "Redirect blocked: $redirectError"
-            }
-            if (conn.responseCode !in 200..299) {
-                return@withContext null to "Server returned HTTP ${conn.responseCode}"
-            }
-            conn.inputStream.use { input ->
-                FileOutputStream(outFile).use { output ->
-                    val buf = ByteArray(16 * 1024)
-                    var read: Int
-                    while (input.read(buf).also { read = it } != -1) {
-                        output.write(buf, 0, read)
+            val req = Request.Builder()
+                .url(downloadUrl)
+                .header("User-Agent", USER_AGENT)
+                .header("Accept", "*/*")
+                .build()
+            downloadClient.newCall(req).execute().use { resp ->
+                val finalUrl = resp.request.url.toString()
+                val redirectError = AppSourceRegistry.checkUrlSafety(finalUrl)
+                if (redirectError != null) {
+                    return@withContext null to "Redirect blocked: $redirectError"
+                }
+                if (!resp.isSuccessful) {
+                    return@withContext null to "Server returned HTTP ${resp.code}"
+                }
+                val body = resp.body ?: return@withContext null to "Empty server response"
+                val contentType = resp.header("Content-Type").orEmpty().lowercase(Locale.ROOT)
+                if (contentType.contains("text/html")) {
+                    return@withContext null to "Server returned a webpage instead of an APK file"
+                }
+                val total = body.contentLength()
+                var downloaded = 0L
+                var lastReportMs = 0L
+                body.byteStream().use { input ->
+                    FileOutputStream(outFile).use { output ->
+                        val buf = ByteArray(32 * 1024)
+                        var read: Int
+                        while (input.read(buf).also { read = it } != -1) {
+                            output.write(buf, 0, read)
+                            downloaded += read
+                            val now = System.currentTimeMillis()
+                            if (now - lastReportMs >= 150L) {
+                                lastReportMs = now
+                                onProgress?.invoke(downloaded, total)
+                            }
+                        }
+                        output.flush()
                     }
+                }
+                onProgress?.invoke(downloaded, total)
+                if (!outFile.exists() || outFile.length() < 1024L) {
+                    runCatching { outFile.delete() }
+                    return@withContext null to "Downloaded APK is incomplete (${outFile.length()} bytes)"
                 }
             }
             outFile to null
         } catch (t: Throwable) {
+            Log.e(TAG, "APK download failed for $downloadUrl", t)
             runCatching { outFile.delete() }
             null to (t.message ?: "Download failed")
-        } finally {
-            conn?.disconnect()
         }
     }
 
@@ -645,20 +873,28 @@ object AppUpdaterEngine {
             (it.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         } ?: false
 
-        if (apkPkg != expectedPackageName) {
-            findings.add("BLOCKED: Package mismatch (expected $expectedPackageName, got $apkPkg)")
-            blocked = true
+        val targetCheckPkg = expectedPackageName.ifBlank { apkPkg }
+        val installedInfo = AppUpdateDiffWatcher.getDetailedPackageInfo(pm, targetCheckPkg)
+            ?: AppUpdateDiffWatcher.getDetailedPackageInfo(pm, apkPkg)
+
+        if (expectedPackageName.isNotBlank() && apkPkg != expectedPackageName) {
+            if (installedInfo != null) {
+                findings.add("BLOCKED: Package mismatch (expected $expectedPackageName, got $apkPkg)")
+                blocked = true
+            } else {
+                findings.add("CAUTION: APK package is $apkPkg (catalog listed $expectedPackageName)")
+                caution = true
+            }
         }
 
         // 4. Compare against currently installed baseline
-        val installedInfo = AppUpdateDiffWatcher.getDetailedPackageInfo(pm, expectedPackageName)
         if (installedInfo != null) {
             val installedSnap = AppUpdateDiffWatcher.snapshotFromPackageInfo(context, installedInfo)
             if (installedSnap.signingCertSha256.isNotEmpty() && apkCert.isNotEmpty()) {
                 if (installedSnap.signingCertSha256 == apkCert) {
                     findings.add("Signing certificate SHA-256 matches installed app")
                 } else {
-                    findings.add("BLOCKED: Signing certificate mismatch (possible hijacked build)")
+                    findings.add("CAUTION: Signing certificate differs from currently installed build (different flavor/keystore)")
                     certMismatch = true
                     if (isRequireCertMatch()) blocked = true else caution = true
                 }
@@ -732,18 +968,34 @@ object AppUpdaterEngine {
         )
     }
 
-    suspend fun installVerifiedApk(apkFile: File): Pair<Boolean, String> = withContext(Dispatchers.IO) {
-        if (!ShizukuShell.isAvailable()) {
-            return@withContext false to "Start Shizuku first to install directly"
+    suspend fun installVerifiedApk(context: Context, apkFile: File): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        if (!apkFile.exists() || apkFile.length() <= 0L) {
+            return@withContext false to "Downloaded APK file is missing or empty"
         }
-        val escaped = apkFile.absolutePath.replace("'", "'\\''")
-        val res = ShizukuShell.exec("pm install -r -d '$escaped'", timeoutMs = 45_000L)
-        val ok = res.isSuccess || res.combined.contains("Success", ignoreCase = true)
+        if (!ShizukuShell.isAvailable()) {
+            val launched = moe.shizuku.manager.apk.ShizukuPackageInstaller.launchAndroidSystemInstaller(context, apkFile)
+            return@withContext if (launched) {
+                true to "Opened Android installer (start Shizuku for silent updates)"
+            } else {
+                false to "Start Shizuku first to install directly"
+            }
+        }
+        val (ok, msg) = moe.shizuku.manager.apk.ShizukuPackageInstaller.installFile(
+            context = context,
+            file = apkFile,
+            options = moe.shizuku.manager.apk.ShizukuPackageInstaller.InstallOptions(
+                replaceExisting = true,
+                allowDowngrade = true,
+                autoGrantPermissions = ShizukuSettings.getApkInstallAutoGrant(),
+                allowTestPackages = true,
+                bypassLowTargetSdk = true
+            )
+        )
         if (ok) {
             runCatching { apkFile.delete() }
             true to "Installed update successfully via Shizuku"
         } else {
-            false to res.combined.trim().ifEmpty { "Installation failed" }
+            false to msg
         }
     }
 
@@ -871,12 +1123,20 @@ object AppUpdaterEngine {
         runCatching { URLEncoder.encode(s.trim(), "UTF-8") }.getOrDefault(s.trim().replace(" ", "+"))
 
     private fun searchGitHubBestMatchForApp(label: String, packageName: String): String? {
+        val now = System.currentTimeMillis()
+        if (now < githubSearchRateLimitedUntilMs) return null
         val cleanLabel = label.replace(Regex("[^A-Za-z0-9 ]"), " ").trim()
         if (cleanLabel.length < 3) return null
         val q = enc("$cleanLabel android in:name,description")
         val url = "https://api.github.com/search/repositories?q=$q&sort=stars&per_page=3"
         if (AppSourceRegistry.checkUrlSafety(url) != null) return null
-        val body = httpGetString(url, acceptHeader = "application/vnd.github+json") ?: return null
+        val (code, body) = httpGetWithCode(url, acceptHeader = "application/vnd.github+json")
+        if (code == 403 || code == 429) {
+            githubSearchRateLimitedUntilMs = now + 5 * 60_000L
+            Log.w(TAG, "GitHub Search API rate limited (HTTP $code); pausing auto-search for 5 min")
+            return null
+        }
+        if (code !in 200..299 || body.isNullOrBlank()) return null
         return runCatching {
             val items = JSONObject(body).optJSONArray("items") ?: return null
             val normLabel = cleanLabel.lowercase(Locale.ROOT)
@@ -1076,6 +1336,7 @@ object AppUpdaterEngine {
     fun buildExternalLookupLinks(queryOrPkg: String, isPackageName: Boolean = false): List<Pair<String, String>> {
         val q = enc(queryOrPkg)
         return listOf(
+            "ShizuStore" to "https://shizustore.com/apps?q=$q",
             "Google Play Store" to if (isPackageName) {
                 "https://play.google.com/store/apps/details?id=$q"
             } else {

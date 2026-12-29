@@ -2327,9 +2327,28 @@ abstract class HomeActivity : AppBarActivity() {
     }
 
     private var autoFetchAttemptedOnLaunch = false
+    private var pendingNotifReceiverRegistered = false
+
+    private val pendingNotifReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (!isFinishing && !isDestroyed) {
+                adapter.updateData()
+            }
+        }
+    }
 
     override fun onResume() {
         super.onResume()
+        if (!pendingNotifReceiverRegistered) {
+            val filter = android.content.IntentFilter(moe.shizuku.manager.cloner.AppSpaceEngine.ACTION_PENDING_NOTIF_CHANGED)
+            androidx.core.content.ContextCompat.registerReceiver(
+                this,
+                pendingNotifReceiver,
+                filter,
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            pendingNotifReceiverRegistered = true
+        }
         if (homeMode == HomeAdapter.Mode.POWER_USER_HUB &&
             (!ShizukuSettings.isPowerUserUnlocked() || moe.shizuku.manager.app.AppExperienceController.isEffectiveStandardMode())
         ) {
@@ -2379,6 +2398,10 @@ abstract class HomeActivity : AppBarActivity() {
 
     override fun onPause() {
         super.onPause()
+        if (pendingNotifReceiverRegistered) {
+            runCatching { unregisterReceiver(pendingNotifReceiver) }
+            pendingNotifReceiverRegistered = false
+        }
         stopLiveSpeedSampler()
         overflowPopup?.dismiss()
         overflowPopup = null

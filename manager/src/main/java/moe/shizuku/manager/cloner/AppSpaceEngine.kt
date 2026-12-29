@@ -85,6 +85,7 @@ object AppSpaceEngine {
     private const val PREF_BUBBLE_EDGE = "app_space_bubble_edge"
     private const val PREF_BUBBLE_EDGE_FRAC = "app_space_bubble_edge_frac"
     private const val PREF_FAKE_CRASH_COVER = "app_space_fake_crash_cover"
+    private const val PREF_FAKE_CRASH_APPS = "app_space_fake_crash_apps"
     private const val PREF_MOVED_DISABLED_MAIN = "app_space_moved_disabled_main"
     private const val PREF_PRIVATE_NOTIF_ENABLED = "app_space_private_notif_enabled"
     private const val PREF_CLONE_NOTIF_POLICY_PREFIX = "app_space_notif_policy_"
@@ -92,9 +93,12 @@ object AppSpaceEngine {
     private const val PREF_CLONE_ALERT_PATTERN_PREFIX = "app_space_alert_pat_"
     private const val PREF_PENDING_NOTIF_PKGS = "app_space_pending_notif_pkgs"
     private const val PREF_TILE_SLOT_PREFIX = "app_space_tile_slot_"
+    private const val PREF_TILE_LABEL_PREFIX = "app_space_tile_label_"
+    private const val PREF_TILE_BADGE_PREFIX = "app_space_tile_badge_"
 
     const val ACTION_PENDING_NOTIF_CHANGED = "moe.shizuku.manager.cloner.ACTION_PENDING_NOTIF_CHANGED"
     const val ACTION_BUBBLE_SETTINGS_CHANGED = "moe.shizuku.manager.cloner.ACTION_BUBBLE_SETTINGS_CHANGED"
+    const val ACTION_OPEN_SESSIONS_CHANGED = "moe.shizuku.manager.cloner.ACTION_OPEN_SESSIONS_CHANGED"
     private const val SPACE_NAME = "XtraSpace"
 
     private const val FLAGS_NEW_DOCUMENT_CARD =
@@ -106,6 +110,20 @@ object AppSpaceEngine {
 
     const val EXTRA_LAUNCH_PKG = "extra_space_launch_pkg"
     const val EXTRA_LAUNCH_USER_ID = "extra_space_launch_user_id"
+
+    const val CLONE_PKG_SUFFIX = ".xtra"
+    private const val LEGACY_CLONE_PKG_PREFIX = "xtra."
+
+    fun buildClonePackageName(originalPkg: String): String = "$originalPkg$CLONE_PKG_SUFFIX"
+
+    fun isClonePackageName(pkg: String): Boolean =
+        pkg.endsWith(CLONE_PKG_SUFFIX) || pkg.startsWith(LEGACY_CLONE_PKG_PREFIX)
+
+    fun extractOriginalPackage(clonePkg: String): String = when {
+        clonePkg.endsWith(CLONE_PKG_SUFFIX) -> clonePkg.removeSuffix(CLONE_PKG_SUFFIX)
+        clonePkg.startsWith(LEGACY_CLONE_PKG_PREFIX) -> clonePkg.removePrefix(LEGACY_CLONE_PKG_PREFIX)
+        else -> clonePkg
+    }
 
     enum class CloneMode(val id: String, val label: String) {
         SANDBOX("sandbox", "Private Space"),
@@ -247,6 +265,17 @@ object AppSpaceEngine {
         "com.google.android.packageinstaller",
         "com.android.shell"
     )
+
+    private val EXCLUDED_PLUGIN_PKGS = setOf(
+        "io.github.vvb2060.packageinstaller",
+        "rikka.packageinstaller",
+        "com.vvb2060.packageinstaller"
+    )
+
+    fun isExcludedPluginPackage(pkg: String): Boolean {
+        val clean = pkg.trim()
+        return clean in EXCLUDED_PLUGIN_PKGS || clean.endsWith(".packageinstaller") && clean.contains("vvb2060")
+    }
 
     fun getPreferredCloneMode(): CloneMode =
         CloneMode.fromId(ShizukuSettings.getPreferences()?.getString(PREF_CLONE_MODE, CloneMode.SANDBOX.id))
@@ -425,26 +454,52 @@ object AppSpaceEngine {
             ?.apply()
     }
 
+    fun getActiveCloneKeys(): Set<String> =
+        getClonedPackages() + getStandaloneCloneRecords().keys
+
     fun getPendingNotificationPackages(): Set<String> {
-        val raw = ShizukuSettings.getPreferences()?.getString(PREF_PENDING_NOTIF_PKGS, null) ?: return emptySet()
-        return try {
+        val prefs = ShizukuSettings.getPreferences() ?: return emptySet()
+        val raw = prefs.getString(PREF_PENDING_NOTIF_PKGS, null) ?: return emptySet()
+        val parsed = try {
             val arr = JSONArray(raw)
             buildSet { for (i in 0 until arr.length()) add(arr.getString(i)) }
         } catch (_: Throwable) {
             emptySet()
         }
+        if (parsed.isEmpty()) return emptySet()
+        val activeKeys = getActiveCloneKeys()
+        val valid = parsed.filterTo(linkedSetOf()) { it in activeKeys }
+        if (valid.size != parsed.size) {
+            val cleaned = JSONArray()
+            valid.sorted().forEach { cleaned.put(it) }
+            prefs.edit().putString(PREF_PENDING_NOTIF_PKGS, cleaned.toString()).apply()
+        }
+        return valid
     }
 
     fun hasPendingNotification(originalPkg: String): Boolean =
         originalPkg in getPendingNotificationPackages()
 
     fun setPendingNotification(context: Context?, originalPkg: String, pending: Boolean) {
+        if (pending && originalPkg !in getActiveCloneKeys()) return
         val current = getPendingNotificationPackages().toMutableSet()
         val changed = if (pending) current.add(originalPkg) else current.remove(originalPkg)
         if (!changed) return
         val arr = JSONArray()
         current.sorted().forEach { arr.put(it) }
         ShizukuSettings.getPreferences()?.edit()?.putString(PREF_PENDING_NOTIF_PKGS, arr.toString())?.apply()
+        context?.sendBroadcast(Intent(ACTION_PENDING_NOTIF_CHANGED).setPackage(context.packageName))
+    }
+
+    fun reconcilePendingNotifications(context: Context?, activeOriginalPkgs: Set<String>) {
+        val activeKeys = getActiveCloneKeys()
+        val next = activeOriginalPkgs.filterTo(linkedSetOf()) { it in activeKeys }
+        val prefs = ShizukuSettings.getPreferences() ?: return
+        val current = getPendingNotificationPackages()
+        if (next == current) return
+        val arr = JSONArray()
+        next.sorted().forEach { arr.put(it) }
+        prefs.edit().putString(PREF_PENDING_NOTIF_PKGS, arr.toString()).apply()
         context?.sendBroadcast(Intent(ACTION_PENDING_NOTIF_CHANGED).setPackage(context.packageName))
     }
 
@@ -507,15 +562,22 @@ object AppSpaceEngine {
     }
 
     /**
-     * Resolves an incoming notification's package name back to its XtraSpace original package key.
+     * Resolves an incoming notification's package name (and optional UserHandle id) back to its
+     * XtraSpace original package key. Main-profile (user 0) notifications are never treated as
+     * Private Space clone notifications.
      */
-    fun matchClonedAppForNotification(notifPkg: String): String? {
+    fun matchClonedAppForNotification(notifPkg: String, userId: Int? = null): String? {
         val standaloneRecords = getStandaloneCloneRecords()
-        standaloneRecords.entries.firstOrNull { it.value.clonePackage == notifPkg }?.let { return it.key }
-        if (notifPkg in getClonedPackages()) return notifPkg
-        if (notifPkg.startsWith("xtra.")) {
-            val stripped = notifPkg.removePrefix("xtra.")
+        standaloneRecords.entries.firstOrNull { (_, rec) ->
+            rec.clonePackage == notifPkg && (userId == null || rec.userId == userId)
+        }?.let { return it.key }
+        if (isClonePackageName(notifPkg)) {
+            val stripped = extractOriginalPackage(notifPkg)
             if (stripped in standaloneRecords) return stripped
+        }
+        val spaceUid = getSavedSpaceUserId()
+        if (notifPkg in getClonedPackages() && spaceUid > 0 && (userId == null || userId == spaceUid)) {
+            return notifPkg
         }
         return null
     }
@@ -531,7 +593,7 @@ object AppSpaceEngine {
         silence: Boolean
     ): Pair<Boolean, String> = withContext(Dispatchers.IO) {
         val targetPkg = if (isStandalone) {
-            getClonePackageForStandalone(originalPkg) ?: "xtra.$originalPkg"
+            getClonePackageForStandalone(originalPkg) ?: buildClonePackageName(originalPkg)
         } else {
             originalPkg
         }
@@ -556,6 +618,284 @@ object AppSpaceEngine {
 
     fun setFakeCrashCoverEnabled(enabled: Boolean) {
         ShizukuSettings.getPreferences()?.edit()?.putBoolean(PREF_FAKE_CRASH_COVER, enabled)?.apply()
+    }
+
+    fun getFakeCrashApps(): Set<String> {
+        val raw = ShizukuSettings.getPreferences()?.getString(PREF_FAKE_CRASH_APPS, null) ?: return emptySet()
+        return try {
+            val arr = JSONArray(raw)
+            buildSet { for (i in 0 until arr.length()) add(arr.getString(i)) }
+        } catch (_: Throwable) {
+            emptySet()
+        }
+    }
+
+    fun isFakeCrashEnabledForApp(originalPkg: String): Boolean =
+        originalPkg in getFakeCrashApps()
+
+    fun setFakeCrashEnabledForApp(originalPkg: String, enabled: Boolean) {
+        val next = getFakeCrashApps().toMutableSet()
+        val changed = if (enabled) next.add(originalPkg) else next.remove(originalPkg)
+        if (!changed) return
+        val arr = JSONArray()
+        next.sorted().forEach { arr.put(it) }
+        ShizukuSettings.getPreferences()?.edit()?.putString(PREF_FAKE_CRASH_APPS, arr.toString())?.apply()
+    }
+
+    // ---- Cross-User App Info, Permissions & Live State Management ----
+
+    data class AppPermEntry(
+        val name: String,
+        val label: String,
+        val granted: Boolean
+    )
+
+    data class CloneAppLiveState(
+        val targetPackage: String,
+        val userId: Int,
+        val installed: Boolean,
+        val versionName: String,
+        val running: Boolean,
+        val disabled: Boolean,
+        val suspended: Boolean,
+        val stopped: Boolean,
+        val appUid: String
+    )
+
+    fun notifyOpenSessionsChanged(context: Context?) {
+        context ?: return
+        context.sendBroadcast(Intent(ACTION_OPEN_SESSIONS_CHANGED).setPackage(context.packageName))
+    }
+
+    private fun resolveTargetPkgAndUid(
+        originalPkg: String,
+        userId: Int,
+        isStandalone: Boolean
+    ): Pair<String, Int> {
+        val targetPkg = if (isStandalone) {
+            getClonePackageForStandalone(originalPkg) ?: buildClonePackageName(originalPkg)
+        } else {
+            originalPkg
+        }
+        val effectiveUid = if (isStandalone) getStandaloneCloneUserId(originalPkg) else userId
+        return targetPkg to effectiveUid
+    }
+
+    /**
+     * Opens Android's real System App Info screen for the exact user profile where the cloned app lives.
+     * Standard User 0 Intents cannot cross into User 10 (Private Space), which breaks permissions/uninstall.
+     */
+    suspend fun openSystemAppInfo(
+        context: Context,
+        originalPkg: String,
+        userId: Int,
+        isStandalone: Boolean
+    ): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val (targetPkg, uid) = resolveTargetPkgAndUid(originalPkg, userId, isStandalone)
+        if (!PKG_NAME_REGEX.matches(targetPkg)) return@withContext false to "Invalid package name"
+
+        if (uid > 0 && ShizukuShell.isAvailable()) {
+            // Wake profile gently if needed so Settings can resolve permissions/data for that user
+            ShizukuShell.exec("am start-user $uid 2>/dev/null || true", timeoutMs = 6_000L)
+            val res = ShizukuShell.exec(
+                "am start --user $uid -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:$targetPkg --activity-new-task 2>&1",
+                timeoutMs = 10_000L
+            )
+            if (res.isSuccess && !res.stdout.contains("Error:", true) && !res.stdout.contains("Exception", true)) {
+                return@withContext true to "Opened App Info (User $uid)"
+            }
+            // Secondary fallback: open User 0 Settings UI if OEM blocks Settings in profile
+            val fallback = ShizukuShell.exec(
+                "am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:$targetPkg --activity-new-task 2>&1",
+                timeoutMs = 8_000L
+            )
+            if (fallback.isSuccess && !fallback.stdout.contains("Error:", true)) {
+                return@withContext true to "Opened App Info"
+            }
+        }
+        val opened = withContext(Dispatchers.Main) {
+            runCatching {
+                context.startActivity(
+                    Intent(
+                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.parse("package:$targetPkg")
+                    ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+                )
+            }.isSuccess
+        }
+        if (opened) true to "Opened App Info" else false to "Unable to open App Info for $targetPkg"
+    }
+
+    suspend fun openSystemAppNotifications(
+        context: Context,
+        originalPkg: String,
+        userId: Int,
+        isStandalone: Boolean
+    ): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val (targetPkg, uid) = resolveTargetPkgAndUid(originalPkg, userId, isStandalone)
+        if (!PKG_NAME_REGEX.matches(targetPkg)) return@withContext false to "Invalid package name"
+        if (uid > 0 && ShizukuShell.isAvailable()) {
+            val res = ShizukuShell.exec(
+                "am start --user $uid -a android.settings.APP_NOTIFICATION_SETTINGS --es android.provider.extra.APP_PACKAGE $targetPkg --activity-new-task 2>&1",
+                timeoutMs = 8_000L
+            )
+            if (res.isSuccess && !res.stdout.contains("Error:", true)) {
+                return@withContext true to "Opened Notification Settings (User $uid)"
+            }
+        }
+        val opened = withContext(Dispatchers.Main) {
+            runCatching {
+                context.startActivity(
+                    Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                        putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, targetPkg)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                )
+            }.isSuccess
+        }
+        if (opened) true to "Opened Notification Settings" else false to "Unable to open Notification Settings"
+    }
+
+    suspend fun forceStopClonedApp(
+        context: Context?,
+        originalPkg: String,
+        userId: Int,
+        isStandalone: Boolean
+    ): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val (targetPkg, uid) = resolveTargetPkgAndUid(originalPkg, userId, isStandalone)
+        if (!PKG_NAME_REGEX.matches(targetPkg)) return@withContext false to "Invalid package name"
+        if (!ShizukuShell.isAvailable()) return@withContext false to "Shizuku is not running"
+        val res = ShizukuShell.exec("am force-stop --user $uid $targetPkg 2>&1", timeoutMs = 8_000L)
+        removeOpenSession(originalPkg, userId, isStandalone)
+        notifyOpenSessionsChanged(context)
+        if (res.isSuccess) true to "Force-stopped ($targetPkg)" else false to (res.stdout.ifBlank { "Force-stop failed" })
+    }
+
+    suspend fun clearClonedAppData(
+        context: Context?,
+        originalPkg: String,
+        userId: Int,
+        isStandalone: Boolean
+    ): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val (targetPkg, uid) = resolveTargetPkgAndUid(originalPkg, userId, isStandalone)
+        if (!PKG_NAME_REGEX.matches(targetPkg)) return@withContext false to "Invalid package name"
+        if (!ShizukuShell.isAvailable()) return@withContext false to "Shizuku is not running"
+        val res = ShizukuShell.exec("pm clear --user $uid $targetPkg 2>&1", timeoutMs = 15_000L)
+        removeOpenSession(originalPkg, userId, isStandalone)
+        notifyOpenSessionsChanged(context)
+        val ok = res.isSuccess || res.stdout.contains("Success", ignoreCase = true)
+        if (ok) true to "Cleared app data ($targetPkg)" else false to (res.stdout.ifBlank { "Clear data failed" })
+    }
+
+    suspend fun inspectAppLiveState(
+        originalPkg: String,
+        userId: Int,
+        isStandalone: Boolean
+    ): CloneAppLiveState = withContext(Dispatchers.IO) {
+        val (targetPkg, uid) = resolveTargetPkgAndUid(originalPkg, userId, isStandalone)
+        if (!PKG_NAME_REGEX.matches(targetPkg) || !ShizukuShell.isAvailable()) {
+            return@withContext CloneAppLiveState(targetPkg, uid, false, "?", false, false, false, false, "?")
+        }
+        val out = ShizukuShell.exec(
+            """
+            echo "===PATH==="
+            pm path --user $uid $targetPkg 2>/dev/null | head -n 1
+            echo "===VER==="
+            dumpsys package $targetPkg 2>/dev/null | grep -m 1 -E '^\s*versionName=' | tr -d ' '
+            echo "===UID==="
+            dumpsys package $targetPkg 2>/dev/null | grep -m 1 -E '^\s*userId=|^\s*appId=' | tr -d ' '
+            echo "===USER==="
+            dumpsys package $targetPkg 2>/dev/null | grep -A 3 "User $uid:" | head -n 4
+            echo "===PID==="
+            pidof $targetPkg 2>/dev/null || ps -A -o UID,NAME 2>/dev/null | grep -F "$targetPkg" | head -n 3
+            """.trimIndent(),
+            timeoutMs = 10_000L
+        ).stdout
+        val pathSec = out.substringAfter("===PATH===", "").substringBefore("===VER===").trim()
+        val verSec = out.substringAfter("===VER===", "").substringBefore("===UID===").trim()
+        val uidSec = out.substringAfter("===UID===", "").substringBefore("===USER===").trim()
+        val userSec = out.substringAfter("===USER===", "").substringBefore("===PID===").trim()
+        val pidSec = out.substringAfter("===PID===", "").trim()
+
+        val installed = pathSec.startsWith("package:") || userSec.contains("installed=true")
+        val versionName = verSec.substringAfter("versionName=", "").ifEmpty { "?" }
+        val appUid = uidSec.substringAfter("=", "").ifEmpty { "?" }
+        val disabled = userSec.contains("enabled=2") || userSec.contains("enabled=3") || userSec.contains("enabled=4")
+        val suspended = userSec.contains("suspended=true")
+        val stopped = userSec.contains("stopped=true")
+        val running = pidSec.isNotBlank() && (
+            uid == 0 ||
+                pidSec.lines().any { l ->
+                    val firstUid = l.trim().split(Regex("\\s+")).firstOrNull()?.toIntOrNull()
+                    firstUid == null || (firstUid / 100000) == uid
+                }
+            )
+        CloneAppLiveState(targetPkg, uid, installed, versionName, running, disabled, suspended, stopped, appUid)
+    }
+
+    suspend fun listRuntimePermissions(
+        originalPkg: String,
+        userId: Int,
+        isStandalone: Boolean
+    ): List<AppPermEntry> = withContext(Dispatchers.IO) {
+        val (targetPkg, uid) = resolveTargetPkgAndUid(originalPkg, userId, isStandalone)
+        if (!PKG_NAME_REGEX.matches(targetPkg) || !ShizukuShell.isAvailable()) return@withContext emptyList()
+        val dump = ShizukuShell.exec("dumpsys package $targetPkg 2>/dev/null", timeoutMs = 12_000L).stdout
+        if (dump.isBlank()) return@withContext emptyList()
+
+        // Isolate this exact user's runtime permissions block
+        val userMarker = "User $uid:"
+        val startIdx = dump.indexOf(userMarker)
+        val scopeBlock = if (startIdx >= 0) {
+            val rest = dump.substring(startIdx)
+            val nextUser = rest.indexOf("\n    User ", startIndex = userMarker.length)
+            if (nextUser > 0) rest.substring(0, nextUser) else rest
+        } else {
+            dump
+        }
+        val rtIdx = scopeBlock.indexOf("runtime permissions:")
+        if (rtIdx < 0) return@withContext emptyList()
+        val rtBlock = scopeBlock.substring(rtIdx + "runtime permissions:".length)
+        val results = linkedMapOf<String, AppPermEntry>()
+        for (raw in rtBlock.lineSequence()) {
+            val line = raw.trim()
+            if (line.isEmpty()) continue
+            if (!line.contains(": granted=") && !line.startsWith("android.permission.") && !line.contains(".permission.")) {
+                if (results.isNotEmpty() && !line.contains("flags=")) break
+                continue
+            }
+            if (!line.contains("granted=")) continue
+            val permName = line.substringBefore(':').trim()
+            val granted = line.substringAfter("granted=").startsWith("true")
+            val niceLabel = permName
+                .substringAfterLast('.')
+                .lowercase(Locale.ROOT)
+                .replace('_', ' ')
+                .replaceFirstChar { it.uppercaseChar() }
+            results[permName] = AppPermEntry(permName, niceLabel, granted)
+        }
+        results.values.sortedWith(compareByDescending<AppPermEntry> { it.granted }.thenBy { it.label })
+    }
+
+    suspend fun setRuntimePermission(
+        originalPkg: String,
+        userId: Int,
+        isStandalone: Boolean,
+        permission: String,
+        grant: Boolean
+    ): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val (targetPkg, uid) = resolveTargetPkgAndUid(originalPkg, userId, isStandalone)
+        if (!PKG_NAME_REGEX.matches(targetPkg)) return@withContext false to "Invalid package name"
+        if (!ShizukuShell.isAvailable()) return@withContext false to "Shizuku is not running"
+        val safePerm = permission.trim()
+        if (!Regex("^[a-zA-Z0-9._]+$").matches(safePerm)) return@withContext false to "Invalid permission"
+        val action = if (grant) "grant" else "revoke"
+        val res = ShizukuShell.exec("pm $action --user $uid $targetPkg $safePerm 2>&1", timeoutMs = 8_000L)
+        if (res.isSuccess) {
+            true to "${if (grant) "Granted" else "Revoked"} ${safePerm.substringAfterLast('.')}"
+        } else {
+            false to (res.stdout.ifBlank { res.stderr }.ifBlank { "Failed to $action permission" })
+        }
     }
 
     // ---- Moved-to-Private-Space tracking (User 0 disabled packages) ----
@@ -598,8 +938,34 @@ object AppSpaceEngine {
 
     fun setTileAssignedPackage(slot: Int, pkg: String?) {
         val editor = ShizukuSettings.getPreferences()?.edit() ?: return
-        if (pkg.isNullOrBlank()) editor.remove("$PREF_TILE_SLOT_PREFIX$slot")
-        else editor.putString("$PREF_TILE_SLOT_PREFIX$slot", pkg)
+        if (pkg.isNullOrBlank()) {
+            editor.remove("$PREF_TILE_SLOT_PREFIX$slot")
+            editor.remove("$PREF_TILE_LABEL_PREFIX$slot")
+            editor.remove("$PREF_TILE_BADGE_PREFIX$slot")
+        } else {
+            editor.putString("$PREF_TILE_SLOT_PREFIX$slot", pkg)
+        }
+        editor.apply()
+    }
+
+    fun getTileCustomLabel(slot: Int): String? =
+        ShizukuSettings.getPreferences()?.getString("$PREF_TILE_LABEL_PREFIX$slot", null)?.takeIf { it.isNotBlank() }
+
+    fun setTileCustomLabel(slot: Int, label: String?) {
+        val editor = ShizukuSettings.getPreferences()?.edit() ?: return
+        val trimmed = label?.trim().orEmpty()
+        if (trimmed.isEmpty()) editor.remove("$PREF_TILE_LABEL_PREFIX$slot")
+        else editor.putString("$PREF_TILE_LABEL_PREFIX$slot", trimmed)
+        editor.apply()
+    }
+
+    fun getTileCustomBadgeId(slot: Int): String? =
+        ShizukuSettings.getPreferences()?.getString("$PREF_TILE_BADGE_PREFIX$slot", null)?.takeIf { it.isNotBlank() }
+
+    fun setTileCustomBadgeId(slot: Int, badgeId: String?) {
+        val editor = ShizukuSettings.getPreferences()?.edit() ?: return
+        if (badgeId.isNullOrBlank()) editor.remove("$PREF_TILE_BADGE_PREFIX$slot")
+        else editor.putString("$PREF_TILE_BADGE_PREFIX$slot", badgeId)
         editor.apply()
     }
 
@@ -709,7 +1075,7 @@ object AppSpaceEngine {
         rehideIfPrivate: Boolean = !isShowInDrawerEnabled()
     ): Pair<Boolean, String> = withContext(Dispatchers.IO) {
         val targetPkg = if (session.isStandalone) {
-            getClonePackageForStandalone(session.packageName) ?: "xtra.${session.packageName}"
+            getClonePackageForStandalone(session.packageName) ?: buildClonePackageName(session.packageName)
         } else {
             session.packageName
         }
@@ -744,7 +1110,7 @@ object AppSpaceEngine {
         val sessions = getOpenSessions()
         sessions.forEach { s ->
             val targetPkg = if (s.isStandalone) {
-                getClonePackageForStandalone(s.packageName) ?: "xtra.${s.packageName}"
+                getClonePackageForStandalone(s.packageName) ?: buildClonePackageName(s.packageName)
             } else s.packageName
             val uid = if (s.isStandalone) getStandaloneCloneUserId(s.packageName) else s.userId
             if (PKG_NAME_REGEX.matches(targetPkg)) {
@@ -1087,7 +1453,7 @@ object AppSpaceEngine {
         isStandalone: Boolean = false
     ): Pair<Boolean, String> = withContext(Dispatchers.IO) {
         val targetPkg = if (isStandalone) {
-            getClonePackageForStandalone(packageName) ?: "xtra.$packageName"
+            getClonePackageForStandalone(packageName) ?: buildClonePackageName(packageName)
         } else packageName
         val effectiveUid = if (isStandalone) getStandaloneCloneUserId(packageName) else userId
         if (!PKG_NAME_REGEX.matches(targetPkg)) return@withContext false to "Invalid package name"
@@ -1122,7 +1488,7 @@ object AppSpaceEngine {
         isStandalone: Boolean = false
     ): Pair<Boolean, String> = withContext(Dispatchers.IO) {
         val targetPkg = if (isStandalone) {
-            getClonePackageForStandalone(packageName) ?: "xtra.$packageName"
+            getClonePackageForStandalone(packageName) ?: buildClonePackageName(packageName)
         } else packageName
         val effectiveUid = if (isStandalone) getStandaloneCloneUserId(packageName) else userId
         if (!PKG_NAME_REGEX.matches(targetPkg)) return@withContext false to "Invalid package name"
@@ -1174,7 +1540,12 @@ object AppSpaceEngine {
         val raw = ShizukuSettings.getPreferences()?.getString(PREF_CLONED_PKGS, null) ?: return emptySet()
         return try {
             val arr = JSONArray(raw)
-            buildSet { for (i in 0 until arr.length()) add(arr.getString(i)) }
+            buildSet {
+                for (i in 0 until arr.length()) {
+                    val pkg = arr.getString(i)
+                    if (!isExcludedPluginPackage(pkg)) add(pkg)
+                }
+            }
         } catch (_: Throwable) {
             emptySet()
         }
@@ -1182,7 +1553,7 @@ object AppSpaceEngine {
 
     private fun saveClonedPackages(pkgs: Set<String>) {
         val arr = JSONArray()
-        pkgs.sorted().forEach { arr.put(it) }
+        pkgs.filterNot { isExcludedPluginPackage(it) }.sorted().forEach { arr.put(it) }
         ShizukuSettings.getPreferences()?.edit()?.putString(PREF_CLONED_PKGS, arr.toString())?.apply()
     }
 
@@ -1190,8 +1561,9 @@ object AppSpaceEngine {
      * Reconciles BOTH sandbox apps and standalone on-device clones against live device state:
      * - Auto-discovers 3rd-party packages already installed inside the Private/Clone Space
      *   (e.g., if Shizuku was reinstalled or an APK was installed directly into the space).
+     * - Excludes Shizuku Xtra itself and native plugin packages (such as Shizuku Installer).
      * - Syncs disabled/hidden status from `pm list packages -d --user <id>`.
-     * - Auto-discovers `xtra.*` standalone clones installed on User 0.
+     * - Auto-discovers `*.xtra` standalone clones installed on User 0.
      */
     suspend fun reconcileClonedPackages(context: Context, spaceUserId: Int?) = withContext(Dispatchers.IO) {
         if (spaceUserId != null && spaceUserId > 0 && ShizukuShell.isAvailable()) {
@@ -1199,8 +1571,10 @@ object AppSpaceEngine {
             val thirdPartyInSpace = listThirdPartyPackagesInUser(spaceUserId)
             if (allInSpace.isNotEmpty()) {
                 val tracked = getClonedPackages()
-                val kept = tracked.intersect(allInSpace)
-                val discovered = thirdPartyInSpace.filter { it != context.packageName && !it.startsWith("xtra.") }
+                val kept = tracked.intersect(allInSpace).filterNot { isExcludedPluginPackage(it) }.toSet()
+                val discovered = thirdPartyInSpace.filter {
+                    it != context.packageName && !isClonePackageName(it) && !isExcludedPluginPackage(it)
+                }
                 val merged = kept + discovered
                 if (merged != tracked) {
                     saveClonedPackages(merged)
@@ -1208,48 +1582,96 @@ object AppSpaceEngine {
             }
         }
 
-        // Sync standalone `xtra.*` clones on BOTH User 0 and Private Space (if active)
+        // Sync standalone `*.xtra` (and legacy `xtra.*`) clones on BOTH User 0 and Private Space (if active)
         val pm = context.packageManager
         val standalone = getStandaloneCloneRecords().toMutableMap()
         val spacePkgs = if (spaceUserId != null && spaceUserId > 0 && ShizukuShell.isAvailable()) {
             listInstalledPackagesInUser(spaceUserId)
         } else emptySet()
 
+        // Also check Private Space custom-named clones via pm list packages for each tracked record
         val alive = standalone.filter { (_, rec) ->
-            if (rec.userId > 0 && spaceUserId == rec.userId && spacePkgs.isNotEmpty()) {
-                rec.clonePackage in spacePkgs
-            } else if (rec.userId == 0) {
-                runCatching { pm.getPackageInfo(rec.clonePackage, 0); true }.getOrDefault(false)
-            } else {
-                true
+            when {
+                rec.userId > 0 && spaceUserId == rec.userId && spacePkgs.isNotEmpty() ->
+                    rec.clonePackage in spacePkgs
+                rec.userId == 0 ->
+                    runCatching { pm.getPackageInfo(rec.clonePackage, 0); true }.getOrDefault(false)
+                rec.userId > 0 && ShizukuShell.isAvailable() ->
+                    listInstalledPackagesInUser(rec.userId).contains(rec.clonePackage)
+                else -> true
             }
         }.toMutableMap()
 
-        // Discover any installed `xtra.*` package on User 0
+        // Discover any installed `*.xtra` (or legacy `xtra.*`) package on User 0
         @Suppress("DEPRECATION")
         val installed0 = runCatching { pm.getInstalledApplications(0) }.getOrDefault(emptyList())
         installed0.forEach { ai ->
-            if (ai.packageName.startsWith("xtra.")) {
-                val orig = ai.packageName.removePrefix("xtra.")
+            if (isClonePackageName(ai.packageName)) {
+                val orig = extractOriginalPackage(ai.packageName)
                 if (orig.isNotBlank() && orig !in alive) {
                     alive[orig] = StandaloneCloneRecord(ai.packageName, 0)
                 }
             }
         }
-        // Discover any installed `xtra.*` package inside Private Space
+        // Discover any installed `*.xtra` (or legacy `xtra.*`) package inside Private Space
         if (spaceUserId != null && spaceUserId > 0) {
             spacePkgs.forEach { pkg ->
-                if (pkg.startsWith("xtra.")) {
-                    val orig = pkg.removePrefix("xtra.")
+                if (isClonePackageName(pkg)) {
+                    val orig = extractOriginalPackage(pkg)
                     if (orig.isNotBlank() && orig !in alive) {
                         alive[orig] = StandaloneCloneRecord(pkg, spaceUserId)
                     }
                 }
             }
         }
+        val removedStandalone = standalone.keys - alive.keys
         if (alive != standalone) {
             saveStandaloneCloneRecords(alive)
         }
+        if (removedStandalone.isNotEmpty()) {
+            val hidden = getHiddenClonedPackages().toMutableSet()
+            val discreet = getDiscreetPackages().toMutableSet()
+            val fakeCrash = getFakeCrashApps().toMutableSet()
+            var hChg = false
+            var dChg = false
+            var fChg = false
+            removedStandalone.forEach { orig ->
+                if (hidden.remove(orig)) hChg = true
+                if (discreet.remove(orig)) dChg = true
+                if (fakeCrash.remove(orig)) fChg = true
+                setCustomLabel(orig, null)
+                clearTileAssignmentsForPackage(orig)
+                ShortcutIconStudio.clearConfigForPackage(orig)
+            }
+            if (hChg) saveHiddenClonedPackages(hidden)
+            if (dChg) saveDiscreetPackages(discreet)
+            if (fChg) {
+                val arr = JSONArray()
+                fakeCrash.sorted().forEach { arr.put(it) }
+                ShizukuSettings.getPreferences()?.edit()?.putString(PREF_FAKE_CRASH_APPS, arr.toString())?.apply()
+            }
+        }
+
+        // Prune open_sessions so uninstalled clones never leave ghost tabs or floating bubble
+        val curSessions = getOpenSessions()
+        val liveSessions = curSessions.filter { s ->
+            if (s.isStandalone) {
+                val rec = alive[s.packageName] ?: return@filter false
+                if (rec.userId == 0) {
+                    runCatching { pm.getPackageInfo(rec.clonePackage, 0); true }.getOrDefault(false)
+                } else {
+                    true
+                }
+            } else {
+                s.packageName in getClonedPackages()
+            }
+        }
+        if (liveSessions.size != curSessions.size) {
+            saveOpenSessions(liveSessions)
+            notifyOpenSessionsChanged(context)
+        }
+        // Also prune pending notifications for any removed clone
+        getPendingNotificationPackages()
     }
 
     // ---- User / Private Space Discovery (using `cmd user list -v` with `pm list users` fallback) ----
@@ -1398,7 +1820,9 @@ object AppSpaceEngine {
             if (ShizukuShell.isRoot()) {
                 ShizukuShell.exec("cmd user set-quiet-mode $userId false 2>/dev/null || true", timeoutMs = 5_000L)
             }
-            val res = ShizukuShell.exec("am start-user -w $userId 2>&1", timeoutMs = 12_000L)
+            // Note: on Pixel Android 16/17, `am start-user -w` can hang indefinitely on CLONE profiles
+            // that boot into RUNNING_LOCKED; start asynchronously without -w so waking returns immediately.
+            val res = ShizukuShell.exec("am start-user $userId 2>&1", timeoutMs = 10_000L)
             val ok = (res.isSuccess || res.combined.contains("Success", true)) &&
                 !res.combined.contains("Error", true) && !res.combined.contains("Exception", true)
             if (ok) setCachedSpaceSleeping(false)
@@ -1451,9 +1875,10 @@ object AppSpaceEngine {
 
     suspend fun ensureUserStarted(userId: Int): Boolean = withContext(Dispatchers.IO) {
         if (userId <= 0) return@withContext true
-        val res = ShizukuShell.exec("am start-user -w $userId 2>&1", timeoutMs = 10_000L)
+        val res = ShizukuShell.exec("am start-user $userId 2>&1", timeoutMs = 8_000L)
         val ok = res.isSuccess || res.combined.contains("Success", ignoreCase = true)
         if (ok) setCachedSpaceSleeping(false)
+        else android.util.Log.w("XtraSpace", "ensureUserStarted($userId) failed: ${res.combined}")
         ok
     }
 
@@ -1503,7 +1928,11 @@ object AppSpaceEngine {
             .getOrDefault(emptyList())
 
         installed.asSequence()
-            .filter { it.packageName != context.packageName && !it.packageName.startsWith("xtra.") }
+            .filter {
+                it.packageName != context.packageName &&
+                    !isClonePackageName(it.packageName) &&
+                    !isExcludedPluginPackage(it.packageName)
+            }
             .map { ai ->
                 val label = runCatching { ai.loadLabel(pm).toString() }.getOrDefault(ai.packageName)
                 val isSys = (ai.flags and ApplicationInfo.FLAG_SYSTEM) != 0
@@ -1592,7 +2021,9 @@ object AppSpaceEngine {
             onProgress(CloneProgress(100, "Installed in XtraSpace!", tail))
             true to (if (hideFromDrawer) "Installed in XtraSpace only (User $userId)" else "Installed in Private Space (User $userId)")
         } else {
-            false to res.combined.trim().ifEmpty { "Could not install $packageName in User $userId" }
+            val err = res.combined.trim().ifEmpty { "Could not install $packageName in User $userId" }
+            android.util.Log.e("XtraSpace", "cloneApp($packageName, user=$userId) failed: $err")
+            false to err
         }
     }
 
@@ -1733,22 +2164,34 @@ object AppSpaceEngine {
                 baseSrc.copyTo(copy, overwrite = true)
 
                 onProgress(CloneProgress(75, "Scanning resources.arsc theme colors…", "Inspecting color palette"))
-                val module = ApkModule.loadApkFile(copy)
                 var colorCount = 0
-                if (module.hasTableBlock()) {
-                    val tb = module.tableBlock
-                    for (pkg in tb) {
-                        val iter = pkg.getResources("color")
-                        while (iter.hasNext()) {
-                            val res = iter.next()
-                            if (classifyColorResource(res.name) != ColorSlot.NONE) {
-                                colorCount++
+                try {
+                    val module = ApkModule.loadApkFile(copy).apply {
+                        setLoadDefaultFramework(false)
+                    }
+                    try {
+                        if (module.hasTableBlock()) {
+                            val tb = module.tableBlock
+                            for (pkg in tb) {
+                                val iter = pkg.getResources("color")
+                                while (iter.hasNext()) {
+                                    val res = iter.next()
+                                    if (classifyColorResource(res.name) != ColorSlot.NONE) {
+                                        colorCount++
+                                    }
+                                }
                             }
                         }
+                    } finally {
+                        runCatching { module.close() }
                     }
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (t: Throwable) {
+                    // Do not block cloning if an app's resources.arsc uses an unsupported/stripped table format
+                    android.util.Log.w("XtraSpace", "inspectApkForCloning($packageName): resource scan skipped", t)
                 }
-                module.close()
-                onProgress(CloneProgress(100, "Ready to customize!", "$colorCount theme colors detected"))
+                onProgress(CloneProgress(100, "Ready to customize!", if (colorCount > 0) "$colorCount theme colors detected" else "Ready (no theme color tokens)"))
                 ApkInspectResult(
                     ok = true,
                     packageName = packageName,
@@ -1762,6 +2205,7 @@ object AppSpaceEngine {
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
+            android.util.Log.e("XtraSpace", "inspectApkForCloning($packageName) failed", t)
             ApkInspectResult(false, packageName, error = t.message ?: t.javaClass.simpleName)
         }
     }
@@ -1772,18 +2216,28 @@ object AppSpaceEngine {
         customLabel: String? = null,
         colorScheme: AppCloneThemeStudio.AppColorScheme? = null,
         customIconBitmap: Bitmap? = null,
+        adaptiveFgBitmap: Bitmap? = null,
         targetUserId: Int = 0,
+        customPackageName: String? = null,
         onProgress: suspend (CloneProgress) -> Unit = {}
     ): Pair<Boolean, String> = withContext(Dispatchers.IO) {
         if (!PKG_NAME_REGEX.matches(packageName)) return@withContext false to "Invalid package name"
         if (!ShizukuShell.isAvailable()) return@withContext false to "Shizuku is not running"
+
+        val requestedPkg = customPackageName?.trim().orEmpty()
+        val clonePkg = if (requestedPkg.isNotEmpty()) requestedPkg else buildClonePackageName(packageName)
+        if (!PKG_NAME_REGEX.matches(clonePkg)) {
+            return@withContext false to "Invalid custom package name: $clonePkg"
+        }
+        if (clonePkg == packageName || clonePkg == context.packageName) {
+            return@withContext false to "Custom package name must differ from the original app and Shizuku"
+        }
 
         val ai = runCatching { context.packageManager.getApplicationInfo(packageName, 0) }.getOrNull()
             ?: return@withContext false to "Could not inspect $packageName"
 
         val basePath = ai.sourceDir ?: return@withContext false to "APK path unavailable"
         val splitPaths = ai.splitSourceDirs?.filter { it.isNotBlank() && File(it).exists() }.orEmpty()
-        val clonePkg = "xtra.$packageName"
 
         val workDir = File(context.cacheDir, "xtra_clone_work").apply {
             deleteRecursively()
@@ -1796,7 +2250,9 @@ object AppSpaceEngine {
             File(basePath).copyTo(srcBase, overwrite = true)
 
             onProgress(CloneProgress(24, "Patching AndroidManifest.xml…", "Expanding component classes & renaming to $clonePkg"))
-            val module = ApkModule.loadApkFile(srcBase)
+            val module = ApkModule.loadApkFile(srcBase).apply {
+                setLoadDefaultFramework(false)
+            }
             val manifest = module.androidManifest
             val oldPkg = manifest.packageName ?: packageName
 
@@ -1814,13 +2270,23 @@ object AppSpaceEngine {
             var patchedColors = 0
             if (colorScheme != null && colorScheme.enabled && module.hasTableBlock()) {
                 onProgress(CloneProgress(42, "Applying UI Color Scheme…", colorScheme.presetName))
-                patchedColors = applyColorSchemeToTable(module.tableBlock, colorScheme)
+                patchedColors = try {
+                    applyColorSchemeToTable(module.tableBlock, colorScheme)
+                } catch (t: Throwable) {
+                    android.util.Log.w("XtraSpace", "cloneAppAsStandaloneApk($packageName): color scheme skipped", t)
+                    0
+                }
             }
 
             var patchedIconFiles = 0
             if (customIconBitmap != null) {
                 onProgress(CloneProgress(56, "Baking Icon Studio artwork…", "Updating launcher mipmaps"))
-                patchedIconFiles = bakeCustomIconIntoApk(module, manifest, customIconBitmap)
+                patchedIconFiles = try {
+                    bakeCustomIconIntoApk(module, manifest, customIconBitmap, adaptiveFgBitmap)
+                } catch (t: Throwable) {
+                    android.util.Log.w("XtraSpace", "cloneAppAsStandaloneApk($packageName): icon bake skipped", t)
+                    0
+                }
             }
 
             onProgress(CloneProgress(66, "Packaging & signing base APK…", "RSA-2048 V1/V2/V3"))
@@ -1841,7 +2307,9 @@ object AppSpaceEngine {
                 val splitCopy = File(workDir, "split_${idx}_src.apk")
                 File(splitPath).copyTo(splitCopy, overwrite = true)
 
-                val splitMod = ApkModule.loadApkFile(splitCopy)
+                val splitMod = ApkModule.loadApkFile(splitCopy).apply {
+                    setLoadDefaultFramework(false)
+                }
                 if (splitMod.hasAndroidManifest()) {
                     val sm = splitMod.androidManifest
                     val splitOldPkg = sm.packageName ?: oldPkg
@@ -1882,13 +2350,27 @@ object AppSpaceEngine {
                 saveClonedPackages(updated)
             }
             val records = getStandaloneCloneRecords().toMutableMap()
+            val prevRecord = records[packageName]
+            if (prevRecord != null && prevRecord.clonePackage != clonePkg) {
+                // User renamed package during rebuild: remove old package cleanly from its user
+                val oldCmd = if (prevRecord.userId > 0) {
+                    "pm uninstall --user ${prevRecord.userId} ${prevRecord.clonePackage} 2>/dev/null || true"
+                } else {
+                    "pm uninstall ${prevRecord.clonePackage} 2>/dev/null || true"
+                }
+                ShizukuShell.exec(oldCmd, timeoutMs = 10_000L)
+                val tracked = getClonedPackages().toMutableSet()
+                if (tracked.remove(prevRecord.clonePackage)) saveClonedPackages(tracked)
+            }
             records[packageName] = StandaloneCloneRecord(clonePkg, targetUserId.coerceAtLeast(0))
             saveStandaloneCloneRecords(records)
-            if (targetUserId > 0 && !isShowInDrawerEnabled()) {
-                ShizukuShell.exec("pm disable-user --user $targetUserId $clonePkg 2>/dev/null", timeoutMs = 8_000L)
-                val hidden = getHiddenClonedPackages().toMutableSet().apply { add(packageName) }
-                saveHiddenClonedPackages(hidden)
-            }
+            ShortcutIconStudio.markCustomIconOverride(packageName, false)
+            ShortcutIconStudio.markCustomIconOverride(clonePkg, false)
+            ShortcutIconStudio.saveConfigForPackage(clonePkg, ShortcutIconStudio.loadConfigForPackage(packageName))
+            // Always keep clones hidden from the app drawer by default
+            ShizukuShell.exec("pm disable-user --user $targetUserId $clonePkg 2>/dev/null", timeoutMs = 8_000L)
+            val hidden = getHiddenClonedPackages().toMutableSet().apply { add(packageName) }
+            saveHiddenClonedPackages(hidden)
             if (!customLabel.isNullOrBlank()) {
                 setCustomLabel(packageName, customLabel)
             }
@@ -1906,6 +2388,7 @@ object AppSpaceEngine {
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
+            android.util.Log.e("XtraSpace", "cloneAppAsStandaloneApk($packageName) failed", t)
             false to "Clone failed: ${t.message ?: t.javaClass.simpleName}"
         } finally {
             workDir.deleteRecursively()
@@ -1952,7 +2435,7 @@ object AppSpaceEngine {
                     when {
                         part.startsWith(oldPkg) -> clonePkg + part.removePrefix(oldPkg)
                         part.contains(oldPkg) -> part.replace(oldPkg, clonePkg)
-                        else -> "xtra.$part"
+                        else -> "$part$CLONE_PKG_SUFFIX"
                     }
                 }
             attr.setValueAsString(updatedAuth)
@@ -1965,7 +2448,7 @@ object AppSpaceEngine {
             val nextName = if (permName.startsWith("$oldPkg.")) {
                 "$clonePkg.${permName.removePrefix("$oldPkg.")}"
             } else {
-                "xtra.$permName"
+                "$permName$CLONE_PKG_SUFFIX"
             }
             renamedPerms[permName] = nextName
             nameAttr.setValueAsString(nextName)
@@ -1979,7 +2462,25 @@ object AppSpaceEngine {
         }
 
         if (!customLabel.isNullOrBlank()) {
-            manifest.setApplicationLabel(customLabel.trim())
+            val trimmedLabel = customLabel.trim()
+            manifest.setApplicationLabel(trimmedLabel)
+            // Also update MAIN/LAUNCHER activity & alias labels so the app drawer reflects the custom name!
+            for (tag in listOf("activity", "activity-alias")) {
+                appEl?.getElements(tag)?.forEach { el ->
+                    val isLauncher = el.getElements("intent-filter")?.asSequence()?.any { inf ->
+                        val hasMain = inf.getElements("action")?.asSequence()?.any {
+                            it.searchAttribute(Namespace.URI_ANDROID, "name")?.valueAsString == "android.intent.action.MAIN"
+                        } == true
+                        val hasLauncher = inf.getElements("category")?.asSequence()?.any {
+                            it.searchAttribute(Namespace.URI_ANDROID, "name")?.valueAsString == "android.intent.category.LAUNCHER"
+                        } == true
+                        hasMain && hasLauncher
+                    } == true
+                    if (isLauncher) {
+                        el.searchAttribute(Namespace.URI_ANDROID, "label")?.setValueAsString(trimmedLabel)
+                    }
+                }
+            }
         }
     }
 
@@ -2142,31 +2643,160 @@ object AppSpaceEngine {
     }
 
     /**
-     * Bakes the custom Icon Studio bitmap directly into the APK so it reflects inside the
-     * Android app drawer for BOTH legacy PNG/WEBP icons AND modern adaptive icon XMLs!
+     * Bakes crisp density-matched custom Icon Studio artwork into the APK:
+     * - Writes separate `res/mipmap-{mdpi..xxxhdpi}-v4/xtra_custom_icon.png` files matching each bucket
+     *   (so Samsung Theme Park & SystemUI never downsample/crop a single `xxxhdpi` asset mapped to `mdpi`).
+     * - Preserves real `<adaptive-icon>` XML resources under `anydpi-v26` by patching `<background>`,
+     *   `<foreground>` (with safe-zone padding), and stripping `<monochrome>` instead of repointing XML
+     *   entries to a flat PNG (which triggered Samsung Theme Park's blurry circle fallback).
      */
     private fun bakeCustomIconIntoApk(
         module: ApkModule,
         manifest: AndroidManifestBlock,
-        iconBitmap: Bitmap
+        iconBitmap: Bitmap,
+        adaptiveFgOverride: Bitmap? = null
     ): Int {
         var replaced = 0
-        val pngBytes = ByteArrayOutputStream().use { bos ->
-            val scaled = Bitmap.createScaledBitmap(iconBitmap, 256, 256, true)
-            scaled.compress(Bitmap.CompressFormat.PNG, 100, bos)
+
+        fun encodePng(src: Bitmap, sizePx: Int): ByteArray = ByteArrayOutputStream().use { bos ->
+            val target = if (src.width == sizePx && src.height == sizePx) {
+                src
+            } else {
+                Bitmap.createScaledBitmap(src, sizePx, sizePx, true)
+            }
+            target.compress(Bitmap.CompressFormat.PNG, 100, bos)
             bos.toByteArray()
         }
 
-        val customIconPath = "res/drawable-nodpi/xtra_custom_icon.png"
-        val customSource = ByteInputSource(pngBytes, customIconPath)
-        module.zipEntryMap.add(customSource)
-        module.uncompressedFiles.addPath(customIconPath)
+        // Use dedicated mask-safe adaptive foreground (base icon centered + full badge inside 72dp circle!)
+        val fgBitmap = adaptiveFgOverride ?: Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888).apply {
+            val c = android.graphics.Canvas(this)
+            val pad = 512f * 0.21f
+            val dst = android.graphics.RectF(pad, pad, 512f - pad, 512f - pad)
+            c.drawBitmap(
+                iconBitmap,
+                null,
+                dst,
+                android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
+            )
+        }
+
+        // Pick a clean opaque <background> color matching the icon's corners (or high-contrast neutral for transparent stickers)
+        val cornerPx = iconBitmap.getPixel(0, 0)
+        val adaptiveBgColor = if (Color.alpha(cornerPx) > 200) {
+            cornerPx or (0xFF shl 24)
+        } else {
+            // Transparent sticker icons: soft white or dark slate depending on icon edge brightness
+            Color.WHITE
+        }
+
+        val densityTargets = listOf(
+            160 to ("res/mipmap-mdpi-v4/xtra_custom_icon.png" to 96),
+            240 to ("res/mipmap-hdpi-v4/xtra_custom_icon.png" to 144),
+            320 to ("res/mipmap-xhdpi-v4/xtra_custom_icon.png" to 192),
+            480 to ("res/mipmap-xxhdpi-v4/xtra_custom_icon.png" to 288),
+            640 to ("res/mipmap-xxxhdpi-v4/xtra_custom_icon.png" to 512)
+        )
+        val fgDensityTargets = listOf(
+            160 to ("res/mipmap-mdpi-v4/xtra_custom_fg.png" to 108),
+            240 to ("res/mipmap-hdpi-v4/xtra_custom_fg.png" to 162),
+            320 to ("res/mipmap-xhdpi-v4/xtra_custom_fg.png" to 216),
+            480 to ("res/mipmap-xxhdpi-v4/xtra_custom_fg.png" to 324),
+            640 to ("res/mipmap-xxxhdpi-v4/xtra_custom_fg.png" to 432)
+        )
+
+        val fullPngBytes = encodePng(iconBitmap, 512)
+        densityTargets.forEach { (_, pair) ->
+            val (path, px) = pair
+            module.zipEntryMap.add(ByteInputSource(if (px == 512) fullPngBytes else encodePng(iconBitmap, px), path))
+        }
+        fgDensityTargets.forEach { (_, pair) ->
+            val (path, px) = pair
+            module.zipEntryMap.add(ByteInputSource(encodePng(fgBitmap, px), path))
+        }
+
+        fun pathForDensity(density: Int, fg: Boolean): String {
+            val list = if (fg) fgDensityTargets else densityTargets
+            return when {
+                density in 1..160 -> list[0].second.first
+                density in 161..240 -> list[1].second.first
+                density in 241..320 -> list[2].second.first
+                density in 321..480 -> list[3].second.first
+                else -> list[4].second.first
+            }
+        }
+
+        fun patchAdaptiveIconXml(tb: TableBlock, xmlPath: String): Boolean {
+            val src = module.zipEntryMap.getInputSource(xmlPath) ?: return false
+            val xmlDoc = runCatching {
+                com.reandroid.arsc.chunk.xml.ResXmlDocument().apply {
+                    src.openStream().use { readBytes(it) }
+                }
+            }.getOrNull() ?: return false
+            val root = xmlDoc.documentElement ?: return false
+            if (root.name != "adaptive-icon") return false
+
+            var xmlChanged = false
+            // 1. Set clean solid <background android:drawable="#RRGGBB"/>
+            root.getElements("background")?.asSequence()?.forEach { bgEl ->
+                val attr = bgEl.searchAttribute(Namespace.URI_ANDROID, "drawable")
+                    ?: bgEl.newAttribute()
+                attr.setType(ValueType.COLOR_ARGB8.byte)
+                attr.data = adaptiveBgColor
+                xmlChanged = true
+            }
+
+            // 2. Patch <foreground> (direct drawable or nested <inset>) to crisp padded foreground PNGs
+            root.getElements("foreground")?.asSequence()?.forEach { fgEl ->
+                val insetEl = fgEl.getElements("inset")?.asSequence()?.firstOrNull()
+                val targetEl = insetEl ?: fgEl
+                val drawableAttr = targetEl.searchAttribute(Namespace.URI_ANDROID, "drawable") ?: return@forEach
+                val fgResId = drawableAttr.data
+                if (fgResId != 0 && drawableAttr.valueType == ValueType.REFERENCE) {
+                    var fgUpdated = false
+                    for (pkg in tb) {
+                        val fgRes = pkg.getResource(fgResId) ?: continue
+                        for (entry in fgRes) {
+                            val rv = entry.resValue ?: continue
+                            if (rv.valueType == ValueType.STRING) {
+                                val d = entry.resConfig?.densityValue ?: 640
+                                rv.setValueAsString(pathForDensity(d, fg = true))
+                                fgUpdated = true
+                                replaced++
+                            }
+                        }
+                    }
+                    if (fgUpdated) {
+                        insetEl?.removeAttributeIf { it.name.startsWith("inset") }
+                        xmlChanged = true
+                    }
+                } else if (fgResId == 0 || drawableAttr.valueType != ValueType.REFERENCE) {
+                    drawableAttr.setValueAsString("res/mipmap-xxxhdpi-v4/xtra_custom_fg.png")
+                    xmlChanged = true
+                }
+            }
+
+            // 3. Remove <monochrome> so themed icons / Theme Park don't replace our custom icon with the old silhouette
+            val monoEls = root.getElements("monochrome")?.asSequence()?.toList().orEmpty()
+            monoEls.forEach { mono ->
+                root.remove(mono)
+                xmlChanged = true
+            }
+
+            if (xmlChanged) {
+                xmlDoc.refresh()
+                module.zipEntryMap.add(ByteInputSource(xmlDoc.bytes, xmlPath))
+                android.util.Log.i("XtraSpace", "Patched adaptive-icon XML: $xmlPath (replaced=$replaced)")
+                replaced++
+            }
+            return xmlChanged
+        }
 
         val iconResIds = listOf(manifest.iconResourceId, manifest.roundIconResourceId)
             .filter { it != 0 }
             .distinct()
 
-        // 1. Repoint all icon & roundIcon table entries (including adaptive XML entries!) to our baked PNG
+        // 1. Update TableBlock entries cleanly: density-matched PNGs for raster, real patched <adaptive-icon> XML for anydpi-v26
         if (module.hasTableBlock()) {
             val tb = module.tableBlock
             var tableUpdated = false
@@ -2175,8 +2805,22 @@ object AppSpaceEngine {
                     val res = pkg.getResource(resId) ?: continue
                     for (entry in res) {
                         val rv = entry.resValue ?: continue
-                        if (rv.valueType == ValueType.STRING) {
-                            rv.setValueAsString(customIconPath)
+                        if (rv.valueType != ValueType.STRING) continue
+                        val existingPath = rv.valueAsString ?: continue
+                        if (existingPath.lowercase(Locale.US).endsWith(".xml")) {
+                            val patchedXml = patchAdaptiveIconXml(tb, existingPath)
+                            if (patchedXml) {
+                                tableUpdated = true
+                            } else {
+                                // Only fall back to flat PNG if it wasn't a valid <adaptive-icon> XML
+                                val d = entry.resConfig?.densityValue ?: 640
+                                rv.setValueAsString(pathForDensity(d, fg = false))
+                                replaced++
+                                tableUpdated = true
+                            }
+                        } else {
+                            val d = entry.resConfig?.densityValue ?: 640
+                            rv.setValueAsString(pathForDensity(d, fg = false))
                             replaced++
                             tableUpdated = true
                         }
@@ -2188,20 +2832,73 @@ object AppSpaceEngine {
             }
         }
 
-        // 2. Also overwrite any direct raster PNG/WEBP files as fallback
+        // 2. Clear any launcher activity-level icon override so App Info & launcher always show the custom icon
+        val appEl = manifest.applicationElement
+        for (tag in listOf("activity", "activity-alias")) {
+            appEl?.getElements(tag)?.forEach { el ->
+                val isLauncher = el.getElements("intent-filter")?.asSequence()?.any { inf ->
+                    inf.getElements("action")?.asSequence()?.any {
+                        it.searchAttribute(Namespace.URI_ANDROID, "name")?.valueAsString == "android.intent.action.MAIN"
+                    } == true
+                } == true
+                if (isLauncher) {
+                    el.removeAttributeIf { attr -> attr.name == "icon" || attr.name == "roundIcon" }
+                }
+            }
+        }
+
+        // 3. Overwrite any remaining direct raster PNG/WEBP files linked to the icon resources
         for (resId in iconResIds) {
             val resFiles = runCatching { module.listResFiles(resId, null) }.getOrDefault(emptyList())
             for (rf in resFiles) {
                 val path = rf.filePath ?: continue
                 val lower = path.lowercase(Locale.US)
-                if ((lower.endsWith(".png") || lower.endsWith(".webp")) && path != customIconPath) {
-                    module.zipEntryMap.add(ByteInputSource(pngBytes, path))
+                if ((lower.endsWith(".png") || lower.endsWith(".webp")) && !path.contains("xtra_custom_")) {
+                    val px = when {
+                        lower.contains("xxxhdpi") -> 512
+                        lower.contains("xxhdpi") -> 288
+                        lower.contains("xhdpi") -> 192
+                        lower.contains("hdpi") -> 144
+                        lower.contains("mdpi") -> 96
+                        else -> 512
+                    }
+                    module.zipEntryMap.add(ByteInputSource(if (px == 512) fullPngBytes else encodePng(iconBitmap, px), path))
                     replaced++
                 }
             }
         }
         return replaced
     }
+
+    /**
+     * Re-bakes a custom crisp icon (plus adaptive foreground) onto an existing APK and signs it
+     * with Shizuku Xtra's RSA-2048 V1/V2/V3 key — used to apply the official arrow+line icon onto
+     * the native Shizuku Installer plugin APK before installation.
+     */
+    fun rebrandApkIconAndSign(
+        context: Context,
+        inputApk: File,
+        outputApk: File,
+        iconBitmap: Bitmap,
+        adaptiveFgBitmap: Bitmap? = null
+    ): Boolean = runCatching {
+        val workDir = File(context.cacheDir, "icon_rebrand_${System.currentTimeMillis()}").apply { mkdirs() }
+        try {
+            val module = ApkModule.loadApkFile(inputApk).apply {
+                setLoadDefaultFramework(false)
+            }
+            val manifest = module.androidManifest
+            bakeCustomIconIntoApk(module, manifest, iconBitmap, adaptiveFgBitmap)
+            val unsigned = File(workDir, "rebranded_unsigned.apk")
+            module.writeApk(unsigned)
+            module.close()
+            val key = loadOrCreateCloneSigningKey(context)
+            signApkUniversal(unsigned, outputApk, key)
+            outputApk.exists() && outputApk.length() > 1024L
+        } finally {
+            workDir.deleteRecursively()
+        }
+    }.getOrDefault(false)
 
     private fun signApkUniversal(input: File, output: File, key: KeyStore.PrivateKeyEntry) {
         val cert = key.certificate as X509Certificate
@@ -2305,9 +3002,8 @@ object AppSpaceEngine {
             name,
             SubjectPublicKeyInfo.getInstance(keyPair.public.encoded)
         ).build(JcaContentSignerBuilder("SHA256withRSA").build(keyPair.private))
-        val cert = JcaX509CertificateConverter()
-            .setProvider(BouncyCastleProvider.PROVIDER_NAME)
-            .getCertificate(certHolder)
+        val cert = java.security.cert.CertificateFactory.getInstance("X.509")
+            .generateCertificate(certHolder.encoded.inputStream()) as X509Certificate
 
         ks.load(null, passChars)
         ks.setKeyEntry(CLONE_KEY_ALIAS, keyPair.private, passChars, arrayOf(cert))
@@ -2322,7 +3018,7 @@ object AppSpaceEngine {
     suspend fun removeClonedApp(packageName: String, userId: Int, isStandalone: Boolean = false): Pair<Boolean, String> =
         withContext(Dispatchers.IO) {
             val targetPkg = if (isStandalone) {
-                getClonePackageForStandalone(packageName) ?: "xtra.$packageName"
+                getClonePackageForStandalone(packageName) ?: buildClonePackageName(packageName)
             } else {
                 packageName
             }
@@ -2365,7 +3061,7 @@ object AppSpaceEngine {
         freeformWindow: Boolean = false
     ): Pair<Boolean, String> = withContext(Dispatchers.IO) {
         val targetPkg = if (isStandalone) {
-            getClonePackageForStandalone(packageName) ?: "xtra.$packageName"
+            getClonePackageForStandalone(packageName) ?: buildClonePackageName(packageName)
         } else {
             packageName
         }
@@ -2515,7 +3211,7 @@ object AppSpaceEngine {
             putExtra(EXTRA_LAUNCH_USER_ID, userId)
         }
         val iconBmp = customBitmap ?: runCatching {
-            val d = context.packageManager.getApplicationIcon(packageName)
+            val d = ShortcutIconStudio.loadOriginalOrUnmodifiedAppIcon(context, packageName)
             ShortcutIconStudio.renderDefaultPlusBadgeIcon(context, d, sizePx = 192)
         }.getOrNull()
 

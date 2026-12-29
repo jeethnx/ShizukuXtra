@@ -91,44 +91,22 @@ object ApkToolkitManager {
     ): String = withContext(Dispatchers.IO) {
         if (!ShizukuShell.isAvailable()) return@withContext "Shizuku is not running"
 
-        // Copy picked APK into world-readable /data/local/tmp staging file via cache + shell cp
-        val stagingLocal = File(context.cacheDir, "shizuku_install_stage.apk")
-        val bytesWritten = context.contentResolver.openInputStream(apkUri)?.use { input ->
-            stagingLocal.outputStream().use { out ->
-                input.copyTo(out)
-            }
-        } ?: return@withContext "Unable to open selected APK file"
-
-        if (bytesWritten <= 0L) {
-            stagingLocal.delete()
-            return@withContext "Selected APK file is empty"
-        }
-
-        val flags = buildList {
-            add("-r") // replace existing
-            add("-t") // allow test packages
-            if (ShizukuSettings.getApkInstallAutoGrant()) add("-g") // auto-grant runtime permissions
-            if (allowDowngrade) add("-d")
-        }.joinToString(" ")
-
-        // Stream directly via pm install -S <size> so shell doesn't need direct access to app private cache!
-        // Note: Shizuku shell (uid 2000) can read /data/local/tmp, or we copy via world-readable temp or external cache.
-        val externalStage = File(context.externalCacheDir ?: context.cacheDir, "shizuku_install_stage.apk")
-        if (externalStage != stagingLocal) {
-            stagingLocal.copyTo(externalStage, overwrite = true)
-            stagingLocal.delete()
-        }
-
-        val qStage = ShizukuShell.shellQuote(externalStage.absolutePath)
-        val cmd = "cat $qStage | pm install $flags -S $bytesWritten"
-        val res = ShizukuShell.exec(cmd, timeoutMs = 90_000L)
-        externalStage.delete()
-
-        DiagnosticsLogStore.record(TAG, "Silent install ($bytesWritten B, flags=$flags): exit=${res.exitCode} ${res.combined.take(100)}")
-        if (res.isSuccess && res.stdout.contains("Success", ignoreCase = true)) {
+        val (ok, msg) = ShizukuPackageInstaller.installUri(
+            context = context,
+            uri = apkUri,
+            displayName = apkUri.lastPathSegment?.substringAfterLast('/') ?: "selected.apk",
+            options = ShizukuPackageInstaller.InstallOptions(
+                replaceExisting = true,
+                allowDowngrade = allowDowngrade,
+                autoGrantPermissions = ShizukuSettings.getApkInstallAutoGrant(),
+                allowTestPackages = true,
+                bypassLowTargetSdk = true
+            )
+        )
+        if (ok) {
             "Installed silently! (${if (ShizukuSettings.getApkInstallAutoGrant()) "Permissions auto-granted" else "Standard permissions"})"
         } else {
-            "Install failed: ${res.combined.ifBlank { "Exit code ${res.exitCode}" }}"
+            "Install failed: $msg"
         }
     }
 }

@@ -91,6 +91,30 @@
             android:summary="@string/settings_automation_notifications_summary"
             android:defaultValue="true" />
 
+        <SwitchPreferenceCompat
+            android:key="keep_screen_on_in_app"
+            android:title="@string/settings_keep_screen_on_title"
+            android:summary="@string/settings_keep_screen_on_summary"
+            android:defaultValue="false" />
+
+        <SwitchPreferenceCompat
+            android:key="active_overrides_drawer_enabled"
+            android:title="@string/settings_active_overrides_drawer_title"
+            android:summary="@string/settings_active_overrides_drawer_summary"
+            android:defaultValue="false" />
+
+        <SwitchPreferenceCompat
+            android:key="confirm_destructive_actions"
+            android:defaultValue="true"
+            android:title="Confirm Destructive Actions"
+            android:summary="Ask before factory resets, function resets, or system override wipes" />
+
+        <SwitchPreferenceCompat
+            android:key="app_haptic_feedback"
+            android:defaultValue="true"
+            android:title="App Haptic Feedback"
+            android:summary="Subtle tactile feedback on buttons, section headers, and controls" />
+
     </PreferenceCategory>
 
     <PreferenceCategory
@@ -282,6 +306,18 @@
             android:title="Auto-Match Icon with Theme"
             android:summary="Automatically switch the launcher icon whenever you change the app color theme" />
 
+        <moe.shizuku.manager.settings.ThemeTogglePreference
+            android:key="theme_mode_toggle"
+            android:title="Dark Mode"
+            android:summary="Switch between Dark and Light mode" />
+
+        <moe.shizuku.manager.settings.IntegerSimpleMenuPreference
+            android:entries="@array/night_mode"
+            android:entryValues="@array/night_mode_value"
+            android:key="night_mode"
+            android:summary="%s"
+            android:title="@string/dark_theme" />
+
         <rikka.preference.SimpleMenuPreference
             android:defaultValue="shizuku"
             android:entries="@array/accent_palette_entries"
@@ -295,13 +331,6 @@
             android:defaultValue="true"
             android:summary="@string/settings_charcoal_surface_summary"
             android:title="@string/settings_charcoal_surface" />
-
-        <moe.shizuku.manager.settings.IntegerSimpleMenuPreference
-            android:entries="@array/night_mode"
-            android:entryValues="@array/night_mode_value"
-            android:key="night_mode"
-            android:summary="%s"
-            android:title="@string/dark_theme" />
 
         <SwitchPreferenceCompat
             android:key="black_night_theme"
@@ -320,30 +349,6 @@
             android:key="action_manage_home_sections"
             android:title="Home Sections"
             android:summary="Choose which Home sections appear and expand collapsed groups" />
-
-        <SwitchPreferenceCompat
-            android:key="keep_screen_on_in_app"
-            android:title="@string/settings_keep_screen_on_title"
-            android:summary="@string/settings_keep_screen_on_summary"
-            android:defaultValue="false" />
-
-        <SwitchPreferenceCompat
-            android:key="active_overrides_drawer_enabled"
-            android:title="@string/settings_active_overrides_drawer_title"
-            android:summary="@string/settings_active_overrides_drawer_summary"
-            android:defaultValue="false" />
-
-        <SwitchPreferenceCompat
-            android:key="confirm_destructive_actions"
-            android:defaultValue="true"
-            android:title="Confirm Destructive Actions"
-            android:summary="Ask before factory resets, function resets, or system override wipes" />
-
-        <SwitchPreferenceCompat
-            android:key="app_haptic_feedback"
-            android:defaultValue="true"
-            android:title="App Haptic Feedback"
-            android:summary="Subtle tactile feedback on buttons, section headers, and controls" />
 
     </PreferenceCategory>
 
@@ -487,13 +492,32 @@
     </PreferenceCategory>
 
     <PreferenceCategory
+        android:key="category_plugins"
+        android:title="Plugins">
+
+        <moe.shizuku.manager.settings.PluginTogglePreference
+            android:key="plugin_shizuku_installer"
+            android:icon="@drawable/ic_plugin_shizuku_installer"
+            android:title="Shizuku Installer"
+            android:summary="Tap for native plugin options · Toggle to set as default Android installer" />
+
+        <moe.shizuku.manager.settings.PluginTogglePreference
+            android:key="plugin_link_interceptor"
+            android:icon="@drawable/ic_plugin_link_interceptor"
+            android:title="Shizuku Link Interceptor"
+            android:summary="Tap for options · Toggle to auto-strip trackers &amp; screen links" />
+
+        <moe.shizuku.manager.settings.PluginTogglePreference
+            android:key="plugin_clipboard_guardian"
+            android:icon="@drawable/ic_plugin_clipboard_guardian"
+            android:title="Clipboard Guardian"
+            android:summary="Tap for options · Toggle live auto-wipe &amp; clipboard protection" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory
         android:key="category_about_info"
         android:title="About">
-
-        <Preference
-            android:key="xtraspace_bubble_edge"
-            android:title="XtraSpace Bubble Edge"
-            android:summary="Choose left, right, or bottom edge for the floating arrow" />
 
         <Preference
             android:key="action_open_about"

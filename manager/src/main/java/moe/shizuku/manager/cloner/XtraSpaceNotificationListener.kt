@@ -22,23 +22,98 @@ import moe.shizuku.manager.R
  */
 class XtraSpaceNotificationListener : NotificationListenerService() {
 
+    private fun isRealAlertNotification(sbn: StatusBarNotification): Boolean {
+        val n = sbn.notification ?: return false
+        if (sbn.isOngoing) return false
+        val flags = n.flags
+        if ((flags and android.app.Notification.FLAG_GROUP_SUMMARY) != 0) return false
+        if ((flags and android.app.Notification.FLAG_FOREGROUND_SERVICE) != 0) return false
+        if ((flags and android.app.Notification.FLAG_ONGOING_EVENT) != 0) return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            @Suppress("DEPRECATION")
+            if (n.priority <= android.app.Notification.PRIORITY_MIN) return false
+        }
+        return true
+    }
+
+    private fun extractUserId(sbn: StatusBarNotification): Int =
+        runCatching { sbn.user.hashCode() }.getOrDefault(0)
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        reconcileWithActiveShade()
+    }
+
+    override fun onNotificationRemoved(sbn: StatusBarNotification?) {
+        sbn ?: return
+        if (sbn.packageName == packageName) {
+            reconcileWithActiveShade()
+            return
+        }
+        val uid = extractUserId(sbn)
+        val originalPkg = AppSpaceEngine.matchClonedAppForNotification(sbn.packageName, uid) ?: return
+        val stillHasActive = runCatching {
+            activeNotifications.orEmpty().any { active ->
+                if (active.key == sbn.key) return@any false
+                if (active.packageName == packageName) {
+                    val notifId = active.id
+                    return@any notifId == NOTIF_ID_BASE + (originalPkg.hashCode() and 0x3FFF)
+                }
+                val aUid = extractUserId(active)
+                AppSpaceEngine.matchClonedAppForNotification(active.packageName, aUid) == originalPkg &&
+                    isRealAlertNotification(active)
+            }
+        }.getOrDefault(false)
+        if (!stillHasActive) {
+            AppSpaceEngine.setPendingNotification(this, originalPkg, false)
+        }
+    }
+
+    private fun reconcileWithActiveShade() {
+        val activePkgs = runCatching {
+            buildSet {
+                activeNotifications.orEmpty().forEach { sbn ->
+                    if (sbn.packageName == packageName) {
+                        val id = sbn.id
+                        if (id >= NOTIF_ID_BASE) {
+                            AppSpaceEngine.getActiveCloneKeys().firstOrNull {
+                                NOTIF_ID_BASE + (it.hashCode() and 0x3FFF) == id
+                            }?.let { add(it) }
+                        }
+                        return@forEach
+                    }
+                    if (!isRealAlertNotification(sbn)) return@forEach
+                    val orig = AppSpaceEngine.matchClonedAppForNotification(sbn.packageName, extractUserId(sbn))
+                        ?: return@forEach
+                    if (AppSpaceEngine.getCloneNotifPolicy(orig) != AppSpaceEngine.CloneNotifPolicy.SILENT) {
+                        add(orig)
+                    }
+                }
+            }
+        }.getOrDefault(emptySet())
+        AppSpaceEngine.reconcilePendingNotifications(this, activePkgs)
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         sbn ?: return
         if (sbn.packageName == packageName) return
 
-        val originalPkg = AppSpaceEngine.matchClonedAppForNotification(sbn.packageName) ?: return
+        val sbnUid = extractUserId(sbn)
+        val originalPkg = AppSpaceEngine.matchClonedAppForNotification(sbn.packageName, sbnUid) ?: return
         val policy = AppSpaceEngine.getCloneNotifPolicy(originalPkg)
-        if (policy != AppSpaceEngine.CloneNotifPolicy.SILENT) {
+        val realAlert = isRealAlertNotification(sbn)
+        if (realAlert && policy != AppSpaceEngine.CloneNotifPolicy.SILENT) {
             AppSpaceEngine.setPendingNotification(this, originalPkg, true)
             playCustomVibrationPattern(this, AppSpaceEngine.getCloneAlertPattern(originalPkg))
         }
         if (policy == AppSpaceEngine.CloneNotifPolicy.NORMAL) return
+        if (!realAlert && policy != AppSpaceEngine.CloneNotifPolicy.SILENT) return
 
         val isStandalone = AppSpaceEngine.isStandaloneClone(originalPkg)
         val uid = if (isStandalone) {
             AppSpaceEngine.getStandaloneCloneUserId(originalPkg)
         } else {
-            runCatching { sbn.user.hashCode() }.getOrDefault(AppSpaceEngine.getSavedSpaceUserId().coerceAtLeast(0))
+            sbnUid
         }
 
         // Remove the original notification so private content never leaks
@@ -189,26 +264,58 @@ class XtraSpaceNotificationListener : NotificationListenerService() {
         }
 
         /**
-         * Builds the crisp red circle with a white bell icon signaling a waiting notification.
+         * Builds the theme-matched circle bell badge that slowly pulses between the active theme's
+         * primary color and white to signal a waiting notification.
          */
         fun createRedBellBadgeView(context: Context, sizeDp: Int = 18): android.widget.FrameLayout {
             val d = context.resources.displayMetrics.density
             val sz = (sizeDp * d).toInt()
             val iconSz = ((sizeDp - 6) * d).toInt()
-            return android.widget.FrameLayout(context).apply {
-                layoutParams = android.widget.FrameLayout.LayoutParams(sz, sz, android.view.Gravity.TOP or android.view.Gravity.END)
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    shape = android.graphics.drawable.GradientDrawable.OVAL
-                    setColor(android.graphics.Color.parseColor("#E53935"))
-                    setStroke((1.5f * d).toInt().coerceAtLeast(1), android.graphics.Color.WHITE)
-                }
-                elevation = 4f * d
-                addView(android.widget.ImageView(context).apply {
-                    layoutParams = android.widget.FrameLayout.LayoutParams(iconSz, iconSz, android.view.Gravity.CENTER)
-                    setImageResource(R.drawable.ic_outline_notifications_active_24)
-                    setColorFilter(android.graphics.Color.WHITE)
-                })
+            val primaryColor = com.google.android.material.color.MaterialColors.getColor(
+                context,
+                androidx.appcompat.R.attr.colorPrimary,
+                android.graphics.Color.parseColor("#6B7AE8")
+            )
+            val whiteColor = android.graphics.Color.WHITE
+            val bgDrawable = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(primaryColor)
+                setStroke((1.5f * d).toInt().coerceAtLeast(1), whiteColor)
             }
+            val iconView = android.widget.ImageView(context).apply {
+                layoutParams = android.widget.FrameLayout.LayoutParams(iconSz, iconSz, android.view.Gravity.CENTER)
+                setImageResource(R.drawable.ic_outline_notifications_active_24)
+                setColorFilter(whiteColor)
+            }
+            val frame = android.widget.FrameLayout(context).apply {
+                layoutParams = android.widget.FrameLayout.LayoutParams(sz, sz, android.view.Gravity.TOP or android.view.Gravity.END)
+                background = bgDrawable
+                elevation = 4f * d
+                addView(iconView)
+            }
+            val evaluator = android.animation.ArgbEvaluator()
+            val pulse = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 1200L
+                repeatCount = android.animation.ValueAnimator.INFINITE
+                repeatMode = android.animation.ValueAnimator.REVERSE
+                addUpdateListener { anim ->
+                    val f = anim.animatedValue as Float
+                    val bg = evaluator.evaluate(f, primaryColor, whiteColor) as Int
+                    val fg = evaluator.evaluate(f, whiteColor, primaryColor) as Int
+                    bgDrawable.setColor(bg)
+                    iconView.setColorFilter(fg)
+                }
+            }
+            frame.tag = pulse
+            frame.addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: android.view.View) {
+                    if (v.visibility == android.view.View.VISIBLE && !pulse.isStarted) pulse.start()
+                }
+                override fun onViewDetachedFromWindow(v: android.view.View) {
+                    pulse.cancel()
+                }
+            })
+            return frame
         }
     }
 }

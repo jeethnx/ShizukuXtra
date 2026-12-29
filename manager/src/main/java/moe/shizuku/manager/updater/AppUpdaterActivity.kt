@@ -564,17 +564,29 @@ class AppUpdaterActivity : AppBarActivity() {
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { topMargin = dp(12) }
             }
-            if (cand.hasUpdate && !cand.downloadUrl.isNullOrBlank()) {
+            if (!cand.downloadUrl.isNullOrBlank()) {
                 btnRow.addView(MaterialButton(this).apply {
-                    text = "Audit and Install"
+                    text = if (cand.hasUpdate) "Audit & Install" else "Reinstall"
                     isAllCaps = false
                     cornerRadius = dp(999)
                     textSize = 12f
                     insetTop = 0; insetBottom = 0
-                    backgroundTintList = ColorStateList.valueOf(primaryColor)
-                    setTextColor(Color.WHITE)
+                    backgroundTintList = ColorStateList.valueOf(if (cand.hasUpdate) primaryColor else containerColor)
+                    setTextColor(if (cand.hasUpdate) Color.WHITE else onContainerColor)
                     layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(8) }
                     setOnClickListener { downloadAuditAndInstall(cand) }
+                })
+            } else {
+                btnRow.addView(MaterialButton(this).apply {
+                    text = "Open Release"
+                    isAllCaps = false
+                    cornerRadius = dp(999)
+                    textSize = 12f
+                    insetTop = 0; insetBottom = 0
+                    backgroundTintList = ColorStateList.valueOf(containerColor)
+                    setTextColor(onContainerColor)
+                    layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(8) }
+                    setOnClickListener { openSafeUrl(cand.sourceUrl) }
                 })
             }
             btnRow.addView(MaterialButton(this).apply {
@@ -663,6 +675,20 @@ class AppUpdaterActivity : AppBarActivity() {
                 val row = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) }
+                }
+                val canDirectInstall = !src.githubRepo.isNullOrBlank() || !src.packageName.isNullOrBlank()
+                if (canDirectInstall) {
+                    row.addView(MaterialButton(this).apply {
+                        text = "Install"
+                        isAllCaps = false
+                        cornerRadius = dp(999)
+                        textSize = 12f
+                        insetTop = 0; insetBottom = 0
+                        backgroundTintList = ColorStateList.valueOf(primaryColor)
+                        setTextColor(Color.WHITE)
+                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)).apply { marginEnd = dp(8) }
+                        setOnClickListener { resolveAndInstallSource(src) }
+                    })
                 }
                 row.addView(MaterialButton(this).apply {
                     text = "Open Repo"
@@ -798,6 +824,33 @@ class AppUpdaterActivity : AppBarActivity() {
                 textSize = 11f
                 setTextColor(primaryLight)
             })
+        }
+        if (hit.origin == "GitHub" && hit.title.contains('/')) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8) }
+            }
+            row.addView(MaterialButton(this).apply {
+                text = "Install Latest APK"
+                isAllCaps = false
+                cornerRadius = dp(999)
+                textSize = 11.5f
+                insetTop = 0; insetBottom = 0
+                backgroundTintList = ColorStateList.valueOf(primaryColor)
+                setTextColor(Color.WHITE)
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)).apply { marginEnd = dp(8) }
+                setOnClickListener { resolveAndInstallGitHubHit(hit) }
+            })
+            row.addView(MaterialButton(this, null, androidx.appcompat.R.attr.borderlessButtonStyle).apply {
+                text = "Open Repo"
+                isAllCaps = false
+                textSize = 11.5f
+                setOnClickListener { openSafeUrl(hit.url) }
+            })
+            col.addView(row)
         }
         card.setOnClickListener { openSafeUrl(hit.url) }
         card.addView(col)
@@ -1213,20 +1266,82 @@ class AppUpdaterActivity : AppBarActivity() {
             .show()
     }
 
+    private fun resolveAndInstallSource(src: AppSourceRegistry.AppSource) {
+        progressBar.visibility = View.VISIBLE
+        progressBar.isIndeterminate = true
+        statusLineTv.text = "Finding latest APK for ${src.name}…"
+        lifecycleScope.launch {
+            val cand = AppUpdaterEngine.resolveSourceForInstall(applicationContext, src)
+            if (cand == null || cand.downloadUrl.isNullOrBlank()) {
+                progressBar.visibility = View.GONE
+                refreshStatusSummary()
+                MaterialAlertDialogBuilder(this@AppUpdaterActivity)
+                    .setTitle(src.name)
+                    .setMessage("No direct APK release asset was found automatically. You can open the upstream page to download it manually.")
+                    .setPositiveButton("Open Repo") { _, _ -> openSafeUrl(src.url) }
+                    .setNegativeButton("Close", null)
+                    .show()
+                return@launch
+            }
+            downloadAuditAndInstall(cand)
+        }
+    }
+
+    private fun resolveAndInstallGitHubHit(hit: AppUpdaterEngine.DiscoveryHit) {
+        progressBar.visibility = View.VISIBLE
+        progressBar.isIndeterminate = true
+        statusLineTv.text = "Checking releases for ${hit.title}…"
+        lifecycleScope.launch {
+            val cand = AppUpdaterEngine.resolveGitHubRepoForInstall(applicationContext, hit.title, hit.title.substringAfter('/'))
+            if (cand == null || cand.downloadUrl.isNullOrBlank()) {
+                progressBar.visibility = View.GONE
+                refreshStatusSummary()
+                Toast.makeText(this@AppUpdaterActivity, "No APK release found — opening repository", Toast.LENGTH_SHORT).show()
+                openSafeUrl(hit.url)
+                return@launch
+            }
+            downloadAuditAndInstall(cand)
+        }
+    }
+
     private fun downloadAuditAndInstall(cand: AppUpdaterEngine.UpdateCandidate) {
         val dlUrl = cand.downloadUrl ?: return
         progressBar.visibility = View.VISIBLE
         progressBar.isIndeterminate = true
-        statusLineTv.text = "Downloading ${cand.appLabel}"
+        statusLineTv.text = "Downloading ${cand.appLabel}…"
         lifecycleScope.launch {
-            val (file, err) = AppUpdaterEngine.downloadApk(applicationContext, dlUrl, cand.packageName)
+            val (file, err) = AppUpdaterEngine.downloadApk(
+                context = applicationContext,
+                downloadUrl = dlUrl,
+                packageName = cand.packageName
+            ) { bytes, total ->
+                runOnUiThread {
+                    if (total > 0L) {
+                        progressBar.isIndeterminate = false
+                        progressBar.max = 100
+                        progressBar.progress = ((bytes * 100L) / total).toInt().coerceIn(0, 100)
+                        val mbDone = bytes / (1024f * 1024f)
+                        val mbTot = total / (1024f * 1024f)
+                        statusLineTv.text = String.format(Locale.US, "Downloading %s… %.1f / %.1f MB", cand.appLabel, mbDone, mbTot)
+                    } else {
+                        val mbDone = bytes / (1024f * 1024f)
+                        statusLineTv.text = String.format(Locale.US, "Downloading %s… %.1f MB", cand.appLabel, mbDone)
+                    }
+                }
+            }
             if (file == null) {
                 progressBar.visibility = View.GONE
                 refreshStatusSummary()
-                Toast.makeText(this@AppUpdaterActivity, err ?: "Download failed", Toast.LENGTH_LONG).show()
+                MaterialAlertDialogBuilder(this@AppUpdaterActivity)
+                    .setTitle("Download Failed")
+                    .setMessage(err ?: "Could not download APK from upstream source.")
+                    .setPositiveButton("Open Release Page") { _, _ -> openSafeUrl(cand.sourceUrl) }
+                    .setNegativeButton("Close", null)
+                    .show()
                 return@launch
             }
-            statusLineTv.text = "Auditing ${cand.appLabel}"
+            progressBar.isIndeterminate = true
+            statusLineTv.text = "Auditing ${cand.appLabel}…"
             val audit = AppUpdaterEngine.auditDownloadedApk(
                 context = applicationContext,
                 apkFile = file,
@@ -1256,14 +1371,44 @@ class AppUpdaterActivity : AppBarActivity() {
             .setMessage(body)
             .setNegativeButton("Discard") { _, _ -> runCatching { apkFile.delete() } }
 
-        if (audit.verdict != AppUpdaterEngine.AuditVerdict.BLOCKED) {
-            builder.setPositiveButton(
-                if (audit.verdict == AppUpdaterEngine.AuditVerdict.CAUTION) "Install Anyway" else "Install via Shizuku"
-            ) { _, _ ->
+        val canInstall = audit.verdict != AppUpdaterEngine.AuditVerdict.BLOCKED ||
+            (audit.certMismatch && !audit.blockedByDangerRepo)
+        if (canInstall) {
+            val installLabel = when {
+                audit.verdict == AppUpdaterEngine.AuditVerdict.VERIFIED_SAFE ->
+                    if (ShizukuShell.isAvailable()) "Install via Shizuku" else "Install APK"
+                else -> "Install Anyway"
+            }
+            builder.setPositiveButton(installLabel) { _, _ ->
+                progressBar.visibility = View.VISIBLE
+                progressBar.isIndeterminate = true
+                statusLineTv.text = "Installing $label…"
                 lifecycleScope.launch {
-                    val (ok, msg) = AppUpdaterEngine.installVerifiedApk(apkFile)
-                    Toast.makeText(this@AppUpdaterActivity, msg, Toast.LENGTH_LONG).show()
-                    if (ok) runUpdateCheck()
+                    val (ok, msg) = AppUpdaterEngine.installVerifiedApk(applicationContext, apkFile)
+                    progressBar.visibility = View.GONE
+                    refreshStatusSummary()
+                    if (ok) {
+                        Toast.makeText(this@AppUpdaterActivity, msg, Toast.LENGTH_LONG).show()
+                        if (currentTab == Tab.UPDATES) runUpdateCheck()
+                    } else {
+                        MaterialAlertDialogBuilder(this@AppUpdaterActivity)
+                            .setTitle("Install Failed")
+                            .setMessage(msg)
+                            .setPositiveButton("Android Installer") { _, _ ->
+                                val launched = moe.shizuku.manager.apk.ShizukuPackageInstaller.launchAndroidSystemInstaller(
+                                    this@AppUpdaterActivity,
+                                    apkFile
+                                )
+                                if (!launched) {
+                                    Toast.makeText(this@AppUpdaterActivity, "Could not open Android installer", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                            .setNeutralButton("Open Shizuku Installer") { _, _ ->
+                                startActivity(Intent(this@AppUpdaterActivity, moe.shizuku.manager.apk.ShizukuInstallerActivity::class.java))
+                            }
+                            .setNegativeButton("Close", null)
+                            .show()
+                    }
                 }
             }
         } else {

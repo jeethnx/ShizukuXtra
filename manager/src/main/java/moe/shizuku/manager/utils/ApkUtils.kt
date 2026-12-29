@@ -8,6 +8,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageInstaller
 import android.os.Build
 import android.util.Log
+import androidx.core.content.ContextCompat
 import com.reandroid.apk.AndroidFrameworks
 import com.reandroid.apk.ApkModule
 import com.reandroid.archive.ByteInputSource
@@ -38,7 +39,9 @@ val workDir by lazy {
 
 fun File.changePackageName(newPkgName: String, maybeCreateSigningKey: Boolean = false): File {
     Log.i(TAG, "Loading APK")
-    val module = ApkModule.loadApkFile(this)
+    val module = ApkModule.loadApkFile(this).apply {
+        setLoadDefaultFramework(false)
+    }
     val manifest = module.androidManifest
 
     Log.i(TAG, "Changing package name")
@@ -201,7 +204,7 @@ val installerReceiver =
                 else -> {
                     val isSuccess = (status == PackageInstaller.STATUS_SUCCESS)
                     callback?.invoke(isSuccess, msg)
-                    context.unregisterReceiver(this)
+                    runCatching { context.unregisterReceiver(this) }
                 }
             }
         }
@@ -218,7 +221,8 @@ private fun Context.createInstallerPendingIntent(
         IntentFilter().apply {
             addAction(installerAction)
         }
-    registerReceiver(installerReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+    runCatching { unregisterReceiver(installerReceiver) }
+    ContextCompat.registerReceiver(this, installerReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
 
     val callbackIntent =
         Intent(installerAction).apply {

@@ -105,6 +105,23 @@ class XtraSpaceBubbleService : Service() {
                     hideBubbleToArrow(immediate = true)
                     positionArrowWindow()
                 }
+                AppSpaceEngine.ACTION_OPEN_SESSIONS_CHANGED -> {
+                    if (AppSpaceEngine.getOpenSessions().isEmpty()) {
+                        stopSelf()
+                    } else if (isExpanded) {
+                        rebuildFanItems()
+                    }
+                }
+                Intent.ACTION_PACKAGE_REMOVED, Intent.ACTION_PACKAGE_FULLY_REMOVED -> {
+                    scope.launch {
+                        AppSpaceEngine.reconcileClonedPackages(applicationContext, AppSpaceEngine.getSavedSpaceUserId().takeIf { it > 0 })
+                        if (AppSpaceEngine.getOpenSessions().isEmpty()) {
+                            stopSelf()
+                        } else if (isExpanded) {
+                            rebuildFanItems()
+                        }
+                    }
+                }
             }
         }
     }
@@ -119,26 +136,38 @@ class XtraSpaceBubbleService : Service() {
         edgeFraction = AppSpaceEngine.getBubbleEdgeFraction()
         ensureChannel()
         startAsForeground()
+        if (AppSpaceEngine.getOpenSessions().isEmpty() || !Settings.canDrawOverlays(this)) {
+            stopSelf()
+            return
+        }
         ContextCompat.registerReceiver(
             this,
             settingsReceiver,
             IntentFilter().apply {
                 addAction(AppSpaceEngine.ACTION_PENDING_NOTIF_CHANGED)
                 addAction(AppSpaceEngine.ACTION_BUBBLE_SETTINGS_CHANGED)
+                addAction(AppSpaceEngine.ACTION_OPEN_SESSIONS_CHANGED)
             },
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
-        if (Settings.canDrawOverlays(this)) {
-            themePrimaryColor = resolveThemePrimaryColor()
-            uprightCatBitmap = createCenteredUprightCatBitmap(themePrimaryColor)
-            attachArrowAndBubble()
-        } else {
-            stopSelf()
-        }
+        ContextCompat.registerReceiver(
+            this,
+            packageRemovedReceiver,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_PACKAGE_REMOVED)
+                addAction(Intent.ACTION_PACKAGE_FULLY_REMOVED)
+                addDataScheme("package")
+            },
+            ContextCompat.RECEIVER_EXPORTED
+        )
+        themePrimaryColor = resolveThemePrimaryColor()
+        uprightCatBitmap = createCenteredUprightCatBitmap(themePrimaryColor)
+        attachArrowAndBubble()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
+        if (intent?.action == ACTION_STOP || AppSpaceEngine.getOpenSessions().isEmpty()) {
+            runCatching { startAsForeground() }
             stopSelf()
             return START_NOT_STICKY
         }
@@ -167,9 +196,23 @@ class XtraSpaceBubbleService : Service() {
         return START_STICKY
     }
 
+    private val packageRemovedReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            scope.launch {
+                AppSpaceEngine.reconcileClonedPackages(applicationContext, AppSpaceEngine.getSavedSpaceUserId().takeIf { it > 0 })
+                if (AppSpaceEngine.getOpenSessions().isEmpty()) {
+                    stopSelf()
+                } else if (isExpanded) {
+                    rebuildFanItems()
+                }
+            }
+        }
+    }
+
     override fun onDestroy() {
         mainHandler.removeCallbacks(autoTuckRunnable)
         runCatching { unregisterReceiver(settingsReceiver) }
+        runCatching { unregisterReceiver(packageRemovedReceiver) }
         detachViews()
         scope.cancel()
         super.onDestroy()
@@ -699,6 +742,10 @@ class XtraSpaceBubbleService : Service() {
         val fan = fanContainer ?: return
         fan.removeAllViews()
         val sessions = AppSpaceEngine.getOpenSessions()
+        if (sessions.isEmpty()) {
+            stopSelf()
+            return
+        }
         val circleSz = dp(CIRCLE_SIZE_DP)
         val iconSz = dp(ICON_ART_DP)
 
@@ -749,12 +796,20 @@ class XtraSpaceBubbleService : Service() {
                 }
                 contentDescription = session.label
             }
-            val baseDrawable = runCatching { packageManager.getApplicationIcon(session.packageName) }.getOrNull()
-            val cfg = ShortcutIconStudio.loadConfigForPackage(session.packageName)
-            val iconBmp = ShortcutIconStudio.renderCustomIcon(this, baseDrawable, cfg, 128)
+            val iconBmp = ShortcutIconStudio.loadCrispCloneDisplayBitmap(
+                context = this,
+                packageName = session.packageName,
+                sizePx = 192,
+                fallbackEyeColor = themePrimaryColor
+            )
             slot.addView(ImageView(this).apply {
                 layoutParams = FrameLayout.LayoutParams(iconSz, iconSz, Gravity.CENTER)
-                setImageBitmap(iconBmp)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                if (iconBmp != null) {
+                    setImageBitmap(iconBmp)
+                } else {
+                    setImageResource(R.drawable.ic_app_space_24)
+                }
             })
             if (AppSpaceEngine.hasPendingNotification(session.packageName)) {
                 slot.addView(XtraSpaceNotificationListener.createRedBellBadgeView(this, sizeDp = 16))
@@ -858,11 +913,14 @@ class XtraSpaceBubbleService : Service() {
 
         fun start(context: Context) {
             if (!Settings.canDrawOverlays(context)) return
+            if (AppSpaceEngine.getOpenSessions().isEmpty()) return
             val intent = Intent(context, XtraSpaceBubbleService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
             }
         }
 

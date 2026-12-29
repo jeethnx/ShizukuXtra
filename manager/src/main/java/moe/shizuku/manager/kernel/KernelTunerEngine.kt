@@ -171,8 +171,11 @@ object KernelTunerEngine {
             echo "slot=${d}(getprop ro.boot.slot_suffix 2>/dev/null)"
             echo "bootreason=${d}(getprop ro.boot.bootreason 2>/dev/null)"
             echo "hardware=${d}(getprop ro.hardware 2>/dev/null) / ${d}(getprop ro.board.platform 2>/dev/null)"
+            echo "hw_platform=${d}(getprop ro.boot.hardware.platform 2>/dev/null) · rev=${d}(getprop ro.boot.hardware.revision 2>/dev/null)"
+            echo "ddr_ufs=${d}(getprop ro.boot.hardware.ddr 2>/dev/null) / ${d}(getprop ro.boot.hardware.ufs 2>/dev/null)"
+            echo "avb_ver=${d}(getprop ro.boot.avb_version 2>/dev/null) · vpatch=${d}(getprop ro.vendor.build.security_patch 2>/dev/null)"
             echo "vboot=${d}(getprop ro.boot.verifiedbootstate 2>/dev/null) · vbmeta=${d}(getprop ro.boot.vbmeta.device_state 2>/dev/null)"
-            echo "page_size=${d}(getconf PAGESIZE 2>/dev/null || echo 4096)"
+            echo "page_size=${d}(getconf PAGESIZE 2>/dev/null || getprop ro.boot.hardware.cpu.pagesize 2>/dev/null || echo 4096)"
             echo "kmi=${d}(getprop ro.kernel.version 2>/dev/null)"
             echo "lsm=${d}(cat /sys/kernel/security/lsm 2>/dev/null)"
             echo "selinux_pv=${d}(cat /sys/fs/selinux/policyvers 2>/dev/null)"
@@ -263,7 +266,13 @@ object KernelTunerEngine {
             if [ -d /sys/kernel/dmabuf/buffers ]; then
               DMACNT=${d}(ls /sys/kernel/dmabuf/buffers 2>/dev/null | wc -l)
               DMASZ=${d}(awk '{s+=${d}1} END {printf "%.1f MB", s/1048576}' /sys/kernel/dmabuf/buffers/*/size 2>/dev/null)
-              echo "dmabuf=${d}DMACNT buffers (${d}DMASZ)"
+              if [ "${d}DMACNT" -gt 0 ] 2>/dev/null; then
+                echo "dmabuf=${d}DMACNT buffers (${d}DMASZ)"
+              fi
+            fi
+            if ! [ -r /sys/kernel/dmabuf/buffers ]; then
+              DMALINE=${d}(dumpsys meminfo 2>/dev/null | grep -E '^(DMA-BUF|ION|GPU|Kernel|ZRAM):' | head -n 4 | tr '\n' ' ')
+              [ -n "${d}DMALINE" ] && echo "meminfo_hw=${d}DMALINE"
             fi
             echo "---SOFTIRQS---"
             if [ -r /proc/softirqs ]; then
@@ -292,19 +301,25 @@ object KernelTunerEngine {
             echo "${p}GPU__"
             if [ -d /sys/class/kgsl/kgsl-3d0 ]; then
               echo "model=${d}(cat /sys/class/kgsl/kgsl-3d0/gpu_model 2>/dev/null)"
-              echo "clk=${d}(cat /sys/class/kgsl/kgsl-3d0/gpuclk 2>/dev/null)"
+              GCLK=${d}(cat /sys/class/kgsl/kgsl-3d0/gpuclk 2>/dev/null)
+              if [ -z "${d}GCLK" ]; then
+                GCLK_MHZ=${d}(cat /sys/class/kgsl/kgsl-3d0/clock_mhz 2>/dev/null)
+                [ -n "${d}GCLK_MHZ" ] && GCLK=${d}(( GCLK_MHZ * 1000000 ))
+              fi
+              echo "clk=${d}GCLK"
               echo "max_clk=${d}(cat /sys/class/kgsl/kgsl-3d0/max_gpuclk 2>/dev/null)"
               echo "busy=${d}(cat /sys/class/kgsl/kgsl-3d0/gpu_busy_percentage 2>/dev/null)"
               echo "temp=${d}(cat /sys/class/kgsl/kgsl-3d0/temp 2>/dev/null)"
               echo "pwrlevel=${d}(cat /sys/class/kgsl/kgsl-3d0/thermal_pwrlevel 2>/dev/null)"
             fi
-            for mg in /sys/class/misc/mali0/device /sys/devices/platform/*.gpu /sys/devices/platform/*.mali; do
+            for mg in /sys/class/misc/mali0/device /sys/devices/platform/*.gpu /sys/devices/platform/*.mali /sys/devices/platform/*.edgetpu /sys/devices/platform/*.gxp /sys/class/devfreq/*gpu* /sys/class/devfreq/*mali* /sys/class/devfreq/*gxp* /sys/class/devfreq/*edgetpu* /sys/class/devfreq/*tpu*; do
               if [ -d "${d}mg" ]; then
-                MC=${d}(cat "${d}mg/clock" 2>/dev/null || cat "${d}mg/devfreq/*/cur_freq" 2>/dev/null)
-                MU=${d}(cat "${d}mg/utilization" 2>/dev/null)
-                [ -n "${d}MC${d}MU" ] && echo "mali_path=${d}mg · clk=${d}MC · util=${d}MU"
+                MC=${d}(cat "${d}mg/clock" 2>/dev/null || cat "${d}mg/cur_freq" 2>/dev/null || cat "${d}mg/devfreq/*/cur_freq" 2>/dev/null)
+                MU=${d}(cat "${d}mg/utilization" 2>/dev/null || cat "${d}mg/governor" 2>/dev/null)
+                [ -n "${d}MC${d}MU" ] && echo "accel=$(basename "${d}mg") · clk=${d}MC · info=${d}MU"
               fi
-            done
+            done | head -n 8
+            dumpsys gpu 2>/dev/null | grep -iE 'vulkan|gles|driver|vendor|renderer' | head -n 4
             dumpsys SurfaceFlinger 2>/dev/null | grep -iE 'GLES:|Vulkan|EGL|refresh-rate|HWC' | head -n 6
             echo "${p}THERMAL__"
             for tz in /sys/class/thermal/thermal_zone*; do
@@ -443,6 +458,18 @@ object KernelTunerEngine {
             appendLine("Uptime      : $uptimeFmt · CPUs: ${bootKv["online_cpus"].orEmpty().ifBlank { "n/a" }}")
             appendLine("Load Avg    : ${bootKv["loadavg"].orEmpty().ifBlank { "n/a" }}")
             appendLine("Hardware    : ${bootKv["hardware"].orEmpty().ifBlank { "unknown" }}")
+            val hwPlat = bootKv["hw_platform"].orEmpty().trim()
+            if (hwPlat.isNotBlank() && hwPlat != "· rev=") {
+                appendLine("Platform/Rev: $hwPlat")
+            }
+            val ddrUfs = bootKv["ddr_ufs"].orEmpty().trim()
+            if (ddrUfs.isNotBlank() && ddrUfs != "/") {
+                appendLine("DDR / UFS   : $ddrUfs")
+            }
+            val avbVer = bootKv["avb_ver"].orEmpty().trim()
+            if (avbVer.isNotBlank() && avbVer != "· vpatch=") {
+                appendLine("AVB / VPatch: $avbVer")
+            }
             appendLine("Boot Slot   : ${bootKv["slot"].orEmpty().ifBlank { "non-A/B" }} · Reason: ${bootKv["bootreason"].orEmpty().ifBlank { "n/a" }}")
             appendLine("Boot ID     : ${bootKv["boot_id"].orEmpty().ifBlank { "n/a" }}")
             appendLine("VerifiedBoot: ${bootKv["vboot"].orEmpty().ifBlank { "unknown" }}")

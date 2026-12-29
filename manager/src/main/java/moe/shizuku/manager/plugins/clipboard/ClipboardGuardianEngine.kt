@@ -1,0 +1,503 @@
+package moe.shizuku.manager.plugins.clipboard
+
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.os.Build
+import android.os.PersistableBundle
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import android.view.inputmethod.InputMethodManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import moe.shizuku.manager.ShizukuSettings
+import moe.shizuku.manager.utils.ShizukuShell
+import org.json.JSONArray
+import org.json.JSONObject
+import java.security.KeyStore
+import java.util.Locale
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/**
+ * Native Shizuku Clipboard Guardian Engine:
+ * - Classifies copied text locally (OTPs, API keys/tokens, payment cards, crypto seeds, URLs)
+ * - Auto-wipes clipboard safely on a user-configured timer (with Android 13+ EXTRA_IS_SENSITIVE)
+ * - Locks background apps out of READ_CLIPBOARD via privileged Shizuku `cmd appops` while
+ *   automatically preserving enabled keyboards (IMEs) and Shizuku Xtra
+ * - Stores an optional Keystore AES-GCM encrypted Quick-Vault for non-sensitive recent clips
+ */
+object ClipboardGuardianEngine {
+
+    private const val PREF_PLUGIN_INSTALLED = "plugin_clipboard_guardian_installed"
+    private const val PREF_GUARDIAN_ENABLED = "clipboard_guardian_enabled"
+    private const val PREF_AUTO_WIPE_SEC = "clipboard_guardian_auto_wipe_sec"
+    private const val PREF_SENSITIVE_ONLY = "clipboard_guardian_sensitive_only"
+    private const val PREF_AUTO_SCRUB_URLS = "clipboard_guardian_auto_scrub_urls"
+    private const val PREF_VAULT_ENABLED = "clipboard_guardian_vault_enabled"
+    private const val PREF_VAULT_ENC_DATA = "clipboard_guardian_vault_enc"
+    private const val PREF_STAT_WIPED = "clipboard_guardian_stat_wiped"
+    private const val PREF_STAT_SECRETS = "clipboard_guardian_stat_secrets"
+    private const val PREF_STAT_SCRUBBED = "clipboard_guardian_stat_scrubbed"
+    private const val KEYSTORE_ALIAS = "shizuku_xtra_clipboard_vault_aes"
+
+    val WIPE_DELAY_OPTIONS: List<Pair<Int, String>> = listOf(
+        0 to "Off",
+        15 to "15s",
+        30 to "30s",
+        60 to "60s",
+        120 to "2m",
+        300 to "5m"
+    )
+
+    enum class ClipCategory(val label: String, val isSensitive: Boolean) {
+        OTP("OTP / 2FA", true),
+        SECRET("Secret / Token", true),
+        CARD("Payment Card", true),
+        CRYPTO("Crypto Key", true),
+        URL("Link", false),
+        TEXT("Text", false)
+    }
+
+    data class VaultEntry(
+        val id: Long,
+        val timestampMs: Long,
+        val text: String,
+        val category: ClipCategory
+    )
+
+    data class AppClipAccess(
+        val packageName: String,
+        val appLabel: String,
+        val mode: String, // "allow", "ignore", "deny", "default"
+        val isIme: Boolean
+    )
+
+    // Live transient countdown state shared between service and UI
+    @Volatile
+    var pendingWipeAtMs: Long = 0L
+
+    @Volatile
+    var pendingClipCategory: ClipCategory = ClipCategory.TEXT
+
+    fun isPluginInstalled(): Boolean {
+        val pref = ShizukuSettings.getPreferences()?.getBoolean(PREF_PLUGIN_INSTALLED, false) ?: false
+        return pref || ClipboardGuardianService.isRunning || isGuardianEnabled()
+    }
+
+    fun installPlugin() {
+        ShizukuSettings.getPreferences()?.edit()?.putBoolean(PREF_PLUGIN_INSTALLED, true)?.apply()
+    }
+
+    fun uninstallPlugin(context: Context) {
+        ClipboardGuardianService.stop(context)
+        ShizukuSettings.getPreferences()?.edit()?.putBoolean(PREF_PLUGIN_INSTALLED, false)?.apply()
+    }
+
+    fun isGuardianEnabled(): Boolean =
+        ShizukuSettings.getPreferences()?.getBoolean(PREF_GUARDIAN_ENABLED, false) ?: false
+
+    fun setGuardianEnabled(enabled: Boolean) {
+        if (enabled) installPlugin()
+        ShizukuSettings.getPreferences()?.edit()?.putBoolean(PREF_GUARDIAN_ENABLED, enabled)?.apply()
+    }
+
+    fun getAutoWipeSeconds(): Int =
+        ShizukuSettings.getPreferences()?.getInt(PREF_AUTO_WIPE_SEC, 30) ?: 30
+
+    fun setAutoWipeSeconds(seconds: Int) {
+        ShizukuSettings.getPreferences()?.edit()?.putInt(PREF_AUTO_WIPE_SEC, seconds)?.apply()
+    }
+
+    fun isSensitiveOnlyWipe(): Boolean =
+        ShizukuSettings.getPreferences()?.getBoolean(PREF_SENSITIVE_ONLY, false) ?: false
+
+    fun setSensitiveOnlyWipe(enabled: Boolean) {
+        ShizukuSettings.getPreferences()?.edit()?.putBoolean(PREF_SENSITIVE_ONLY, enabled)?.apply()
+    }
+
+    fun isAutoScrubUrls(): Boolean =
+        ShizukuSettings.getPreferences()?.getBoolean(PREF_AUTO_SCRUB_URLS, true) ?: true
+
+    fun setAutoScrubUrls(enabled: Boolean) {
+        ShizukuSettings.getPreferences()?.edit()?.putBoolean(PREF_AUTO_SCRUB_URLS, enabled)?.apply()
+    }
+
+    fun isVaultEnabled(): Boolean =
+        ShizukuSettings.getPreferences()?.getBoolean(PREF_VAULT_ENABLED, true) ?: true
+
+    fun setVaultEnabled(enabled: Boolean) {
+        ShizukuSettings.getPreferences()?.edit()?.putBoolean(PREF_VAULT_ENABLED, enabled)?.apply()
+    }
+
+    fun getWipedCount(): Int =
+        ShizukuSettings.getPreferences()?.getInt(PREF_STAT_WIPED, 0) ?: 0
+
+    fun getSecretsProtectedCount(): Int =
+        ShizukuSettings.getPreferences()?.getInt(PREF_STAT_SECRETS, 0) ?: 0
+
+    fun getUrlsScrubbedCount(): Int =
+        ShizukuSettings.getPreferences()?.getInt(PREF_STAT_SCRUBBED, 0) ?: 0
+
+    fun recordWipe(wasSensitive: Boolean) {
+        val prefs = ShizukuSettings.getPreferences() ?: return
+        prefs.edit()
+            .putInt(PREF_STAT_WIPED, getWipedCount() + 1)
+            .putInt(PREF_STAT_SECRETS, getSecretsProtectedCount() + if (wasSensitive) 1 else 0)
+            .apply()
+    }
+
+    fun recordUrlScrubbed() {
+        val prefs = ShizukuSettings.getPreferences() ?: return
+        prefs.edit().putInt(PREF_STAT_SCRUBBED, getUrlsScrubbedCount() + 1).apply()
+    }
+
+    /**
+     * Classifies copied text locally with zero network requests.
+     */
+    fun classifyClip(rawText: String, clipDescription: ClipDescription? = null): ClipCategory {
+        val text = rawText.trim()
+        if (text.isEmpty()) return ClipCategory.TEXT
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val isExplicitSensitive = clipDescription?.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE, false) == true
+            if (isExplicitSensitive) return ClipCategory.SECRET
+        }
+
+        // URL check first (so long query strings aren't confused with passwords)
+        if (Regex("""^https?://\S+$""", RegexOption.IGNORE_CASE).matches(text)) {
+            return ClipCategory.URL
+        }
+
+        // Payment card (13-19 digits with spaces/dashes passing Luhn check)
+        val digitsOnly = text.replace(Regex("[\\s-]"), "")
+        if (digitsOnly.length in 13..19 && digitsOnly.all { it.isDigit() } && passesLuhn(digitsOnly)) {
+            return ClipCategory.CARD
+        }
+
+        // OTP / 2FA codes (4 to 8 digits, optionally formatted like 123-456 or 123 456)
+        if (Regex("""^\d{4,8}$""").matches(text) || Regex("""^\d{3}[\s-]\d{3}$""").matches(text)) {
+            return ClipCategory.OTP
+        }
+
+        // Crypto addresses / seed phrases
+        if (Regex("""^0x[a-fA-F0-9]{40}$""").matches(text) ||
+            Regex("""^(bc1|[13])[a-zA-HJ-NP-Z0-9]{25,62}$""").matches(text)
+        ) {
+            return ClipCategory.CRYPTO
+        }
+        val words = text.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if ((words.size == 12 || words.size == 24) && words.all { Regex("^[a-z]{3,10}$").matches(it) }) {
+            return ClipCategory.CRYPTO
+        }
+
+        // API keys, JWTs, PEM blocks, Bearer tokens, high-entropy passwords
+        if (text.startsWith("-----BEGIN ", ignoreCase = true) ||
+            text.startsWith("eyJ") && text.count { it == '.' } == 2 ||
+            Regex("""^(sk|pk|rk|ghp|gho|ghu|ghs|glpat|xoxb|xoxp|AKIA|AIza)[A-Za-z0-9_\-]{12,}$""").matches(text) ||
+            text.startsWith("Bearer ", ignoreCase = true)
+        ) {
+            return ClipCategory.SECRET
+        }
+
+        // Strong password heuristic: no spaces, 10..64 chars, has >=3 character classes (upper, lower, digit, symbol)
+        if (!text.contains(' ') && !text.contains('\n') && text.length in 10..64) {
+            var classes = 0
+            if (text.any { it.isLowerCase() }) classes++
+            if (text.any { it.isUpperCase() }) classes++
+            if (text.any { it.isDigit() }) classes++
+            if (text.any { !it.isLetterOrDigit() }) classes++
+            if (classes >= 3 && !text.contains('/') && !text.contains('.')) {
+                return ClipCategory.SECRET
+            }
+        }
+
+        return ClipCategory.TEXT
+    }
+
+    private fun passesLuhn(digits: String): Boolean {
+        var sum = 0
+        var alt = false
+        for (i in digits.length - 1 downTo 0) {
+            var n = digits[i] - '0'
+            if (alt) {
+                n *= 2
+                if (n > 9) n -= 9
+            }
+            sum += n
+            alt = !alt
+        }
+        return sum % 10 == 0
+    }
+
+    fun maskPreview(raw: String, category: ClipCategory): String {
+        val clean = raw.replace('\n', ' ').trim()
+        if (!category.isSensitive) return clean.take(120)
+        return when {
+            clean.length <= 4 -> "••••"
+            clean.length <= 10 -> "${clean.take(2)}••••${clean.takeLast(1)}"
+            else -> "${clean.take(3)}••••••••${clean.takeLast(2)}"
+        }
+    }
+
+    /**
+     * Safely clears the system clipboard (uses API 28+ clearPrimaryClip plus silent empty fallback).
+     */
+    fun wipeClipboardNow(context: Context): Boolean {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return false
+        pendingWipeAtMs = 0L
+        val cleared = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                cm.clearPrimaryClip()
+            } else {
+                cm.setPrimaryClip(ClipData.newPlainText("", ""))
+            }
+            true
+        }.getOrDefault(false)
+        if (!cleared) {
+            runCatching {
+                val empty = ClipData.newPlainText("", "")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    empty.description.extras = PersistableBundle().apply {
+                        putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+                    }
+                }
+                cm.setPrimaryClip(empty)
+            }
+        }
+        return true
+    }
+
+    fun copyToClipboard(context: Context, text: String, markSensitive: Boolean = false) {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        val clip = ClipData.newPlainText("Shizuku Clipboard Guardian", text)
+        if (markSensitive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            clip.description.extras = PersistableBundle().apply {
+                putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+            }
+        }
+        cm.setPrimaryClip(clip)
+    }
+
+    // --- Privileged Shizuku READ_CLIPBOARD AppOps Lockdown ---
+
+    fun getEnabledImePackages(context: Context): Set<String> {
+        return runCatching {
+            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.enabledInputMethodList?.map { it.packageName }?.toSet().orEmpty()
+        }.getOrDefault(emptySet())
+    }
+
+    suspend fun loadUserAppsClipboardAccess(context: Context): List<AppClipAccess> = withContext(Dispatchers.IO) {
+        val pm = context.packageManager
+        val imes = getEnabledImePackages(context)
+
+        // Batch-fetch current READ_CLIPBOARD modes in a single fast Shizuku shell command!
+        val modeMap = mutableMapOf<String, String>()
+        if (ShizukuShell.isAvailable()) {
+            val res = ShizukuShell.exec("cmd appops query-op READ_CLIPBOARD ignore; echo '---DENY---'; cmd appops query-op READ_CLIPBOARD deny")
+            if (res.isSuccess) {
+                var inDeny = false
+                res.stdout.lineSequence().forEach { rawLine ->
+                    val line = rawLine.trim()
+                    if (line == "---DENY---") {
+                        inDeny = true
+                    } else if (line.isNotEmpty() && !line.contains(' ') && line.contains('.')) {
+                        modeMap[line] = if (inDeny) "deny" else "ignore"
+                    }
+                }
+            }
+        }
+
+        @Suppress("DEPRECATION")
+        val apps = runCatching { pm.getInstalledApplications(0) }.getOrDefault(emptyList())
+        apps.filter { (it.flags and ApplicationInfo.FLAG_SYSTEM) == 0 && it.packageName != context.packageName }
+            .map { ai ->
+                val label = runCatching { ai.loadLabel(pm).toString() }.getOrDefault(ai.packageName)
+                val mode = modeMap[ai.packageName] ?: "allow"
+                AppClipAccess(
+                    packageName = ai.packageName,
+                    appLabel = label,
+                    mode = mode,
+                    isIme = ai.packageName in imes
+                )
+            }
+            .sortedWith(
+                compareByDescending<AppClipAccess> { it.mode == "ignore" || it.mode == "deny" }
+                    .thenBy { it.appLabel.lowercase(Locale.ROOT) }
+            )
+    }
+
+    suspend fun setAppClipboardMode(packageName: String, block: Boolean): Pair<Boolean, String> =
+        withContext(Dispatchers.IO) {
+            if (!ShizukuShell.isAvailable()) {
+                return@withContext false to "Start Shizuku first to enforce READ_CLIPBOARD AppOps"
+            }
+            val mode = if (block) "ignore" else "allow"
+            val res = ShizukuShell.exec("cmd appops set $packageName READ_CLIPBOARD $mode")
+            if (res.isSuccess) {
+                true to if (block) "Blocked $packageName from reading clipboard" else "Allowed $packageName clipboard access"
+            } else {
+                false to (res.stderr.ifBlank { "AppOps command failed" })
+            }
+        }
+
+    suspend fun lockAllBackgroundUserApps(context: Context): Pair<Int, String> = withContext(Dispatchers.IO) {
+        if (!ShizukuShell.isAvailable()) {
+            return@withContext 0 to "Start Shizuku first to lock background apps"
+        }
+        val imes = getEnabledImePackages(context)
+        val pm = context.packageManager
+        @Suppress("DEPRECATION")
+        val targets = runCatching { pm.getInstalledApplications(0) }.getOrDefault(emptyList())
+            .filter { (it.flags and ApplicationInfo.FLAG_SYSTEM) == 0 }
+            .map { it.packageName }
+            .filter { it != context.packageName && it !in imes }
+
+        if (targets.isEmpty()) return@withContext 0 to "No non-keyboard user apps to lock"
+        val script = targets.joinToString("\n") { pkg -> "cmd appops set $pkg READ_CLIPBOARD ignore" }
+        val res = ShizukuShell.exec(script)
+        if (res.isSuccess) {
+            targets.size to "Locked ${targets.size} app(s) from reading clipboard (keyboards preserved)"
+        } else {
+            0 to (res.stderr.ifBlank { "Failed to lock apps" })
+        }
+    }
+
+    suspend fun restoreAllClipboardDefaults(context: Context): Pair<Int, String> = withContext(Dispatchers.IO) {
+        if (!ShizukuShell.isAvailable()) {
+            return@withContext 0 to "Start Shizuku first to restore clipboard defaults"
+        }
+        val pm = context.packageManager
+        @Suppress("DEPRECATION")
+        val targets = runCatching { pm.getInstalledApplications(0) }.getOrDefault(emptyList())
+            .filter { (it.flags and ApplicationInfo.FLAG_SYSTEM) == 0 }
+            .map { it.packageName }
+        if (targets.isEmpty()) return@withContext 0 to "No user apps found"
+        val script = targets.joinToString("\n") { pkg -> "cmd appops set $pkg READ_CLIPBOARD default" }
+        val res = ShizukuShell.exec(script)
+        if (res.isSuccess) {
+            targets.size to "Restored default clipboard access for ${targets.size} app(s)"
+        } else {
+            0 to (res.stderr.ifBlank { "Failed to restore defaults" })
+        }
+    }
+
+    // --- Keystore AES-GCM Encrypted Local Quick-Vault ---
+
+    private fun getOrCreateVaultKey(): SecretKey? = runCatching {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val existing = ks.getKey(KEYSTORE_ALIAS, null) as? SecretKey
+        if (existing != null) return@runCatching existing
+        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        val spec = KeyGenParameterSpec.Builder(
+            KEYSTORE_ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+        )
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .build()
+        gen.init(spec)
+        gen.generateKey()
+    }.getOrNull()
+
+    private fun encryptVaultJson(plain: String): String {
+        val key = getOrCreateVaultKey() ?: return "PLAIN:" + Base64.encodeToString(plain.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+        return runCatching {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, key)
+            val iv = cipher.iv
+            val enc = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
+            "GCM:" + Base64.encodeToString(iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(enc, Base64.NO_WRAP)
+        }.getOrElse {
+            "PLAIN:" + Base64.encodeToString(plain.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+        }
+    }
+
+    private fun decryptVaultJson(stored: String): String? {
+        if (stored.startsWith("PLAIN:")) {
+            return runCatching {
+                String(Base64.decode(stored.removePrefix("PLAIN:"), Base64.NO_WRAP), Charsets.UTF_8)
+            }.getOrNull()
+        }
+        if (stored.startsWith("GCM:")) {
+            val parts = stored.removePrefix("GCM:").split(":")
+            if (parts.size != 2) return null
+            val key = getOrCreateVaultKey() ?: return null
+            return runCatching {
+                val iv = Base64.decode(parts[0], Base64.NO_WRAP)
+                val data = Base64.decode(parts[1], Base64.NO_WRAP)
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
+                String(cipher.doFinal(data), Charsets.UTF_8)
+            }.getOrNull()
+        }
+        return null
+    }
+
+    fun getVaultEntries(): List<VaultEntry> {
+        val raw = ShizukuSettings.getPreferences()?.getString(PREF_VAULT_ENC_DATA, null) ?: return emptyList()
+        val jsonStr = decryptVaultJson(raw) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(jsonStr)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val cat = runCatching { ClipCategory.valueOf(o.optString("cat")) }.getOrDefault(ClipCategory.TEXT)
+                    add(
+                        VaultEntry(
+                            id = o.optLong("id"),
+                            timestampMs = o.optLong("ts"),
+                            text = o.optString("text"),
+                            category = cat
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveToVault(text: String, category: ClipCategory) {
+        if (!isVaultEnabled() || category.isSensitive) return
+        val trimmed = text.trim()
+        if (trimmed.isEmpty() || trimmed.length > 4000) return
+        val existing = getVaultEntries().filterNot { it.text == trimmed }
+        val entry = VaultEntry(
+            id = System.currentTimeMillis(),
+            timestampMs = System.currentTimeMillis(),
+            text = trimmed,
+            category = category
+        )
+        persistVault((listOf(entry) + existing).take(25))
+    }
+
+    fun deleteVaultEntry(id: Long) {
+        val updated = getVaultEntries().filterNot { it.id == id }
+        persistVault(updated)
+    }
+
+    fun clearVault() {
+        ShizukuSettings.getPreferences()?.edit()?.remove(PREF_VAULT_ENC_DATA)?.apply()
+    }
+
+    private fun persistVault(entries: List<VaultEntry>) {
+        val arr = JSONArray()
+        entries.forEach { e ->
+            arr.put(
+                JSONObject()
+                    .put("id", e.id)
+                    .put("ts", e.timestampMs)
+                    .put("text", e.text)
+                    .put("cat", e.category.name)
+            )
+        }
+        val enc = encryptVaultJson(arr.toString())
+        ShizukuSettings.getPreferences()?.edit()?.putString(PREF_VAULT_ENC_DATA, enc)?.apply()
+    }
+}

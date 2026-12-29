@@ -127,11 +127,12 @@ class CacheTranslatorActivity : AppBarActivity() {
             return
         }
         progress.visibility = View.VISIBLE
-        summaryText.text = "Scanning app cache directories via Shizuku…"
+        summaryText.text = "Scanning caches across the entire filesystem via Shizuku…"
         lifecycleScope.launch {
             allFiles = CacheTranslatorEngine.scanDeviceCaches()
             progress.visibility = View.GONE
-            summaryText.text = "Found ${allFiles.size} cached files · Tap any entry to translate (${formatOverride.label} mode)"
+            val roots = allFiles.map { it.appPackage }.distinct().size
+            summaryText.text = "Found ${allFiles.size} cached files across $roots apps/roots · Tap any entry to translate (${formatOverride.label} mode)"
             applyFilter()
         }
     }

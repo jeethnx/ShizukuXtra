@@ -47,18 +47,30 @@
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_vault_up"
                     style="?attr/materialButtonTonalStyle"
-                    android:layout_width="wrap_content"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="6dp"
-                    android:text="Up" />
+                    android:layout_weight="0.85"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:minWidth="0dp"
+                    android:paddingHorizontal="6dp"
+                    android:text="Up"
+                    android:textSize="12sp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_vault_refresh"
                     style="?attr/materialButtonOutlinedStyle"
-                    android:layout_width="wrap_content"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="6dp"
-                    android:text="Refresh" />
+                    android:layout_weight="1.1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:minWidth="0dp"
+                    android:paddingHorizontal="6dp"
+                    android:text="Refresh"
+                    android:textSize="12sp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_vault_mounts"
@@ -66,15 +78,26 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="6dp"
-                    android:layout_weight="1"
-                    android:text="Mounts" />
+                    android:layout_weight="1.1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:minWidth="0dp"
+                    android:paddingHorizontal="6dp"
+                    android:text="Mounts"
+                    android:textSize="12sp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_vault_goto"
                     style="?attr/materialButtonOutlinedStyle"
-                    android:layout_width="wrap_content"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:text="Path" />
+                    android:layout_weight="0.95"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:minWidth="0dp"
+                    android:paddingHorizontal="6dp"
+                    android:text="Path"
+                    android:textSize="12sp" />
             </LinearLayout>
 
             <LinearLayout

@@ -34,10 +34,10 @@ subprojects { subproject ->
 }
 
 def gitCommitCount = Integer.parseInt("git rev-list --count HEAD".execute([], project.rootDir).text.trim())
-def baseVersionName = "13.7.0"
+def baseVersionName = "13.7.4"
 def isBeta = project.hasProperty("beta")
 ext {
-    // Monotonic build number offset (Build 1367)
+    // Monotonic build number offset (Build 1370 on commit 1367)
     versionCode = gitCommitCount + 3
     versionName = "${baseVersionName}${if (isBeta) "-beta" else ""}-xtra"
 }

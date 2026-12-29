@@ -101,7 +101,26 @@ class WatchdogService : Service() {
         ShizukuStateMachine.addListener(stateListener)
     }
 
+    private fun enterForegroundCompat() {
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    NOTIFICATION_ID_WATCHDOG,
+                    buildNotification(),
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                )
+            } else {
+                startForeground(
+                    NOTIFICATION_ID_WATCHDOG,
+                    buildNotification()
+                )
+            }
+        }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Satisfy Android's startForegroundService() contract even if stopping immediately
+        enterForegroundCompat()
         if (intent?.action == "ACTION_STOP_SERVICE") {
             ShizukuSettings.setWatchdog(applicationContext, false)
             stopSelf()
@@ -111,18 +130,6 @@ class WatchdogService : Service() {
             DiagnosticsLogStore.record("Watchdog", "Blocked Watchdog start while Kill Switch is active")
             stopSelf()
             return START_NOT_STICKY
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                NOTIFICATION_ID_WATCHDOG,
-                buildNotification(),
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            )
-        } else {
-            startForeground(
-                NOTIFICATION_ID_WATCHDOG,
-                buildNotification()
-            )
         }
         return START_STICKY
     }

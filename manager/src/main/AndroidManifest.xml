@@ -467,22 +467,70 @@
             android:name=".apk.ApkToolkitActivity"
             android:label="@string/home_apk_toolkit_title" />
         <activity
+            android:name=".apk.ShizukuInstallerActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|density|uiMode"
+            android:exported="false"
+            android:icon="@drawable/ic_plugin_shizuku_installer"
+            android:label="Shizuku Installer" />
+        <activity
             android:name=".updater.AppUpdaterActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|density|uiMode"
             android:exported="false"
             android:label="@string/home_app_updater_title" />
         <activity-alias
             android:name=".updater.AppUpdaterInstallerAlias"
             android:enabled="false"
             android:exported="true"
-            android:label="Install with Shizuku Xtra Auditor"
-            android:targetActivity=".updater.AppUpdaterActivity">
+            android:icon="@drawable/ic_plugin_shizuku_installer"
+            android:label="Shizuku Installer"
+            android:targetActivity=".apk.ShizukuInstallerActivity">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
+                <action android:name="android.intent.action.INSTALL_PACKAGE" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="content" android:mimeType="application/vnd.android.package-archive" />
                 <data android:scheme="file" android:mimeType="application/vnd.android.package-archive" />
             </intent-filter>
         </activity-alias>
+        <activity
+            android:name=".plugins.linkinterceptor.LinkInterceptorActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|density|uiMode"
+            android:exported="false"
+            android:icon="@drawable/ic_plugin_link_interceptor"
+            android:label="Link Interceptor" />
+        <activity
+            android:name=".plugins.linkinterceptor.LinkInterceptorTrampolineActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.App.DialogHost" />
+        <activity-alias
+            android:name=".plugins.linkinterceptor.LinkInterceptorAlias"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/ic_plugin_link_interceptor"
+            android:label="Shizuku Link Interceptor"
+            android:targetActivity=".plugins.linkinterceptor.LinkInterceptorTrampolineActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity-alias>
+        <activity
+            android:name=".plugins.clipboard.ClipboardGuardianActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|density|uiMode"
+            android:exported="false"
+            android:icon="@drawable/ic_plugin_clipboard_guardian"
+            android:label="Clipboard Guardian" />
         <activity
             android:name=".activitymonitor.AppActivityMonitorActivity"
             android:label="@string/home_activity_monitor_title" />
@@ -690,6 +738,15 @@
                     The watchdog service would ensure the API is always available for the apps to use.
                     The watchdog service uses minimal resources and battery. There is no constant polling; it only reacts when the API service stops unexpectedly.
                     The watchdog service is opt-in and toggleable via settings, so users can choose to disable it at any time if not desired." />
+        </service>
+
+        <service
+            android:name=".plugins.clipboard.ClipboardGuardianService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-enabled clipboard privacy guard that auto-wipes copied OTPs, passwords, and tokens after a configured timer and scrubs tracking links on copy." />
         </service>
 
         <service

@@ -64,24 +64,20 @@ object CacheTranslatorEngine {
         if (!ShizukuShell.isAvailable()) return@withContext emptyList()
         val isRoot = ShizukuShell.isRoot()
         val d = "$"
+
         val rootScan = if (isRoot) {
             """
-            find /data/data/*/cache /data/data/*/shared_prefs /data/system/package_cache -maxdepth 2 -type f -size +0c 2>/dev/null | head -n 140 | while IFS= read -r f; do
+            find /data/data/*/cache /data/data/*/code_cache /data/data/*/shared_prefs /data/user_de/0/*/cache /data/system/package_cache /data/system/dropbox /data/system/users/0 /data/cache /cache /data/misc -maxdepth 4 -type f -size +0c 2>/dev/null | head -n 300 | while IFS= read -r f; do
               sz=${d}(wc -c < "${d}f" 2>/dev/null || echo 0)
               echo "${d}sz|${d}f"
             done
             """.trimIndent()
         } else {
-            ""
-        }
-
-        val script = """
-            for base in /sdcard/Android/data/*/cache /sdcard/Android/data/*/files /sdcard/Android/media/* /data/local/tmp /data/anr /data/tombstones; do
-              [ -d "${d}base" ] || continue
-              case "${d}base" in
-                */.shizuku_*) continue ;;
-              esac
-              find "${d}base" -maxdepth 3 -type f -size +0c 2>/dev/null | head -n 45 | while IFS= read -r f; do
+            // Even as ADB shell (UID 2000), probe readable system/vendor/tmp/cache partitions across the filesystem
+            """
+            for sysdir in /data/local/tmp /data/anr /data/tombstones /data/cache /cache /data/system/package_cache /data/system/dropbox /data/misc /data/vendor /proc/fs /sys/fs; do
+              [ -d "${d}sysdir" ] || continue
+              find "${d}sysdir" -maxdepth 3 -type f -size +0c 2>/dev/null | head -n 60 | while IFS= read -r f; do
                 [ -r "${d}f" ] || continue
                 case "${d}f" in
                   */.shizuku_*/*) continue ;;
@@ -89,32 +85,83 @@ object CacheTranslatorEngine {
                 sz=${d}(wc -c < "${d}f" 2>/dev/null || echo 0)
                 echo "${d}sz|${d}f"
               done
-            done | head -n 220
+            done
+            """.trimIndent()
+        }
+
+        // Full-filesystem cache search across storage, Android/data, Android/media, Android/obb,
+        // hidden thumbnail/cache dirs, and any directory named *cache* across shared storage
+        val script = """
+            # 1. Discover ALL cache/code_cache/temp/.thumbnails directories across the entire shared storage tree
+            STORAGE_ROOT="/storage/emulated/0"
+            [ -d "${d}STORAGE_ROOT" ] || STORAGE_ROOT="/sdcard"
+            find "${d}STORAGE_ROOT" -maxdepth 5 -type d \( -iname '*cache*' -o -iname '.thumbnails' -o -iname '*temp*' -o -iname 'tmp' -o -iname 'logs' \) 2>/dev/null | head -n 180 | while IFS= read -r dir; do
+              find "${d}dir" -maxdepth 3 -type f -size +0c 2>/dev/null | head -n 20 | while IFS= read -r f; do
+                [ -r "${d}f" ] || continue
+                sz=${d}(wc -c < "${d}f" 2>/dev/null || echo 0)
+                echo "${d}sz|${d}f"
+              done
+            done | head -n 260
+
+            # 2. Scan Android/data, Android/media, Android/obb across both /storage/emulated/0 and /data/media/0
+            for base in /storage/emulated/0/Android/data/*/cache /storage/emulated/0/Android/data/*/files /storage/emulated/0/Android/media/* /storage/emulated/0/Android/obb/* /data/media/0/Android/data/*/cache /data/media/0/Android/data/*/files; do
+              [ -d "${d}base" ] || continue
+              case "${d}base" in
+                */.shizuku_*) continue ;;
+              esac
+              find "${d}base" -maxdepth 4 -type f -size +0c 2>/dev/null | head -n 30 | while IFS= read -r f; do
+                [ -r "${d}f" ] || continue
+                case "${d}f" in
+                  */.shizuku_*/*) continue ;;
+                esac
+                sz=${d}(wc -c < "${d}f" 2>/dev/null || echo 0)
+                echo "${d}sz|${d}f"
+              done
+            done | head -n 260
+
+            # 3. Also catch loose cache/db/pb/xml/log/bin artifacts across shared storage & /storage external volumes
+            for vol in /storage/*; do
+              [ -d "${d}vol" ] || continue
+              case "${d}vol" in
+                /storage/self|/storage/emulated) continue ;;
+              esac
+              find "${d}vol" -maxdepth 4 -type f \( -iname '*.cache' -o -iname '*.db' -o -iname '*.sqlite*' -o -iname '*.pb' -o -iname '*.abx' -o -iname '*.tmp' -o -iname '*.log' \) -size +0c 2>/dev/null | head -n 60 | while IFS= read -r f; do
+                [ -r "${d}f" ] || continue
+                sz=${d}(wc -c < "${d}f" 2>/dev/null || echo 0)
+                echo "${d}sz|${d}f"
+              done
+            done
+
             $rootScan
         """.trimIndent()
 
-        val out = ShizukuShell.exec(script, timeoutMs = 25_000L).stdout
+        val out = ShizukuShell.exec(script, timeoutMs = 35_000L).stdout
         val list = ArrayList<CacheFileEntry>()
         val seen = HashSet<String>()
         out.lineSequence().forEach { line ->
             val sep = line.indexOf('|')
             if (sep <= 0) return@forEach
             val sz = line.substring(0, sep).trim().toLongOrNull() ?: 0L
-            val path = line.substring(sep + 1).trim()
-            if (path.isEmpty() || !seen.add(path)) return@forEach
-            val name = path.substringAfterLast('/')
-            val pkg = extractPackageFromPath(path)
+            val rawPath = line.substring(sep + 1).trim()
+            if (rawPath.isEmpty()) return@forEach
+            // Deduplicate /sdcard, /storage/emulated/0, and /data/media/0 aliases
+            val canonical = rawPath
+                .replaceFirst("/data/media/0/", "/storage/emulated/0/")
+                .replaceFirst("/sdcard/", "/storage/emulated/0/")
+            if (!seen.add(canonical)) return@forEach
+            val name = rawPath.substringAfterLast('/')
+            val pkg = extractPackageFromPath(canonical)
             list.add(
                 CacheFileEntry(
-                    path = path,
+                    path = rawPath,
                     name = name,
                     appPackage = pkg,
                     sizeBytes = sz,
-                    hintFormat = guessHintFromName(name, path)
+                    hintFormat = guessHintFromName(name, canonical)
                 )
             )
         }
-        DiagnosticsLogStore.record("CacheTranslator", "Scanned ${list.size} cache files")
+        DiagnosticsLogStore.record("CacheTranslator", "Full-FS scan found ${list.size} cache files")
         list.sortedWith(compareBy<CacheFileEntry> { it.appPackage }.thenByDescending { it.sizeBytes })
     }
 

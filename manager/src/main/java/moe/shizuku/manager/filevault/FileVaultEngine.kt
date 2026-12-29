@@ -92,6 +92,29 @@ object FileVaultEngine {
             }
         }
 
+        // Fallback discovery via ls -1a so any directory whose stat/lstat returns '?'
+        // or Permission denied still appears with its real directory name.
+        val resNames = ShizukuShell.exec("ls -1a $q 2>/dev/null", timeoutMs = 10_000L)
+        if (resNames.isSuccess && resNames.stdout.isNotBlank()) {
+            resNames.stdout.lineSequence().forEach { line ->
+                val name = line.trim()
+                if (name.isEmpty() || name == "." || name == ".." || entriesByName.containsKey(name)) return@forEach
+                val full = if (normalized == "/") "/$name" else "$normalized/$name"
+                entriesByName[name] = VaultFileEntry(
+                    name = name,
+                    fullPath = full,
+                    isDirectory = true,
+                    isSymlink = false,
+                    permissions = "protected",
+                    owner = "restricted",
+                    selinuxContext = "SELinux protected",
+                    sizeBytes = 0L,
+                    modified = "Protected",
+                    isRestricted = true
+                )
+            }
+        }
+
         // Include restricted entries discovered from stderr so the map shows everything present
         deniedNames.forEach { name ->
             if (!entriesByName.containsKey(name)) {
@@ -101,11 +124,11 @@ object FileVaultEngine {
                     fullPath = full,
                     isDirectory = true,
                     isSymlink = false,
-                    permissions = "??????????",
+                    permissions = "protected",
                     owner = "restricted",
                     selinuxContext = "SELinux denied",
                     sizeBytes = 0L,
-                    modified = "",
+                    modified = "Protected",
                     isRestricted = true
                 )
             }
@@ -134,40 +157,50 @@ object FileVaultEngine {
         val tokens = line.split(Regex("\\s+"))
         if (tokens.size < (if (hasSelinux) 8 else 7)) return null
 
-        val perms = tokens[0]
-        val owner = "${tokens.getOrNull(2).orEmpty()}:${tokens.getOrNull(3).orEmpty()}"
+        val perms = if (tokens[0].contains('?')) "protected" else tokens[0]
+        val isRestrictedLine = tokens[0].contains('?')
+        val rawOwner = tokens.getOrNull(2).orEmpty()
+        val rawGroup = tokens.getOrNull(3).orEmpty()
+        val owner = if (rawOwner == "?" || rawGroup == "?") "restricted" else "$rawOwner:$rawGroup"
         var idx = 4
         var seContext = ""
         if (hasSelinux) {
             val candidate = tokens.getOrNull(idx).orEmpty()
             if (candidate.contains(':') || candidate == "?") {
-                seContext = candidate
+                seContext = if (candidate == "?") "SELinux protected" else candidate
                 idx++
             } else {
                 return null
             }
         }
 
-        // Handle block/char device major, minor (e.g. "1," "3") vs file size
+        // Handle block/char device major, minor (e.g. "1," "3") vs file size vs toybox '?'
         var size = 0L
         if (idx < tokens.size && tokens[idx].endsWith(",")) {
             idx += 2
         } else if (idx < tokens.size) {
-            size = tokens[idx].toLongOrNull() ?: 0L
+            size = if (tokens[idx] == "?") 0L else (tokens[idx].toLongOrNull() ?: 0L)
             idx++
         }
 
-        // Date + Time (usually 2 tokens: YYYY-MM-DD HH:MM)
-        if (idx + 2 >= tokens.size) return null
-        val mod = "${tokens[idx]} ${tokens[idx + 1]}"
-        idx += 2
-
-        // Reconstruct filename preserving spaces by finding date+time in original line
-        val modPos = line.indexOf(mod)
-        val rawName = if (modPos >= 0) {
-            line.substring(modPos + mod.length).trimStart()
+        // Date + Time (usually 2 tokens: YYYY-MM-DD HH:MM, or single '?' on restricted toybox nodes)
+        val mod: String
+        val rawName: String
+        if (idx < tokens.size && tokens[idx] == "?") {
+            mod = "Protected"
+            idx++
+            if (idx >= tokens.size) return null
+            rawName = tokens.subList(idx, tokens.size).joinToString(" ")
         } else {
-            tokens.subList(idx, tokens.size).joinToString(" ")
+            if (idx + 2 >= tokens.size) return null
+            mod = "${tokens[idx]} ${tokens[idx + 1]}"
+            idx += 2
+            val modPos = line.indexOf(mod)
+            rawName = if (modPos >= 0) {
+                line.substring(modPos + mod.length).trimStart()
+            } else {
+                tokens.subList(idx, tokens.size).joinToString(" ")
+            }
         }
         if (rawName.isBlank()) return null
 
@@ -175,7 +208,8 @@ object FileVaultEngine {
         val target: String
         if (first == 'l' && rawName.contains(" -> ")) {
             cleanName = rawName.substringBefore(" -> ")
-            target = rawName.substringAfter(" -> ")
+            val rawTarget = rawName.substringAfter(" -> ").trim()
+            target = if (rawTarget == "?") "restricted" else rawTarget
         } else {
             cleanName = rawName
             target = ""
@@ -191,7 +225,8 @@ object FileVaultEngine {
             owner = owner,
             selinuxContext = seContext,
             sizeBytes = size,
-            modified = mod
+            modified = mod,
+            isRestricted = isRestrictedLine
         )
     }
 
@@ -252,7 +287,12 @@ object FileVaultEngine {
             head -c 24576 $q 2>&1 | tr '\0' '·'
         """.trimIndent()
         val res = ShizukuShell.exec(cmd, timeoutMs = 12_000L)
-        res.stdout.ifBlank { res.stderr.ifBlank { "(empty file)" } }
+        val out = res.stdout.ifBlank { res.stderr }.trim()
+        if (out.isBlank() || (out.contains("Permission denied", true) && out.lines().size <= 4)) {
+            "$path\n────────────────────────────────\nProtected by Android SELinux or uid 0 (Root required to inspect contents)."
+        } else {
+            out
+        }
     }
 
     suspend fun exportToDownloads(sourcePath: String): Pair<Boolean, String> = withContext(Dispatchers.IO) {

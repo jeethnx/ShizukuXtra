@@ -316,6 +316,52 @@
                                     android:layout_height="wrap_content" />
                             </LinearLayout>
 
+                            <!-- Floating Bubble Edge selector (moved from System Settings into XtraSpace) -->
+                            <LinearLayout
+                                android:id="@+id/space_bubble_edge_row"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:background="?attr/selectableItemBackground"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal"
+                                android:paddingVertical="4dp">
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginEnd="12dp"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:text="Floating bubble edge"
+                                        android:textColor="?android:textColorPrimary"
+                                        android:textSize="13sp" />
+
+                                    <TextView
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="1dp"
+                                        android:text="Choose left, right, or bottom edge for the floating arrow"
+                                        android:textColor="?android:textColorSecondary"
+                                        android:textSize="11sp" />
+                                </LinearLayout>
+
+                                <TextView
+                                    android:id="@+id/space_bubble_edge_value"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="Right edge"
+                                    android:textColor="?colorPrimary"
+                                    android:textSize="12sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+
                             <!-- Decoy PIN toggle -->
                             <LinearLayout
                                 android:id="@+id/space_decoy_row"

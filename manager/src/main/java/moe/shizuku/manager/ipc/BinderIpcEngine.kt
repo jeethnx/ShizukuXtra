@@ -167,14 +167,15 @@ object BinderIpcEngine {
     private suspend fun loadActiveBoundServices(): List<ActiveBoundService> {
         if (!ShizukuShell.isAvailable()) return emptyList()
         val out = ShizukuShell.exec(
-            "dumpsys activity services 2>/dev/null | grep -E '(\\* ServiceRecord\\{|app=ProcessRecord\\{|isForeground=|Connections:|ConnectionRecord\\{)' | head -n 500",
-            timeoutMs = 10_000L
+            "dumpsys activity services 2>/dev/null | grep -E '(\\* ServiceRecord\\{|app=ProcessRecord\\{|processName=|isForeground=|intent=|createTime=|ConnectionRecord\\{)' | head -n 3500",
+            timeoutMs = 15_000L
         ).stdout
 
         val list = ArrayList<ActiveBoundService>()
         var curComp: String? = null
         var curPkg = ""
         var curPid = "-"
+        var curProc = ""
         var curFg = false
         var curClients = 0
         val clientNotes = mutableListOf<String>()
@@ -182,7 +183,7 @@ object BinderIpcEngine {
         fun flush() {
             val comp = curComp ?: return
             val detail = buildString {
-                append("PID $curPid")
+                if (curPid != "-") append("PID $curPid") else if (curProc.isNotBlank()) append(curProc) else append("Idle/Cached")
                 if (curFg) append(" · FOREGROUND")
                 append(" · $curClients bound client(s)")
                 if (clientNotes.isNotEmpty()) {
@@ -193,6 +194,7 @@ object BinderIpcEngine {
             curComp = null
             curPkg = ""
             curPid = "-"
+            curProc = ""
             curFg = false
             curClients = 0
             clientNotes.clear()
@@ -213,6 +215,9 @@ object BinderIpcEngine {
                 }
                 line.startsWith("app=ProcessRecord{") -> {
                     curPid = pidRegex.find(line)?.groupValues?.get(1) ?: "-"
+                }
+                line.startsWith("processName=") -> {
+                    curProc = line.substringAfter("processName=").trim()
                 }
                 line.startsWith("isForeground=") -> {
                     curFg = line.contains("isForeground=true")
@@ -236,8 +241,80 @@ object BinderIpcEngine {
     suspend fun dumpBinderService(serviceName: String): String = withContext(Dispatchers.IO) {
         val safe = serviceName.replace(Regex("[^A-Za-z0-9_./:-]"), "")
         if (safe.isEmpty()) return@withContext "Invalid service name"
-        val res = ShizukuShell.exec("dumpsys ${ShizukuShell.shellQuote(safe)} 2>&1 | head -n 140", timeoutMs = 15_000L)
-        res.combined.ifBlank { "(Service '$safe' returned empty output)" }
+        val q = ShizukuShell.shellQuote(safe)
+
+        // 1. Primary live dumpsys query
+        val res = ShizukuShell.exec("dumpsys -t 6 $q 2>&1 | head -n 160", timeoutMs = 12_000L)
+        val rawDump = res.combined.trim()
+        val dumpFailed = rawDump.isBlank() ||
+            rawDump.contains("Can't find service:", ignoreCase = true) ||
+            rawDump.contains("Permission Denial", ignoreCase = true) ||
+            rawDump.contains("Failed to dump", ignoreCase = true) ||
+            rawDump.lines().size <= 1
+
+        if (!dumpFailed) {
+            return@withContext rawDump
+        }
+
+        // 2. Rich multi-layer fallback for HAL/Vendor AIDL services, restricted OEM services, and empty dumpsys targets
+        val shortToken = safe
+            .substringBefore('/')
+            .substringAfterLast('.')
+            .replace(Regex("^I(?=[A-Z])"), "")
+            .replace(Regex("[^A-Za-z0-9_-]"), "")
+            .ifBlank { safe.substringBefore('/').take(24) }
+        val qTok = ShizukuShell.shellQuote(shortToken)
+        val shortService = safe.substringBefore('/')
+        val qShort = ShizukuShell.shellQuote(shortService)
+
+        val fallbackScript = """
+            echo "=== Service Registration & Presence ==="
+            service check $q 2>&1
+            service list 2>/dev/null | grep -i -F $q | head -n 6
+            echo ""
+            echo "=== Shell Command Interface (cmd) ==="
+            CMD_OUT=${'$'}(cmd $q help 2>&1 | head -n 25)
+            if [ -n "${'$'}CMD_OUT" ] && ! echo "${'$'}CMD_OUT" | grep -qi "Can't find service"; then
+              echo "${'$'}CMD_OUT"
+            else
+              echo "(No interactive shell 'cmd' commands exposed)"
+            fi
+            echo ""
+            echo "=== HAL / Vendor Registry (lshal) ==="
+            HAL_OUT=${'$'}(lshal --neat 2>/dev/null | grep -i -E $qTok | head -n 12)
+            if [ -n "${'$'}HAL_OUT" ]; then
+              echo "${'$'}HAL_OUT"
+            else
+              echo "(Not registered in legacy HIDL lshal; AIDL Binder service)"
+            fi
+            echo ""
+            echo "=== Hosting Process / Daemon ==="
+            PS_OUT=${'$'}(ps -A -o PID,UID,NAME,ARGS 2>/dev/null | grep -i -E $qTok | grep -v grep | head -n 10)
+            if [ -n "${'$'}PS_OUT" ]; then
+              echo "${'$'}PS_OUT"
+            else
+              echo "(Hosted inside system_server or vendor HAL daemon)"
+            fi
+            echo ""
+            echo "=== Recent Binder Call Stats ==="
+            BCS_OUT=${'$'}(dumpsys binder_calls_stats 2>/dev/null | grep -i -E $qTok | head -n 12)
+            if [ -n "${'$'}BCS_OUT" ]; then
+              echo "${'$'}BCS_OUT"
+            else
+              echo "(No sampled Binder calls recorded since boot)"
+            fi
+            echo ""
+            echo "=== Secondary dumpsys Probe ==="
+            if [ $qShort != $q ]; then
+              dumpsys -t 4 $qShort 2>&1 | head -n 35
+            fi
+            if [ -n ${ShizukuShell.shellQuote(rawDump)} ]; then
+              echo "Raw dumpsys note: ${rawDump.replace("\"", "'").take(180)}"
+            fi
+        """.trimIndent()
+
+        val fb = ShizukuShell.exec(fallbackScript, timeoutMs = 15_000L).combined.trim()
+        fb.ifBlank { "Service '$safe' is registered in ServiceManager but restricts direct dumpsys output on this build." }
     }
 
     /**
@@ -282,16 +359,20 @@ object BinderIpcEngine {
     suspend fun inspectBinderDiagnostics(): String = withContext(Dispatchers.IO) {
         val out = ShizukuShell.exec(
             """
-            echo "=== /dev/binderfs Nodes ==="
-            ls -la /dev/binder* /dev/hwbinder /dev/vndbinder /dev/binderfs 2>/dev/null | head -n 25
+            echo "=== Binder Service Registry Summary ==="
+            echo "Registered Binder services: ${'$'}(service list 2>/dev/null | grep -c ':')"
+            echo "Active dumpsys targets: ${'$'}(dumpsys -l 2>/dev/null | wc -l)"
+            echo ""
+            echo "=== /dev/binderfs Nodes & Logs ==="
+            ls -la /dev/binder* /dev/hwbinder /dev/vndbinder /dev/binderfs /dev/binderfs/binder_logs 2>/dev/null | head -n 30
             echo ""
             echo "=== Binder Calls Stats (Top Callers) ==="
-            dumpsys binder_calls_stats --no-sampling 2>/dev/null | head -n 45 || dumpsys binder_calls_stats 2>/dev/null | head -n 45
+            dumpsys binder_calls_stats 2>/dev/null | head -n 45
             echo ""
-            echo "=== Top Binder Proxy Counts ==="
-            dumpsys activity processes 2>/dev/null | grep -E 'Binder Proxy|proxy count' | head -n 20
+            echo "=== Top Binder Proxy Counts & Threads ==="
+            dumpsys activity processes 2>/dev/null | grep -iE 'Binder Proxy|proxy count|MAX_BINDER' | head -n 25
             """.trimIndent(),
-            timeoutMs = 10_000L
+            timeoutMs = 12_000L
         ).combined.trim()
         DiagnosticsLogStore.record(TAG, "Inspected Binder kernel and transaction diagnostics")
         out.ifBlank { "No binder diagnostics returned." }

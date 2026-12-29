@@ -74,6 +74,7 @@ object ShortcutIconStudio {
 
     private const val PREF_STUDIO_CONFIG = "app_space_icon_studio_config"
     private const val PREF_STUDIO_PER_APP_PREFIX = "app_space_icon_cfg_"
+    private const val PREF_STUDIO_OVERRIDE_PREFIX = "app_space_icon_override_"
     private const val CUSTOM_NATIVE_ICON_FILE = "custom_native_app_icon.png"
 
     enum class BadgeType(val label: String) {
@@ -89,6 +90,12 @@ object ShortcutIconStudio {
         BOLT("Bolt"),
         LEAF("Leaf"),
         SPARKLE("Sparkle"),
+        PAW("Paw"),
+        CROWN("Crown"),
+        MOON("Moon"),
+        GHOST("Ghost"),
+        SHIELD("Shield"),
+        FLAME("Flame"),
         PLAIN("None")
     }
 
@@ -295,6 +302,99 @@ object ShortcutIconStudio {
             ),
             sizePx = sizePx
         )
+    }
+
+    fun loadBakedCustomIconFromApk(context: Context, packageName: String): Bitmap? = runCatching {
+        val ai = context.packageManager.getApplicationInfo(packageName, 0)
+        val apkPath = ai.sourceDir ?: return@runCatching null
+        java.util.zip.ZipFile(apkPath).use { zip ->
+            val entry = zip.getEntry("res/mipmap-xxxhdpi-v4/xtra_custom_icon.png") ?: return@use null
+            zip.getInputStream(entry).use { BitmapFactory.decodeStream(it) }
+        }
+    }.getOrNull()
+
+    /**
+     * Loads the app's true unmodified icon straight from its APK resources, bypassing
+     * Samsung Theme Park / One UI icon overlays that can poison [android.content.pm.PackageManager.getApplicationIcon].
+     */
+    fun loadUnmodifiedAppIcon(context: Context, packageName: String): Drawable? {
+        val baked = loadBakedCustomIconFromApk(context, packageName)
+        if (baked != null) {
+            return BitmapDrawable(context.resources, baked)
+        }
+        val pm = context.packageManager
+        val fromApkRes = runCatching {
+            val ai = pm.getApplicationInfo(packageName, 0)
+            if (ai.icon != 0) {
+                pm.getResourcesForApplication(ai)
+                    .getDrawableForDensity(ai.icon, android.util.DisplayMetrics.DENSITY_XXXHIGH, null)
+            } else null
+        }.getOrNull()
+        return fromApkRes ?: runCatching { pm.getApplicationIcon(packageName) }.getOrNull()
+    }
+
+    fun markCustomIconOverride(packageName: String, overridden: Boolean) {
+        val ed = ShizukuSettings.getPreferences()?.edit() ?: return
+        if (overridden) ed.putBoolean("$PREF_STUDIO_OVERRIDE_PREFIX$packageName", true)
+        else ed.remove("$PREF_STUDIO_OVERRIDE_PREFIX$packageName")
+        ed.apply()
+    }
+
+    fun hasCustomIconOverride(packageName: String): Boolean =
+        ShizukuSettings.getPreferences()?.getBoolean("$PREF_STUDIO_OVERRIDE_PREFIX$packageName", false) ?: false
+
+    /**
+     * Loads the cleanest un-badged source icon for a package:
+     * - For a standalone `.xtra` clone, prefers the installed original package's raw APK icon
+     *   (so editing badges in Icon Studio never double-badges on top of the previously baked icon).
+     * - Bypasses Samsung Theme Park overlays using `getDrawableForDensity(..., DENSITY_XXXHIGH)`.
+     */
+    fun loadOriginalOrUnmodifiedAppIcon(context: Context, packageName: String): Drawable? {
+        val pm = context.packageManager
+        val origPkg = AppSpaceEngine.extractOriginalPackage(packageName)
+        if (origPkg != packageName && origPkg.isNotBlank()) {
+            val origDrawable = runCatching {
+                val ai = pm.getApplicationInfo(origPkg, 0)
+                if (ai.icon != 0) {
+                    pm.getResourcesForApplication(ai)
+                        .getDrawableForDensity(ai.icon, android.util.DisplayMetrics.DENSITY_XXXHIGH, null)
+                } else null
+            }.getOrNull() ?: runCatching { pm.getApplicationIcon(origPkg) }.getOrNull()
+            if (origDrawable != null) return origDrawable
+        }
+        return loadUnmodifiedAppIcon(context, packageName)
+    }
+
+    /**
+     * Returns a razor-sharp display bitmap for XtraSpace tabs, grid tiles, App Info, and floating bubble:
+     * - If the user has NOT overridden the icon after rebuilding, reads the baked 512px `xtra_custom_icon.png`
+     *   straight from the APK (zero Theme Park blur, zero double-badging).
+     * - If overridden in Icon Studio (or for intact sandbox clones), renders the raw source icon with the
+     *   latest saved [Config] & badge!
+     */
+    fun loadCrispCloneDisplayBitmap(
+        context: Context,
+        packageName: String,
+        sizePx: Int = 256,
+        fallbackEyeColor: Int = Color.parseColor("#6B7AE8")
+    ): Bitmap? {
+        val safe = sizePx.coerceIn(64, 512)
+        if (!hasCustomIconOverride(packageName)) {
+            val baked = loadBakedCustomIconFromApk(context, packageName)
+            if (baked != null) {
+                return if (baked.width == safe && baked.height == safe) {
+                    baked
+                } else {
+                    Bitmap.createScaledBitmap(baked, safe, safe, true)
+                }
+            }
+        }
+        val rawDrawable = loadOriginalOrUnmodifiedAppIcon(context, packageName)
+        if (rawDrawable != null) {
+            val cfg = loadConfigForPackage(packageName)
+            return renderCustomIcon(context, rawDrawable, cfg, safe)
+        }
+        return renderUprightCatFallback(context, fallbackEyeColor, safe)
     }
 
     fun loadConfigForPackage(packageName: String): Config {
@@ -665,22 +765,79 @@ object ShortcutIconStudio {
         })
     }
 
-    private fun drawStandaloneBubblyBadge(canvas: Canvas, s: Float, cfg: Config) {
-        val scale = cfg.badgeScale.coerceIn(0.6f, 1.35f)
-        val r = s * 0.165f * scale
-        val margin = s * 0.048f
+    /**
+     * Renders an Android 108dp adaptive-icon `<foreground>` bitmap (`512×512`) where the app artwork
+     * fills the circle nicely (~58%) and the customised corner badge sits cleanly **inside** the
+     * 66.7% (`72dp`) circular safe zone so Samsung Theme Park, One UI, and Pixel masks never clip it.
+     */
+    fun renderAdaptiveForegroundIcon(
+        context: Context,
+        baseDrawable: Drawable?,
+        cfg: Config,
+        sizePx: Int = 512
+    ): Bitmap {
+        val safeSize = sizePx.coerceIn(192, 512)
+        val out = Bitmap.createBitmap(safeSize, safeSize, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val s = safeSize.toFloat()
 
+        // 1. Render base icon WITHOUT badge at crisp resolution, then place at 56% centered inside 108dp canvas
+        val unbadgedCfg = cfg.copy(badgeType = BadgeType.PLAIN)
+        val core = renderCustomIcon(context, baseDrawable, unbadgedCfg, safeSize)
+        val coreSize = s * 0.56f
+        val left = (s - coreSize) * 0.5f
+        val top = (s - coreSize) * 0.5f
+        canvas.drawBitmap(
+            core,
+            null,
+            RectF(left, top, left + coreSize, top + coreSize),
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        )
+
+        // 2. Draw customised corner badge tucked snugly INSIDE the 66.7% circular mask (r <= 0.312s from center)
+        if (cfg.badgeType != BadgeType.PLAIN) {
+            drawStandaloneBubblyBadge(canvas, s, cfg, adaptiveSafeZone = true)
+        }
+        return out
+    }
+
+    private fun drawStandaloneBubblyBadge(canvas: Canvas, s: Float, cfg: Config, adaptiveSafeZone: Boolean = false) {
+        val scale = cfg.badgeScale.coerceIn(0.6f, 1.35f)
         val isXtraPill = cfg.badgeType == BadgeType.XTRA
+
+        val r = if (adaptiveSafeZone) {
+            s * (if (isXtraPill) 0.088f else 0.098f) * scale.coerceIn(0.75f, 1.15f)
+        } else {
+            s * 0.165f * scale
+        }
         val halfW = if (isXtraPill) r * 1.55f else r
         val halfH = if (isXtraPill) r * 0.85f else r
 
-        val cx = when (cfg.badgeCorner) {
-            BadgeCorner.BOTTOM_RIGHT, BadgeCorner.TOP_RIGHT -> s - margin - halfW
-            BadgeCorner.BOTTOM_LEFT, BadgeCorner.TOP_LEFT -> margin + halfW
-        }
-        val cy = when (cfg.badgeCorner) {
-            BadgeCorner.BOTTOM_RIGHT, BadgeCorner.BOTTOM_LEFT -> s - margin - halfH
-            BadgeCorner.TOP_RIGHT, BadgeCorner.TOP_LEFT -> margin + halfH
+        val cx: Float
+        val cy: Float
+        if (adaptiveSafeZone) {
+            // Pull badge inward so its outermost rim stays well inside r = 0.315 * s from center (never clipped by 72dp circle!)
+            val center = s * 0.5f
+            val dx = if (isXtraPill) s * 0.128f else s * 0.155f
+            val dy = if (isXtraPill) s * 0.165f else s * 0.155f
+            cx = when (cfg.badgeCorner) {
+                BadgeCorner.BOTTOM_RIGHT, BadgeCorner.TOP_RIGHT -> center + dx
+                BadgeCorner.BOTTOM_LEFT, BadgeCorner.TOP_LEFT -> center - dx
+            }
+            cy = when (cfg.badgeCorner) {
+                BadgeCorner.BOTTOM_RIGHT, BadgeCorner.BOTTOM_LEFT -> center + dy
+                BadgeCorner.TOP_RIGHT, BadgeCorner.TOP_LEFT -> center - dy
+            }
+        } else {
+            val margin = s * 0.048f
+            cx = when (cfg.badgeCorner) {
+                BadgeCorner.BOTTOM_RIGHT, BadgeCorner.TOP_RIGHT -> s - margin - halfW
+                BadgeCorner.BOTTOM_LEFT, BadgeCorner.TOP_LEFT -> margin + halfW
+            }
+            cy = when (cfg.badgeCorner) {
+                BadgeCorner.BOTTOM_RIGHT, BadgeCorner.BOTTOM_LEFT -> s - margin - halfH
+                BadgeCorner.TOP_RIGHT, BadgeCorner.TOP_LEFT -> margin + halfH
+            }
         }
 
         val fillColor = cfg.badgeColor
@@ -696,23 +853,22 @@ object ShortcutIconStudio {
                 drawBadgeShapeWithRim(canvas, star, fillColor, rimW, shadowY)
             }
             BadgeType.HEART -> {
-                val hs = r * 0.88f
-                val hy = cy + hs * 0.06f
-                val heart = Path().apply {
-                    moveTo(cx, hy + hs * 0.86f)
-                    cubicTo(cx - hs * 1.25f, hy + hs * 0.18f, cx - hs * 1.08f, hy - hs * 1.05f, cx, hy - hs * 0.30f)
-                    cubicTo(cx + hs * 1.08f, hy - hs * 1.05f, cx + hs * 1.25f, hy + hs * 0.18f, cx, hy + hs * 0.86f)
-                    close()
-                }
-                drawBadgeShapeWithRim(canvas, heart, fillColor, rimW, shadowY)
+                val hs = r * 0.94f
+                drawBadgeShapeWithRim(canvas, buildHeartPath(cx, cy + r * 0.03f, hs), fillColor, rimW * 0.86f, shadowY)
             }
             BadgeType.DIAMOND -> {
-                // Plump curved bubbly diamond (NO circle!)
-                val diamond = AppIconManager.buildShapePath(
-                    AppIconManager.IconPreviewShape.DIAMOND,
-                    RectF(cx - r * 0.92f, cy - r * 0.92f, cx + r * 0.92f, cy + r * 0.92f)
-                )
-                drawBadgeShapeWithRim(canvas, diamond, fillColor, rimW, shadowY)
+                // Faceted brilliant-cut gem diamond (flat crown table, sloped shoulders, sharp culet)
+                val ds = r * 0.96f
+                val gem = buildGemDiamondPath(cx, cy, ds)
+                drawBadgeShapeWithRim(canvas, gem, fillColor, rimW * 0.85f, shadowY)
+                val facetPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = ColorUtils.setAlphaComponent(contrastColor, 150)
+                    style = Paint.Style.STROKE
+                    strokeWidth = (ds * 0.095f).coerceAtLeast(1.4f)
+                    strokeCap = Paint.Cap.ROUND
+                    strokeJoin = Paint.Join.ROUND
+                }
+                canvas.drawPath(buildGemDiamondFacetsPath(cx, cy, ds), facetPaint)
             }
             BadgeType.BUTTERFLY -> {
                 // Plump bubbly standalone butterfly silhouette (NO circle!)
@@ -767,14 +923,30 @@ object ShortcutIconStudio {
                 drawBadgeShapeWithRim(canvas, bolt, fillColor, rimW * 1.1f, shadowY)
             }
             BadgeType.LEAF -> {
-                val fs = r * 0.86f
-                val leaf = Path().apply {
-                    moveTo(cx - fs * 0.76f, cy + fs * 0.76f)
-                    cubicTo(cx - fs * 0.92f, cy - fs * 0.45f, cx + fs * 0.12f, cy - fs * 0.96f, cx + fs * 0.82f, cy - fs * 0.72f)
-                    cubicTo(cx + fs * 0.88f, cy + fs * 0.22f, cx + fs * 0.22f, cy + fs * 0.92f, cx - fs * 0.76f, cy + fs * 0.76f)
-                    close()
-                }
-                drawBadgeShapeWithRim(canvas, leaf, fillColor, rimW * 0.95f, shadowY)
+                // True botanical leaf with pointed tip, petiole stem & delicate veins
+                val fs = r * 0.96f
+                val leaf = buildBotanicalLeafPath(cx, cy, fs)
+                val stem = buildLeafStemPath(cx, cy, fs)
+                canvas.save()
+                canvas.translate(0f, shadowY)
+                canvas.drawPath(stem, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb(72, 0, 0, 0); style = Paint.Style.STROKE; strokeWidth = fs * 0.34f; strokeCap = Paint.Cap.ROUND
+                })
+                canvas.restore()
+                canvas.drawPath(stem, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = fs * 0.32f; strokeCap = Paint.Cap.ROUND
+                })
+                drawBadgeShapeWithRim(canvas, leaf, fillColor, rimW * 0.86f, shadowY)
+                canvas.drawPath(stem, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = fillColor; style = Paint.Style.STROKE; strokeWidth = (fs * 0.14f).coerceAtLeast(1.8f); strokeCap = Paint.Cap.ROUND
+                })
+                canvas.drawPath(buildLeafVeinsPath(cx, cy, fs), Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = ColorUtils.setAlphaComponent(contrastColor, 175)
+                    style = Paint.Style.STROKE
+                    strokeWidth = (fs * 0.095f).coerceAtLeast(1.3f)
+                    strokeCap = Paint.Cap.ROUND
+                    strokeJoin = Paint.Join.ROUND
+                })
             }
             BadgeType.SPARKLE -> {
                 val ss = r * 0.94f
@@ -787,6 +959,50 @@ object ShortcutIconStudio {
                     close()
                 }
                 drawBadgeShapeWithRim(canvas, sp, fillColor, rimW * 1.0f, shadowY)
+            }
+            BadgeType.PAW -> {
+                val ps = r * 0.94f
+                drawBadgeShapeWithRim(canvas, buildPawPath(cx, cy, ps), fillColor, rimW * 0.82f, shadowY)
+            }
+            BadgeType.CROWN -> {
+                val cs = r * 0.94f
+                drawBadgeShapeWithRim(canvas, buildCrownPath(cx, cy, cs), fillColor, rimW * 0.84f, shadowY)
+                canvas.drawLine(
+                    cx - cs * 0.60f, cy + cs * 0.34f,
+                    cx + cs * 0.60f, cy + cs * 0.34f,
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = ColorUtils.setAlphaComponent(contrastColor, 170)
+                        style = Paint.Style.STROKE
+                        strokeWidth = (cs * 0.11f).coerceAtLeast(1.4f)
+                        strokeCap = Paint.Cap.ROUND
+                    }
+                )
+            }
+            BadgeType.MOON -> {
+                val ms = r * 0.92f
+                drawBadgeShapeWithRim(canvas, buildCrescentMoonPath(cx, cy, ms), fillColor, rimW * 0.88f, shadowY)
+            }
+            BadgeType.GHOST -> {
+                val gs = r * 0.90f
+                drawBadgeShapeWithRim(canvas, buildGhostPath(cx, cy, gs), fillColor, rimW * 0.86f, shadowY)
+                val eyePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = contrastColor
+                    style = Paint.Style.FILL
+                }
+                canvas.drawOval(RectF(cx - gs * 0.40f, cy - gs * 0.34f, cx - gs * 0.12f, cy + gs * 0.04f), eyePaint)
+                canvas.drawOval(RectF(cx + gs * 0.12f, cy - gs * 0.34f, cx + gs * 0.40f, cy + gs * 0.04f), eyePaint)
+            }
+            BadgeType.SHIELD -> {
+                val sh = r * 0.92f
+                drawBadgeShapeWithRim(canvas, buildShieldPath(cx, cy, sh), fillColor, rimW * 0.86f, shadowY)
+            }
+            BadgeType.FLAME -> {
+                val fl = r * 0.94f
+                drawBadgeShapeWithRim(canvas, buildFlameOuterPath(cx, cy, fl), fillColor, rimW * 0.86f, shadowY)
+                canvas.drawPath(buildFlameInnerPath(cx, cy, fl), Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = ColorUtils.setAlphaComponent(contrastColor, 195)
+                    style = Paint.Style.FILL
+                })
             }
             BadgeType.PLUS -> {
                 // Chunky bubbly standalone "+" (NO circle!)
@@ -858,6 +1074,392 @@ object ShortcutIconStudio {
             BadgeType.PLAIN -> Unit
         }
     }
+
+    // ---- Shared Crisp Vector Paths for Badges & Monochrome Quick Settings Tiles ----
+
+    private fun buildHeartPath(cx: Float, cy: Float, s: Float): Path = Path().apply {
+        // Bold, plump, symmetrical Material-style heart with a deep crisp upper cleft
+        moveTo(cx, cy + s * 0.84f)
+        cubicTo(cx - s * 0.22f, cy + s * 0.66f, cx - s * 0.96f, cy + s * 0.24f, cx - s * 0.96f, cy - s * 0.24f)
+        cubicTo(cx - s * 0.96f, cy - s * 0.62f, cx - s * 0.72f, cy - s * 0.84f, cx - s * 0.48f, cy - s * 0.84f)
+        cubicTo(cx - s * 0.24f, cy - s * 0.84f, cx - s * 0.06f, cy - s * 0.64f, cx, cy - s * 0.44f)
+        cubicTo(cx + s * 0.06f, cy - s * 0.64f, cx + s * 0.24f, cy - s * 0.84f, cx + s * 0.48f, cy - s * 0.84f)
+        cubicTo(cx + s * 0.72f, cy - s * 0.84f, cx + s * 0.96f, cy - s * 0.62f, cx + s * 0.96f, cy - s * 0.24f)
+        cubicTo(cx + s * 0.96f, cy + s * 0.24f, cx + s * 0.22f, cy + s * 0.66f, cx, cy + s * 0.84f)
+        close()
+    }
+
+    private fun buildGemDiamondPath(cx: Float, cy: Float, s: Float): Path = Path().apply {
+        // Brilliant-cut gem: flat crown table, angled shoulders, sharp bottom culet
+        moveTo(cx - s * 0.52f, cy - s * 0.68f)
+        lineTo(cx + s * 0.52f, cy - s * 0.68f)
+        lineTo(cx + s * 0.98f, cy - s * 0.14f)
+        lineTo(cx, cy + s * 0.88f)
+        lineTo(cx - s * 0.98f, cy - s * 0.14f)
+        close()
+    }
+
+    private fun buildGemDiamondFacetsPath(cx: Float, cy: Float, s: Float): Path = Path().apply {
+        // Horizontal girdle line
+        moveTo(cx - s * 0.88f, cy - s * 0.14f)
+        lineTo(cx + s * 0.88f, cy - s * 0.14f)
+        // Left & right inner facet triangles from crown table down to girdle and culet
+        moveTo(cx - s * 0.34f, cy - s * 0.64f)
+        lineTo(cx - s * 0.38f, cy - s * 0.14f)
+        lineTo(cx, cy + s * 0.80f)
+        moveTo(cx + s * 0.34f, cy - s * 0.64f)
+        lineTo(cx + s * 0.38f, cy - s * 0.14f)
+        lineTo(cx, cy + s * 0.80f)
+    }
+
+    private fun buildBotanicalLeafPath(cx: Float, cy: Float, s: Float): Path = Path().apply {
+        // True pointed leaf oriented diagonally (base bottom-left, crisp tip top-right)
+        moveTo(cx - s * 0.62f, cy + s * 0.56f)
+        cubicTo(cx - s * 0.90f, cy - s * 0.24f, cx - s * 0.14f, cy - s * 0.90f, cx + s * 0.84f, cy - s * 0.78f)
+        cubicTo(cx + s * 0.92f, cy + s * 0.22f, cx + s * 0.20f, cy + s * 0.88f, cx - s * 0.62f, cy + s * 0.56f)
+        close()
+    }
+
+    private fun buildLeafStemPath(cx: Float, cy: Float, s: Float): Path = Path().apply {
+        moveTo(cx - s * 0.56f, cy + s * 0.50f)
+        quadTo(cx - s * 0.74f, cy + s * 0.68f, cx - s * 0.86f, cy + s * 0.86f)
+    }
+
+    private fun buildLeafVeinsPath(cx: Float, cy: Float, s: Float): Path = Path().apply {
+        // Curved central midrib
+        moveTo(cx - s * 0.50f, cy + s * 0.44f)
+        quadTo(cx + s * 0.04f, cy - s * 0.02f, cx + s * 0.52f, cy - s * 0.48f)
+        // Two delicate side veins branching up-left and right
+        moveTo(cx - s * 0.14f, cy + s * 0.12f)
+        lineTo(cx - s * 0.34f, cy - s * 0.20f)
+        moveTo(cx + s * 0.06f, cy - s * 0.06f)
+        lineTo(cx + s * 0.36f, cy + s * 0.10f)
+    }
+
+    private fun buildPawPath(cx: Float, cy: Float, s: Float): Path = Path().apply {
+        // Central rounded heel pad
+        val pad = Path().apply {
+            moveTo(cx - s * 0.50f, cy + s * 0.44f)
+            cubicTo(cx - s * 0.56f, cy + s * 0.06f, cx - s * 0.24f, cy - s * 0.16f, cx, cy - s * 0.16f)
+            cubicTo(cx + s * 0.24f, cy - s * 0.16f, cx + s * 0.56f, cy + s * 0.06f, cx + s * 0.50f, cy + s * 0.44f)
+            cubicTo(cx + s * 0.46f, cy + s * 0.78f, cx + s * 0.14f, cy + s * 0.78f, cx, cy + s * 0.68f)
+            cubicTo(cx - s * 0.14f, cy + s * 0.78f, cx - s * 0.46f, cy + s * 0.78f, cx - s * 0.50f, cy + s * 0.44f)
+            close()
+        }
+        addPath(pad)
+        // Helper to add a rotated oval toe bean
+        fun addToe(tx: Float, ty: Float, rx: Float, ry: Float, deg: Float) {
+            val oval = Path().apply {
+                addOval(RectF(-rx, -ry, rx, ry), Path.Direction.CW)
+            }
+            val m = android.graphics.Matrix().apply {
+                postRotate(deg)
+                postTranslate(tx, ty)
+            }
+            oval.transform(m)
+            addPath(oval)
+        }
+        addToe(cx - s * 0.62f, cy - s * 0.08f, s * 0.19f, s * 0.27f, -26f)
+        addToe(cx - s * 0.26f, cy - s * 0.46f, s * 0.20f, s * 0.28f, -10f)
+        addToe(cx + s * 0.26f, cy - s * 0.46f, s * 0.20f, s * 0.28f, 10f)
+        addToe(cx + s * 0.62f, cy - s * 0.08f, s * 0.19f, s * 0.27f, 26f)
+    }
+
+    private fun buildCrownPath(cx: Float, cy: Float, s: Float): Path = Path().apply {
+        // 3-peak royal crown with softly curved base and jewel orbs on the tips
+        moveTo(cx - s * 0.72f, cy + s * 0.56f)
+        lineTo(cx - s * 0.86f, cy - s * 0.30f)
+        lineTo(cx - s * 0.36f, cy + s * 0.08f)
+        lineTo(cx, cy - s * 0.64f)
+        lineTo(cx + s * 0.36f, cy + s * 0.08f)
+        lineTo(cx + s * 0.86f, cy - s * 0.30f)
+        lineTo(cx + s * 0.72f, cy + s * 0.56f)
+        quadTo(cx, cy + s * 0.68f, cx - s * 0.72f, cy + s * 0.56f)
+        close()
+        addCircle(cx - s * 0.86f, cy - s * 0.34f, s * 0.14f, Path.Direction.CW)
+        addCircle(cx, cy - s * 0.68f, s * 0.15f, Path.Direction.CW)
+        addCircle(cx + s * 0.86f, cy - s * 0.34f, s * 0.14f, Path.Direction.CW)
+    }
+
+    private fun buildCrescentMoonPath(cx: Float, cy: Float, s: Float): Path {
+        val outer = Path().apply {
+            addCircle(cx - s * 0.06f, cy + s * 0.02f, s * 0.84f, Path.Direction.CW)
+        }
+        val cutout = Path().apply {
+            addCircle(cx + s * 0.34f, cy - s * 0.24f, s * 0.68f, Path.Direction.CW)
+        }
+        outer.op(cutout, Path.Op.DIFFERENCE)
+        return outer
+    }
+
+    private fun buildGhostPath(cx: Float, cy: Float, s: Float): Path = Path().apply {
+        // Domed head + straight sides + 3-scallop wavy hem
+        moveTo(cx - s * 0.72f, cy + s * 0.72f)
+        lineTo(cx - s * 0.72f, cy - s * 0.12f)
+        cubicTo(cx - s * 0.72f, cy - s * 0.98f, cx + s * 0.72f, cy - s * 0.98f, cx + s * 0.72f, cy - s * 0.12f)
+        lineTo(cx + s * 0.72f, cy + s * 0.72f)
+        quadTo(cx + s * 0.48f, cy + s * 0.92f, cx + s * 0.24f, cy + s * 0.70f)
+        quadTo(cx, cy + s * 0.94f, cx - s * 0.24f, cy + s * 0.70f)
+        quadTo(cx - s * 0.48f, cy + s * 0.92f, cx - s * 0.72f, cy + s * 0.72f)
+        close()
+    }
+
+    private fun buildShieldPath(cx: Float, cy: Float, s: Float): Path = Path().apply {
+        // Classic curved heater shield
+        moveTo(cx, cy - s * 0.88f)
+        cubicTo(cx + s * 0.32f, cy - s * 0.72f, cx + s * 0.62f, cy - s * 0.66f, cx + s * 0.78f, cy - s * 0.64f)
+        cubicTo(cx + s * 0.80f, cy + s * 0.12f, cx + s * 0.56f, cy + s * 0.60f, cx, cy + s * 0.92f)
+        cubicTo(cx - s * 0.56f, cy + s * 0.60f, cx - s * 0.80f, cy + s * 0.12f, cx - s * 0.78f, cy - s * 0.64f)
+        cubicTo(cx - s * 0.62f, cy - s * 0.66f, cx - s * 0.32f, cy - s * 0.72f, cx, cy - s * 0.88f)
+        close()
+    }
+
+    private fun buildFlameOuterPath(cx: Float, cy: Float, s: Float): Path = Path().apply {
+        moveTo(cx + s * 0.06f, cy - s * 0.92f)
+        cubicTo(cx + s * 0.52f, cy - s * 0.44f, cx + s * 0.82f, cy - s * 0.06f, cx + s * 0.70f, cy + s * 0.40f)
+        cubicTo(cx + s * 0.58f, cy + s * 0.84f, cx + s * 0.28f, cy + s * 0.92f, cx, cy + s * 0.92f)
+        cubicTo(cx - s * 0.46f, cy + s * 0.92f, cx - s * 0.78f, cy + s * 0.58f, cx - s * 0.66f, cy + s * 0.06f)
+        cubicTo(cx - s * 0.58f, cy - s * 0.26f, cx - s * 0.34f, cy - s * 0.46f, cx - s * 0.28f, cy - s * 0.58f)
+        cubicTo(cx - s * 0.22f, cy - s * 0.34f, cx - s * 0.12f, cy - s * 0.26f, cx - s * 0.06f, cy - s * 0.30f)
+        cubicTo(cx + s * 0.02f, cy - s * 0.50f, cx + s * 0.08f, cy - s * 0.72f, cx + s * 0.06f, cy - s * 0.92f)
+        close()
+    }
+
+    private fun buildFlameInnerPath(cx: Float, cy: Float, s: Float): Path = Path().apply {
+        moveTo(cx + s * 0.02f, cy - s * 0.02f)
+        cubicTo(cx + s * 0.28f, cy + s * 0.22f, cx + s * 0.36f, cy + s * 0.54f, cx, cy + s * 0.72f)
+        cubicTo(cx - s * 0.36f, cy + s * 0.54f, cx - s * 0.26f, cy + s * 0.22f, cx + s * 0.02f, cy - s * 0.02f)
+        close()
+    }
+
+    /**
+     * Renders any [BadgeType] as a crisp monochrome white silhouette on a transparent canvas,
+     * tailored for Android SystemUI Quick Settings tiles (with transparent cutout interior details).
+     */
+    fun renderTileIconBitmap(context: Context, badgeType: BadgeType, sizePx: Int = 96, tintColor: Int = Color.WHITE): Bitmap {
+        val safe = sizePx.coerceIn(48, 256)
+        val bmp = Bitmap.createBitmap(safe, safe, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val cx = safe * 0.5f
+        val cy = safe * 0.5f
+        val s = safe * 0.36f
+
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = tintColor
+            style = Paint.Style.FILL
+            strokeJoin = Paint.Join.ROUND
+            strokeCap = Paint.Cap.ROUND
+        }
+        val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = tintColor
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        val clearStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        val clearFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+            style = Paint.Style.FILL
+        }
+
+        when (badgeType) {
+            BadgeType.PLUS -> {
+                val arm = s * 0.78f
+                strokePaint.strokeWidth = s * 0.36f
+                canvas.drawLine(cx - arm, cy, cx + arm, cy, strokePaint)
+                canvas.drawLine(cx, cy - arm, cx, cy + arm, strokePaint)
+            }
+            BadgeType.CROSS -> {
+                val arm = s * 0.64f
+                strokePaint.strokeWidth = s * 0.36f
+                canvas.drawLine(cx - arm, cy - arm, cx + arm, cy + arm, strokePaint)
+                canvas.drawLine(cx + arm, cy - arm, cx - arm, cy + arm, strokePaint)
+            }
+            BadgeType.TWO -> {
+                val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = tintColor
+                    typeface = Typeface.create("sans-serif-rounded", Typeface.BOLD)
+                    textAlign = Paint.Align.CENTER
+                    textSize = s * 2.05f
+                }
+                val fm = tp.fontMetrics
+                canvas.drawText("2", cx, cy - (fm.ascent + fm.descent) * 0.5f, tp)
+            }
+            BadgeType.XTRA -> {
+                val rect = RectF(cx - s * 1.15f, cy - s * 0.62f, cx + s * 1.15f, cy + s * 0.62f)
+                drawChunkyXtraInRect(canvas, rect, tintColor)
+            }
+            BadgeType.STAR -> {
+                val star = Path()
+                AppIconManager.addBubblyStarPath(star, cx, cy, s * 1.02f, innerFactor = 0.52f, roundness = 0.36f)
+                canvas.drawPath(star, fillPaint)
+            }
+            BadgeType.HEART -> {
+                canvas.drawPath(buildHeartPath(cx, cy + s * 0.04f, s * 1.02f), fillPaint)
+            }
+            BadgeType.BUTTERFLY -> {
+                val bs = s * 0.88f
+                val bfly = Path().apply {
+                    addOval(RectF(cx - bs * 1.02f, cy - bs * 0.78f, cx - bs * 0.02f, cy + bs * 0.10f), Path.Direction.CW)
+                    addOval(RectF(cx + bs * 0.02f, cy - bs * 0.78f, cx + bs * 1.02f, cy + bs * 0.10f), Path.Direction.CW)
+                    addOval(RectF(cx - bs * 0.76f, cy - bs * 0.04f, cx - bs * 0.02f, cy + bs * 0.76f), Path.Direction.CW)
+                    addOval(RectF(cx + bs * 0.02f, cy - bs * 0.04f, cx + bs * 0.76f, cy + bs * 0.76f), Path.Direction.CW)
+                    addRoundRect(RectF(cx - bs * 0.16f, cy - bs * 0.62f, cx + bs * 0.16f, cy + bs * 0.72f), bs * 0.16f, bs * 0.16f, Path.Direction.CW)
+                }
+                canvas.drawPath(bfly, fillPaint)
+            }
+            BadgeType.LOCK -> {
+                val ls = s * 0.82f
+                val shackle = Path().apply {
+                    addArc(RectF(cx - ls * 0.50f, cy - ls * 0.98f, cx + ls * 0.50f, cy + ls * 0.04f), 180f, 180f)
+                }
+                strokePaint.strokeWidth = ls * 0.28f
+                canvas.drawPath(shackle, strokePaint)
+                val body = Path().apply {
+                    addRoundRect(RectF(cx - ls * 0.80f, cy - ls * 0.22f, cx + ls * 0.80f, cy + ls * 0.90f), ls * 0.30f, ls * 0.30f, Path.Direction.CW)
+                }
+                canvas.drawPath(body, fillPaint)
+                canvas.drawCircle(cx, cy + ls * 0.34f, ls * 0.18f, clearFill)
+            }
+            BadgeType.DIAMOND -> {
+                canvas.drawPath(buildGemDiamondPath(cx, cy, s), fillPaint)
+                clearStroke.strokeWidth = (s * 0.11f).coerceAtLeast(2f)
+                canvas.drawPath(buildGemDiamondFacetsPath(cx, cy, s), clearStroke)
+            }
+            BadgeType.BOLT -> {
+                val zs = s * 0.98f
+                val bolt = Path().apply {
+                    moveTo(cx + zs * 0.18f, cy - zs * 0.92f)
+                    lineTo(cx - zs * 0.60f, cy + zs * 0.08f)
+                    lineTo(cx + zs * 0.02f, cy + zs * 0.08f)
+                    lineTo(cx - zs * 0.18f, cy + zs * 0.92f)
+                    lineTo(cx + zs * 0.60f, cy - zs * 0.08f)
+                    lineTo(cx - zs * 0.02f, cy - zs * 0.08f)
+                    close()
+                }
+                canvas.drawPath(bolt, fillPaint)
+            }
+            BadgeType.LEAF -> {
+                canvas.drawPath(buildBotanicalLeafPath(cx, cy, s), fillPaint)
+                strokePaint.strokeWidth = (s * 0.18f).coerceAtLeast(2.2f)
+                canvas.drawPath(buildLeafStemPath(cx, cy, s), strokePaint)
+                clearStroke.strokeWidth = (s * 0.11f).coerceAtLeast(1.8f)
+                canvas.drawPath(buildLeafVeinsPath(cx, cy, s), clearStroke)
+            }
+            BadgeType.SPARKLE -> {
+                val ss = s * 1.0f
+                val sp = Path().apply {
+                    moveTo(cx, cy - ss)
+                    quadTo(cx + ss * 0.24f, cy - ss * 0.24f, cx + ss, cy)
+                    quadTo(cx + ss * 0.24f, cy + ss * 0.24f, cx, cy + ss)
+                    quadTo(cx - ss * 0.24f, cy + ss * 0.24f, cx - ss, cy)
+                    quadTo(cx - ss * 0.24f, cy - ss * 0.24f, cx, cy - ss)
+                    close()
+                }
+                canvas.drawPath(sp, fillPaint)
+            }
+            BadgeType.PAW -> canvas.drawPath(buildPawPath(cx, cy, s), fillPaint)
+            BadgeType.CROWN -> {
+                canvas.drawPath(buildCrownPath(cx, cy, s), fillPaint)
+                clearStroke.strokeWidth = (s * 0.12f).coerceAtLeast(1.8f)
+                canvas.drawLine(cx - s * 0.58f, cy + s * 0.34f, cx + s * 0.58f, cy + s * 0.34f, clearStroke)
+            }
+            BadgeType.MOON -> canvas.drawPath(buildCrescentMoonPath(cx, cy, s), fillPaint)
+            BadgeType.GHOST -> {
+                canvas.drawPath(buildGhostPath(cx, cy, s), fillPaint)
+                canvas.drawOval(RectF(cx - s * 0.40f, cy - s * 0.34f, cx - s * 0.12f, cy + s * 0.04f), clearFill)
+                canvas.drawOval(RectF(cx + s * 0.12f, cy - s * 0.34f, cx + s * 0.40f, cy + s * 0.04f), clearFill)
+            }
+            BadgeType.SHIELD -> canvas.drawPath(buildShieldPath(cx, cy, s), fillPaint)
+            BadgeType.FLAME -> {
+                canvas.drawPath(buildFlameOuterPath(cx, cy, s), fillPaint)
+                canvas.drawPath(buildFlameInnerPath(cx, cy, s), clearFill)
+            }
+            BadgeType.PLAIN -> {
+                val d = ContextCompat.getDrawable(context, R.drawable.ic_app_space_24)?.mutate()
+                if (d != null) {
+                    val pad = (safe * 0.14f).toInt()
+                    d.setTint(tintColor)
+                    d.setBounds(pad, pad, safe - pad, safe - pad)
+                    d.draw(canvas)
+                }
+            }
+        }
+        return bmp
+    }
+
+    /**
+     * Renders a crisp upright Shizuku cat head bitmap tinted with the active theme primary color
+     * for fallback display on Open Tabs if an app icon resource cannot be loaded cleanly.
+     */
+    fun renderUprightCatFallback(context: Context, eyeColor: Int, sizePx: Int = 192): Bitmap? = runCatching {
+        val raw = BitmapFactory.decodeResource(context.resources, R.drawable.ic_icon_fg_standard) ?: return null
+        val tmpSize = raw.width
+        val tmp = Bitmap.createBitmap(tmpSize, tmpSize, Bitmap.Config.ARGB_8888)
+        val tmpCanvas = Canvas(tmp)
+        val m = android.graphics.Matrix().apply {
+            postRotate(-25.12f, tmpSize / 2f, tmpSize / 2f)
+        }
+        tmpCanvas.drawBitmap(raw, m, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+
+        val targetR = Color.red(eyeColor)
+        val targetG = Color.green(eyeColor)
+        val targetB = Color.blue(eyeColor)
+        val pixels = IntArray(tmpSize * tmpSize)
+        tmp.getPixels(pixels, 0, tmpSize, 0, 0, tmpSize, tmpSize)
+        var minX = tmpSize
+        var maxX = 0
+        var minY = tmpSize
+        var maxY = 0
+        for (y in 0 until tmpSize) {
+            val rowOff = y * tmpSize
+            for (x in 0 until tmpSize) {
+                val px = pixels[rowOff + x]
+                val a = px ushr 24
+                if (a > 100) {
+                    if (x < minX) minX = x
+                    if (x > maxX) maxX = x
+                    if (y < minY) minY = y
+                    if (y > maxY) maxY = y
+                }
+                if (a > 120) {
+                    val r = (px shr 16) and 0xFF
+                    val g = (px shr 8) and 0xFF
+                    val b = px and 0xFF
+                    val eyeScore = ((b - r) - 20) / 85f
+                    if (eyeScore > 0f) {
+                        val t = eyeScore.coerceIn(0f, 1f)
+                        val nr = (r + (targetR - r) * t).toInt().coerceIn(0, 255)
+                        val ng = (g + (targetG - g) * t).toInt().coerceIn(0, 255)
+                        val nb = (b + (targetB - b) * t).toInt().coerceIn(0, 255)
+                        pixels[rowOff + x] = (a shl 24) or (nr shl 16) or (ng shl 8) or nb
+                    }
+                }
+            }
+        }
+        tmp.setPixels(pixels, 0, tmpSize, 0, 0, tmpSize, tmpSize)
+        if (maxX <= minX || maxY <= minY) return raw
+        val cropped = Bitmap.createBitmap(tmp, minX, minY, maxX - minX + 1, maxY - minY + 1)
+        val out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val outCanvas = Canvas(out)
+        val pad = sizePx * 0.08f
+        val avail = sizePx - pad * 2f
+        val sc = minOf(avail / cropped.width, avail / cropped.height)
+        val dw = cropped.width * sc
+        val dh = cropped.height * sc
+        outCanvas.drawBitmap(
+            cropped,
+            null,
+            RectF((sizePx - dw) * 0.5f, (sizePx - dh) * 0.5f, (sizePx + dw) * 0.5f, (sizePx + dh) * 0.5f),
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        )
+        out
+    }.getOrNull()
 
     private fun drawChunkyXtraInRect(
         canvas: Canvas,
@@ -987,46 +1589,56 @@ object ShortcutIconStudio {
         packageName: String,
         defaultLabel: String,
         userId: Int,
+        onApplyToApk: ((Config, String, Bitmap, Bitmap) -> Unit)? = null,
         onSaved: (() -> Unit)? = null
     ) {
         if (activity.isFinishing || activity.isDestroyed) return
-        val baseDrawable = runCatching { activity.packageManager.getApplicationIcon(packageName) }.getOrNull()
+        val baseDrawable = loadOriginalOrUnmodifiedAppIcon(activity, packageName)
+        val isDirectApply = onApplyToApk != null
         showStudioCore(
             activity = activity,
             baseDrawable = baseDrawable,
             defaultLabel = defaultLabel,
             initialConfig = loadConfigForPackage(packageName),
-            positiveLabel = "Save and Pin",
+            positiveLabel = if (isDirectApply) "Apply" else "Save and Pin",
             onConfirm = { cfg, customLabel, finalBmp ->
                 saveConfig(cfg)
                 saveConfigForPackage(packageName, cfg)
-                val ok = AppSpaceEngine.pinClonedShortcutToHome(
-                    context = activity,
-                    packageName = packageName,
-                    label = customLabel,
-                    userId = userId,
-                    customBitmap = finalBmp,
-                    shortcutIdSuffix = "${cfg.badgeType.name}_${System.currentTimeMillis() % 10000}"
-                )
-                onSaved?.invoke()
-                Toast.makeText(
-                    activity,
-                    if (ok) "Saved icon and pinned '$customLabel' to Home"
-                    else "Saved custom icon for '$customLabel'",
-                    Toast.LENGTH_LONG
-                ).show()
+                if (onApplyToApk != null) {
+                    markCustomIconOverride(packageName, false)
+                    val adaptiveFg = renderAdaptiveForegroundIcon(activity, baseDrawable, cfg, 512)
+                    onApplyToApk(cfg, customLabel, finalBmp, adaptiveFg)
+                } else {
+                    markCustomIconOverride(packageName, true)
+                    val ok = AppSpaceEngine.pinClonedShortcutToHome(
+                        context = activity,
+                        packageName = packageName,
+                        label = customLabel,
+                        userId = userId,
+                        customBitmap = finalBmp,
+                        shortcutIdSuffix = "${cfg.badgeType.name}_${System.currentTimeMillis() % 10000}"
+                    )
+                    onSaved?.invoke()
+                    Toast.makeText(
+                        activity,
+                        if (ok) "Saved icon & badge and pinned '$customLabel' to Home"
+                        else "Saved custom icon & badge for '$customLabel'",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
             },
             onReset = {
                 clearConfigForPackage(packageName)
+                markCustomIconOverride(packageName, false)
                 onSaved?.invoke()
-                showCustomizerDialog(activity, packageName, defaultLabel, userId, onSaved)
+                showCustomizerDialog(activity, packageName, defaultLabel, userId, onApplyToApk, onSaved)
             }
         )
     }
 
     /**
      * Opens Icon Studio as part of the Re-signed Clone customization flow.
-     * Saves the icon config and passes the rendered icon + custom label back to the builder.
+     * Saves the icon config and passes the rendered icon + mask-safe adaptive foreground back to the builder.
      */
     fun showCloneIconStudioDialog(
         activity: Activity,
@@ -1036,7 +1648,7 @@ object ShortcutIconStudio {
         onReady: (Config, String, Bitmap) -> Unit
     ) {
         if (activity.isFinishing || activity.isDestroyed) return
-        val baseDrawable = runCatching { activity.packageManager.getApplicationIcon(packageName) }.getOrNull()
+        val baseDrawable = loadOriginalOrUnmodifiedAppIcon(activity, packageName)
         showStudioCore(
             activity = activity,
             baseDrawable = baseDrawable,
@@ -1046,10 +1658,12 @@ object ShortcutIconStudio {
             onConfirm = { cfg, customLabel, finalBmp ->
                 saveConfig(cfg)
                 saveConfigForPackage(packageName, cfg)
+                markCustomIconOverride(packageName, false)
                 onReady(cfg, customLabel, finalBmp)
             },
             onReset = {
                 clearConfigForPackage(packageName)
+                markCustomIconOverride(packageName, false)
                 showCloneIconStudioDialog(activity, packageName, defaultLabel, positiveLabel, onReady)
             }
         )

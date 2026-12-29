@@ -112,6 +112,8 @@ class AppSpaceActivity : AppBarActivity() {
     private lateinit var cardSettingsPanel: LinearLayout
     private var cardSettingsExpanded: Boolean = false
     private lateinit var bubbleSwitch: MaterialSwitch
+    private lateinit var bubbleEdgeRow: LinearLayout
+    private lateinit var bubbleEdgeValue: TextView
     private lateinit var decoyRow: LinearLayout
     private lateinit var decoySubtitle: TextView
     private lateinit var decoySwitch: MaterialSwitch
@@ -152,8 +154,6 @@ class AppSpaceActivity : AppBarActivity() {
     private data class ClonedGridItem(
         val packageName: String,
         val displayLabel: String,
-        val isHidden: Boolean,
-        val isDiscreet: Boolean,
         val hasDisguise: Boolean,
         val isStandalone: Boolean
     )
@@ -227,36 +227,53 @@ class AppSpaceActivity : AppBarActivity() {
             }
         }
 
-        if (AppSpaceEngine.isFakeCrashCoverEnabled()) {
-            showFakeCrashCoverDialog(isPreview = false, onBypass = continueLaunch)
-        } else {
-            continueLaunch()
-        }
+        continueLaunch()
     }
 
     /**
-     * Realistic Android-style crash cover dialog protecting XtraSpace.
+     * Per-app realistic Android-style crash cover dialog protecting an individual cloned app
+     * (never the entire XtraSpace module).
      * Secret unlock gesture: long-press "Close app" OR triple-tap the title!
      */
-    private fun showFakeCrashCoverDialog(isPreview: Boolean, onBypass: () -> Unit) {
+    private fun showFakeCrashCoverDialog(
+        appLabel: String,
+        pkg: String?,
+        userId: Int,
+        isStandalone: Boolean,
+        isPreview: Boolean,
+        onBypass: () -> Unit
+    ) {
         val dlg = MaterialAlertDialogBuilder(this)
-            .setTitle("Shizuku Xtra keeps stopping")
+            .setTitle("$appLabel keeps stopping")
             .setMessage("Close the app or view app info.")
             .setCancelable(isPreview)
             .setPositiveButton("Close app") { _, _ ->
-                if (!isPreview) finish()
+                if (!isPreview && intent.getStringExtra(AppSpaceEngine.EXTRA_LAUNCH_PKG) != null) {
+                    finish()
+                }
             }
             .setNegativeButton("App info") { _, _ ->
                 if (isPreview) return@setNegativeButton
-                runCatching {
-                    startActivity(
-                        android.content.Intent(
-                            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            android.net.Uri.parse("package:$packageName")
+                if (pkg != null) {
+                    lifecycleScope.launch {
+                        val (_, msg) = AppSpaceEngine.openSystemAppInfo(
+                            context = applicationContext,
+                            originalPkg = pkg,
+                            userId = userId,
+                            isStandalone = isStandalone
                         )
-                    )
+                        Toast.makeText(this@AppSpaceActivity, msg, Toast.LENGTH_SHORT).show()
+                    }
+                } else {
+                    runCatching {
+                        startActivity(
+                            android.content.Intent(
+                                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                android.net.Uri.parse("package:$packageName")
+                            )
+                        )
+                    }
                 }
-                finish()
             }
             .create()
 
@@ -294,6 +311,22 @@ class AppSpaceActivity : AppBarActivity() {
         dlg.show()
     }
 
+    private var packageRemovedReceiverRegistered = false
+
+    private val packageRemovedReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: android.content.Intent?) {
+            if (!isFinishing && !isDestroyed && !isDecoyMode) {
+                lifecycleScope.launch {
+                    AppSpaceEngine.reconcileClonedPackages(applicationContext, activeSpaceUser?.id)
+                    if (!isFinishing && !isDestroyed) {
+                        renderOpenTabs()
+                        renderClonedGrid()
+                    }
+                }
+            }
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         XtraSpaceAutoSleepWorker.cancel(applicationContext)
@@ -303,8 +336,26 @@ class AppSpaceActivity : AppBarActivity() {
             android.content.IntentFilter(AppSpaceEngine.ACTION_PENDING_NOTIF_CHANGED),
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
+        if (!packageRemovedReceiverRegistered) {
+            val pkgFilter = android.content.IntentFilter().apply {
+                addAction(android.content.Intent.ACTION_PACKAGE_REMOVED)
+                addAction(android.content.Intent.ACTION_PACKAGE_FULLY_REMOVED)
+                addDataScheme("package")
+            }
+            ContextCompat.registerReceiver(
+                this,
+                packageRemovedReceiver,
+                pkgFilter,
+                ContextCompat.RECEIVER_EXPORTED
+            )
+            packageRemovedReceiverRegistered = true
+        }
         if (::openTabsCard.isInitialized && !isDecoyMode) {
             renderOpenTabs()
+            // Re-sync installed standalone & Private Space clones so uninstalls from App Drawer / App Info disappear immediately
+            if (::clonedGrid.isInitialized && !isRefreshing) {
+                refreshState(showIndicator = false)
+            }
         }
         // Keep bubble alive across all screens as long as any tab is open
         if (!isDecoyMode &&
@@ -319,6 +370,10 @@ class AppSpaceActivity : AppBarActivity() {
     override fun onPause() {
         super.onPause()
         runCatching { unregisterReceiver(pendingNotifReceiver) }
+        if (packageRemovedReceiverRegistered) {
+            runCatching { unregisterReceiver(packageRemovedReceiver) }
+            packageRemovedReceiverRegistered = false
+        }
         if (!isDecoyMode && AppSpaceEngine.isAutoSleepEnabled()) {
             XtraSpaceAutoSleepWorker.schedule(applicationContext)
         }
@@ -432,18 +487,40 @@ class AppSpaceActivity : AppBarActivity() {
 
     private fun launchFromShortcut(pkg: String, uid: Int) {
         val isStandalone = uid == 0 || AppSpaceEngine.isStandaloneClone(pkg)
-        lifecycleScope.launch {
-            val (ok, msg) = AppSpaceEngine.launchClonedApp(
-                context = applicationContext,
-                packageName = pkg,
-                userId = uid,
-                autoUnhide = true,
-                isStandalone = isStandalone
-            )
-            if (!ok) {
-                Toast.makeText(this@AppSpaceActivity, msg, Toast.LENGTH_LONG).show()
+        val doLaunch = {
+            lifecycleScope.launch {
+                val (ok, msg) = AppSpaceEngine.launchClonedApp(
+                    context = applicationContext,
+                    packageName = pkg,
+                    userId = uid,
+                    autoUnhide = true,
+                    isStandalone = isStandalone
+                )
+                if (ok) {
+                    AppSpaceEngine.notifyOpenSessionsChanged(applicationContext)
+                    if (AppSpaceEngine.isFloatingBubbleEnabled() && android.provider.Settings.canDrawOverlays(this@AppSpaceActivity)) {
+                        XtraSpaceBubbleService.start(applicationContext)
+                    }
+                } else {
+                    Toast.makeText(this@AppSpaceActivity, msg, Toast.LENGTH_LONG).show()
+                }
+                finish()
             }
-            finish()
+        }
+        if (AppSpaceEngine.isFakeCrashEnabledForApp(pkg)) {
+            val label = AppSpaceEngine.getCustomLabel(pkg) ?: runCatching {
+                packageManager.getApplicationInfo(pkg, 0).loadLabel(packageManager).toString()
+            }.getOrDefault(pkg)
+            showFakeCrashCoverDialog(
+                appLabel = label,
+                pkg = pkg,
+                userId = uid,
+                isStandalone = isStandalone,
+                isPreview = false,
+                onBypass = { doLaunch() }
+            )
+        } else {
+            doLaunch()
         }
     }
 
@@ -618,7 +695,7 @@ class AppSpaceActivity : AppBarActivity() {
         setContentView(R.layout.app_space_activity)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         supportActionBar?.title = buildStyledSpaceTitle(isSleeping = AppSpaceEngine.isCachedSpaceSleeping())
-        supportActionBar?.subtitle = "APK cloner, color themes & icon studio"
+        supportActionBar?.subtitle = "Private apps & icon studio"
         // Tapping "XtraSpace" in the toolbar toggles the Open Tabs drawer
         appToolbar.setOnClickListener {
             if (AppSpaceEngine.getOpenSessions().isNotEmpty()) {
@@ -648,6 +725,24 @@ class AppSpaceActivity : AppBarActivity() {
         cardSettingsBtn = findViewById(R.id.btn_space_card_settings)
         cardSettingsPanel = findViewById(R.id.space_card_settings_panel)
         bubbleSwitch = findViewById(R.id.space_bubble_switch)
+        bubbleEdgeRow = findViewById(R.id.space_bubble_edge_row)
+        bubbleEdgeValue = findViewById(R.id.space_bubble_edge_value)
+        bubbleEdgeValue.text = AppSpaceEngine.getBubbleEdge().label
+        bubbleEdgeRow.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            val edges = AppSpaceEngine.BubbleEdge.entries
+            val curIdx = edges.indexOf(AppSpaceEngine.getBubbleEdge()).coerceAtLeast(0)
+            MaterialAlertDialogBuilder(this)
+                .setTitle("XtraSpace Bubble Edge")
+                .setSingleChoiceItems(edges.map { e -> e.label }.toTypedArray(), curIdx) { dlg, which ->
+                    val chosen = edges[which]
+                    AppSpaceEngine.setBubbleEdge(applicationContext, chosen)
+                    bubbleEdgeValue.text = chosen.label
+                    dlg.dismiss()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
 
         cardSettingsBtn.setOnClickListener {
             it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -738,8 +833,13 @@ class AppSpaceActivity : AppBarActivity() {
             }
             AppSpaceEngine.setFloatingBubbleEnabled(checked)
             if (checked) {
-                XtraSpaceBubbleService.start(applicationContext)
-                Toast.makeText(this, "Floating bubble ready — tap to spin & view tabs", Toast.LENGTH_SHORT).show()
+                if (AppSpaceEngine.getOpenSessions().isNotEmpty()) {
+                    XtraSpaceBubbleService.start(applicationContext)
+                    Toast.makeText(this, "Floating bubble ready — tap to spin & view tabs", Toast.LENGTH_SHORT).show()
+                } else {
+                    XtraSpaceBubbleService.stop(applicationContext)
+                    Toast.makeText(this, "Floating bubble enabled — appears when a tab opens", Toast.LENGTH_SHORT).show()
+                }
             } else {
                 XtraSpaceBubbleService.stop(applicationContext)
             }
@@ -951,110 +1051,250 @@ class AppSpaceActivity : AppBarActivity() {
                 }
 
                 AppSpaceEngine.CloneFeasibilityTier.FULL_CUSTOM_FEASIBLE -> {
-                    // Full customization is feasible — move straight onto Color Scheme -> Icon Studio -> User 0!
-                    runResignedCloneWizard(packageName, report.label, targetUserId = 0)
+                    showCloneChoiceDialog(
+                        title = "Clone ${report.label}",
+                        subtitle = "Choose whether to build a re-signed standalone copy with a custom icon or keep the original signature inside Private Space.",
+                        options = listOf(
+                            CloneChoiceOption(
+                                title = "Rebuild APK",
+                                subtitle = "Standalone copy ($packageName.xtra) with custom icon & name",
+                                recommended = true
+                            ) { runResignedCloneWizard(packageName, report.label, targetUserId = 0) },
+                            CloneChoiceOption(
+                                title = "Keep Original Signature (XtraSpace Only)",
+                                subtitle = "Hidden from app drawer · pin a custom Icon Studio shortcut if you want"
+                            ) { runIntactSandboxClone(packageName, report.label, hideFromDrawer = true) },
+                            CloneChoiceOption(
+                                title = "Move Solely to Private Space",
+                                subtitle = "Install intact in Private Space and hide or remove from main profile"
+                            ) { showMoveToPrivateSpaceDialog(packageName, report.label) }
+                        )
+                    )
                 }
 
                 AppSpaceEngine.CloneFeasibilityTier.COMPLICATED_INTEGRITY -> {
                     val reasonText = report.reasons.joinToString("\n") { "• $it" }
-                    val choices = arrayOf(
-                        "XtraSpace only (Recommended · Original signature, hidden from app drawer)",
-                        "Move solely to Private Space (hide or remove from main profile)",
-                        "XtraSpace + app drawer (Original signature · system profile badge may appear)",
-                        "Try custom re-signed clone anyway (xtra.$packageName · login/integrity may fail)"
-                    )
-                    var selectedIdx = 0
-                    val dlg = MaterialAlertDialogBuilder(this@AppSpaceActivity)
-                        .setTitle("Compatibility Note: ${report.label}")
-                        .setMessage(
-                            "$reasonText\n\nChoose the best option below, or abort cloning. XtraSpace-only apps can still be saved to your Home screen with custom Icon Studio shortcuts."
+                    showCloneChoiceDialog(
+                        title = "Compatibility Note: ${report.label}",
+                        subtitle = "$reasonText\n\nXtraSpace-only apps can still be pinned to your Home screen with custom Icon Studio shortcuts.",
+                        options = listOf(
+                            CloneChoiceOption(
+                                title = "XtraSpace Only (Recommended)",
+                                subtitle = "Original signature · hidden from app drawer · best compatibility",
+                                recommended = true
+                            ) { runIntactSandboxClone(packageName, report.label, hideFromDrawer = true) },
+                            CloneChoiceOption(
+                                title = "Move Solely to Private Space",
+                                subtitle = "Hide or remove from main profile and keep intact inside Private Space"
+                            ) { showMoveToPrivateSpaceDialog(packageName, report.label) },
+                            CloneChoiceOption(
+                                title = "Try Re-signed Clone Anyway",
+                                subtitle = "Standalone $packageName.xtra · login or integrity checks may fail"
+                            ) { runResignedCloneWizard(packageName, report.label, targetUserId = 0) }
                         )
-                        .setSingleChoiceItems(choices, 0) { _, which ->
-                            selectedIdx = which
-                        }
-                        .setPositiveButton("Continue") { _, _ ->
-                            when (selectedIdx) {
-                                0 -> runIntactSandboxClone(packageName, report.label, hideFromDrawer = true)
-                                1 -> showMoveToPrivateSpaceDialog(packageName, report.label)
-                                2 -> runIntactSandboxClone(packageName, report.label, hideFromDrawer = false)
-                                3 -> runResignedCloneWizard(packageName, report.label, targetUserId = 0)
-                            }
-                        }
-                        .setNegativeButton("Abort", null)
-                        .create()
-                    dlg.setOnShowListener {
-                        moe.shizuku.manager.app.AppFontHelper.applyToView(this@AppSpaceActivity, dlg.window?.decorView)
-                    }
-                    dlg.show()
+                    )
                 }
             }
         }
     }
 
+    private data class CloneChoiceOption(
+        val title: String,
+        val subtitle: String,
+        val recommended: Boolean = false,
+        val onSelect: () -> Unit
+    )
+
     /**
-     * Full MT Manager–style Re-signed APK Clone flow:
-     * 1. Live Progress Dialog (extract & scan resources.arsc colors)
-     * 2. UI Color Scheme Customizer (presets + color picker + live preview)
-     * 3. Icon Studio (shape, colors, rim, badge, custom name)
-     * 4. Live Build, Sign & Install Progress Dialog
-     * 5. Clone Ready dialog (Launch Now / Pin to Home)
+     * Clean, scrollable Material 3 choice dialog that avoids Android AlertController's broken
+     * setMessage() + setSingleChoiceItems() combination. Tapping an option immediately proceeds.
+     */
+    private fun showCloneChoiceDialog(
+        title: String,
+        subtitle: String,
+        options: List<CloneChoiceOption>
+    ) {
+        if (isFinishing || isDestroyed) return
+        val primary = MaterialColors.getColor(this, androidx.appcompat.R.attr.colorPrimary, Color.parseColor("#6B7AE8"))
+        val cardBg = MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurfaceContainerHigh, Color.DKGRAY)
+        val recBg = ColorUtils.setAlphaComponent(primary, 28)
+        val onSurface = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface, Color.WHITE)
+        val onSurfaceVar = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurfaceVariant, Color.LTGRAY)
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+        }
+        if (subtitle.isNotBlank()) {
+            content.addView(TextView(this).apply {
+                text = subtitle
+                textSize = 13f
+                setTextColor(onSurfaceVar)
+                setLineSpacing(dp(2).toFloat(), 1.05f)
+                setPadding(dp(2), 0, dp(2), dp(12))
+            })
+        }
+
+        val dlg = MaterialAlertDialogBuilder(this)
+            .setTitle(title)
+            .setView(android.widget.ScrollView(this).apply { addView(content) })
+            .setNegativeButton(android.R.string.cancel, null)
+            .create()
+
+        options.forEach { opt ->
+            val card = MaterialCardView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(8) }
+                radius = dp(16).toFloat()
+                isClickable = true
+                isFocusable = true
+                setCardBackgroundColor(if (opt.recommended) recBg else cardBg)
+                strokeWidth = if (opt.recommended) dp(1) else 0
+                strokeColor = ColorUtils.setAlphaComponent(primary, 130)
+                setOnClickListener {
+                    dlg.dismiss()
+                    opt.onSelect()
+                }
+            }
+            val inner = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+            }
+            inner.addView(TextView(this).apply {
+                text = opt.title
+                textSize = 14.5f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(if (opt.recommended) primary else onSurface)
+            })
+            if (opt.subtitle.isNotBlank()) {
+                inner.addView(TextView(this).apply {
+                    text = opt.subtitle
+                    textSize = 12f
+                    setTextColor(onSurfaceVar)
+                    setPadding(0, dp(2), 0, 0)
+                })
+            }
+            card.addView(inner)
+            content.addView(card)
+        }
+
+        dlg.setOnShowListener {
+            moe.shizuku.manager.app.AppFontHelper.applyToView(this, dlg.window?.decorView)
+        }
+        dlg.show()
+    }
+
+    /**
+     * Re-signed APK Clone / Rebuild flow:
+     * 1. App Name & Package Name dialog (custom label + custom package name, default <pkg>.xtra)
+     * 2. Icon Studio (shape, colors, rim, badge)
+     * 3. Live Build, Sign & Install Progress Dialog
+     * 4. Clone Ready dialog (Launch Now / Pin to Home)
      */
     private fun runResignedCloneWizard(
         packageName: String,
         appLabel: String,
         targetUserId: Int = AppSpaceEngine.getStandaloneCloneUserId(packageName)
     ) {
-        val inspectDlg = showProgressDialog("Preparing $appLabel", "Inspecting APK package…")
-        lifecycleScope.launch {
-            val inspect = AppSpaceEngine.inspectApkForCloning(applicationContext, packageName) { prog ->
-                withContext(Dispatchers.Main) { inspectDlg.update(prog) }
-            }
-            inspectDlg.dismissSafe()
-            if (isFinishing || isDestroyed) return@launch
+        val existingPkg = AppSpaceEngine.getClonePackageForStandalone(packageName)
+            ?: AppSpaceEngine.buildClonePackageName(packageName)
+        val suggestedLabel = AppSpaceEngine.getCustomLabel(packageName) ?: "$appLabel +"
 
-            if (!inspect.ok) {
-                Toast.makeText(this@AppSpaceActivity, inspect.error ?: "Failed to inspect APK", Toast.LENGTH_LONG).show()
-                return@launch
-            }
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(10), dp(22), dp(4))
+        }
+        val nameLabelTv = TextView(this).apply {
+            text = "App Name"
+            textSize = 12f
+            setTypeface(typeface, Typeface.BOLD)
+        }
+        val nameInput = EditText(this).apply {
+            setText(suggestedLabel)
+            hint = "Custom launcher name"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS
+        }
+        val pkgLabelTv = TextView(this).apply {
+            text = "Package Name"
+            textSize = 12f
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(0, dp(12), 0, 0)
+        }
+        val pkgInput = EditText(this).apply {
+            setText(existingPkg)
+            hint = "$packageName.xtra"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+            isSingleLine = true
+        }
+        val hintTv = TextView(this).apply {
+            text = "Must be a valid Android package name (e.g. $packageName.xtra) and different from the original app."
+            textSize = 11.5f
+            alpha = 0.72f
+            setPadding(0, dp(4), 0, 0)
+        }
+        wrap.addView(nameLabelTv)
+        wrap.addView(nameInput)
+        wrap.addView(pkgLabelTv)
+        wrap.addView(pkgInput)
+        wrap.addView(hintTv)
 
-            val existingScheme = AppCloneThemeStudio.loadSchemeForPackage(packageName)
-            val suggestedLabel = AppSpaceEngine.getCustomLabel(packageName) ?: "$appLabel +"
+        val dlg = MaterialAlertDialogBuilder(this)
+            .setTitle(if (AppSpaceEngine.isStandaloneClone(packageName)) "Rebuild APK" else "Clone Identity")
+            .setView(android.widget.ScrollView(this).apply { addView(wrap) })
+            .setPositiveButton("Next: Icon Studio", null)
+            .setNegativeButton(android.R.string.cancel, null)
+            .create()
 
-            fun openIconStudioStep(chosenScheme: AppCloneThemeStudio.AppColorScheme?) {
-                ShortcutIconStudio.showCloneIconStudioDialog(
-                    activity = this@AppSpaceActivity,
-                    packageName = packageName,
-                    defaultLabel = suggestedLabel,
-                    positiveLabel = "Clone & Install"
-                ) { _, customLabel, iconBmp ->
-                    executeResignedBuildAndInstall(
-                        packageName = packageName,
-                        customLabel = customLabel,
-                        colorScheme = chosenScheme,
-                        customIcon = iconBmp,
-                        targetUserId = targetUserId
-                    )
+        dlg.setOnShowListener {
+            moe.shizuku.manager.app.AppFontHelper.applyToView(this, dlg.window?.decorView)
+            dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val chosenLabel = nameInput.text?.toString()?.trim().orEmpty().ifEmpty { suggestedLabel }
+                val chosenPkg = pkgInput.text?.toString()?.trim().orEmpty()
+                val pkgRegex = Regex("^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+$")
+                when {
+                    !pkgRegex.matches(chosenPkg) -> {
+                        pkgInput.error = "Enter a valid package name (letters, digits, dots, underscores)"
+                    }
+                    chosenPkg == packageName || chosenPkg == this@AppSpaceActivity.packageName -> {
+                        pkgInput.error = "Must differ from original app and Shizuku"
+                    }
+                    else -> {
+                        dlg.dismiss()
+                        ShortcutIconStudio.showCloneIconStudioDialog(
+                            activity = this@AppSpaceActivity,
+                            packageName = packageName,
+                            defaultLabel = chosenLabel,
+                            positiveLabel = "Clone & Install"
+                        ) { cfg, finalLabel, iconBmp ->
+                            val rawBase = ShortcutIconStudio.loadOriginalOrUnmodifiedAppIcon(this@AppSpaceActivity, packageName)
+                            val fgBmp = ShortcutIconStudio.renderAdaptiveForegroundIcon(this@AppSpaceActivity, rawBase, cfg, 512)
+                            ShortcutIconStudio.saveConfigForPackage(chosenPkg, cfg)
+                            ShortcutIconStudio.markCustomIconOverride(chosenPkg, false)
+                            executeResignedBuildAndInstall(
+                                packageName = packageName,
+                                customLabel = finalLabel.ifBlank { chosenLabel },
+                                customIcon = iconBmp,
+                                adaptiveFgBitmap = fgBmp,
+                                targetUserId = targetUserId,
+                                customPackageName = chosenPkg
+                            )
+                        }
+                    }
                 }
             }
-
-            AppCloneThemeStudio.showColorSchemeDialog(
-                activity = this@AppSpaceActivity,
-                appLabel = appLabel,
-                detectedColorTokens = inspect.colorTokenCount,
-                initialScheme = existingScheme,
-                positiveLabel = "Next: Icon Studio",
-                onProceed = { scheme -> openIconStudioStep(scheme) },
-                onSkip = { openIconStudioStep(null) }
-            )
         }
+        dlg.show()
     }
 
     private fun executeResignedBuildAndInstall(
         packageName: String,
         customLabel: String,
-        colorScheme: AppCloneThemeStudio.AppColorScheme?,
         customIcon: Bitmap?,
-        targetUserId: Int = 0
+        adaptiveFgBitmap: Bitmap? = null,
+        targetUserId: Int = 0,
+        customPackageName: String? = null
     ) {
         val buildDlg = showProgressDialog("Cloning $customLabel", "Starting repackage…")
         lifecycleScope.launch {
@@ -1062,9 +1302,11 @@ class AppSpaceActivity : AppBarActivity() {
                 context = applicationContext,
                 packageName = packageName,
                 customLabel = customLabel,
-                colorScheme = colorScheme,
+                colorScheme = null,
                 customIconBitmap = customIcon,
-                targetUserId = targetUserId
+                adaptiveFgBitmap = adaptiveFgBitmap,
+                targetUserId = targetUserId,
+                customPackageName = customPackageName
             ) { prog ->
                 withContext(Dispatchers.Main) { buildDlg.update(prog) }
             }
@@ -1085,65 +1327,83 @@ class AppSpaceActivity : AppBarActivity() {
             val q = searchInput.text?.toString().orEmpty()
             if (q.trim().length >= 2) runDebouncedSearch(q)
 
-            MaterialAlertDialogBuilder(this@AppSpaceActivity)
-                .setTitle("$customLabel Ready")
-                .setMessage(
-                    if (targetUserId == 0) {
-                        "$msg\n\nInstalled alongside the original app with your custom icon and badge."
-                    } else {
-                        msg
+            showCloneChoiceDialog(
+                title = "$customLabel Ready",
+                subtitle = "$msg\n\nChoose how to access this rebuilt APK:",
+                options = listOf(
+                    CloneChoiceOption(
+                        title = "XtraSpace Only",
+                        subtitle = "Keep hidden from app drawer — launch inside XtraSpace, bubble, or Quick Tiles",
+                        recommended = true
+                    ) {
+                        lifecycleScope.launch {
+                            AppSpaceEngine.setClonedAppHidden(packageName, targetUserId, hide = true, isStandalone = true)
+                            renderClonedGrid()
+                            Toast.makeText(this@AppSpaceActivity, "$customLabel kept inside XtraSpace only", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    CloneChoiceOption(
+                        title = "Pin Shortcut to Home Screen",
+                        subtitle = "Keep hidden from app drawer and pin your custom Icon Studio shortcut to Home"
+                    ) {
+                        lifecycleScope.launch {
+                            AppSpaceEngine.setClonedAppHidden(packageName, targetUserId, hide = true, isStandalone = true)
+                            val pinned = AppSpaceEngine.pinClonedShortcutToHome(
+                                context = this@AppSpaceActivity,
+                                packageName = packageName,
+                                label = customLabel,
+                                userId = targetUserId,
+                                customBitmap = customIcon,
+                                shortcutIdSuffix = "${System.currentTimeMillis() % 10000}"
+                            )
+                            renderClonedGrid()
+                            Toast.makeText(
+                                this@AppSpaceActivity,
+                                if (pinned) "Pinned '$customLabel' to Home" else "Hidden from drawer (launcher did not support pinning)",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    },
+                    CloneChoiceOption(
+                        title = "Launch Now",
+                        subtitle = "Keep inside XtraSpace and open $customLabel immediately"
+                    ) {
+                        lifecycleScope.launch {
+                            AppSpaceEngine.setClonedAppHidden(packageName, targetUserId, hide = true, isStandalone = true)
+                            launchClonedAndToast(packageName, userId = targetUserId, isStandalone = true)
+                        }
                     }
                 )
-                .setPositiveButton("Launch Now") { _, _ ->
-                    launchClonedAndToast(packageName, userId = targetUserId, isStandalone = true)
-                }
-                .setNeutralButton("Pin to Home") { _, _ ->
-                    val pinned = AppSpaceEngine.pinClonedShortcutToHome(
-                        context = this@AppSpaceActivity,
-                        packageName = packageName,
-                        label = customLabel,
-                        userId = targetUserId,
-                        customBitmap = customIcon,
-                        shortcutIdSuffix = "${System.currentTimeMillis() % 10000}"
-                    )
-                    Toast.makeText(
-                        this@AppSpaceActivity,
-                        if (pinned) "Pinned '$customLabel' to Home" else "Launcher did not support pinning",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-                .setNegativeButton("Done", null)
-                .show()
+            )
         }
     }
 
     private fun showMoveToPrivateSpaceDialog(packageName: String, appLabel: String) {
-        val options = arrayOf(
-            "Disable on main profile (Recommended · keeps logins/data safe & reversible)",
-            "Uninstall from main profile (Fresh login in Private Space · deletes main data)"
-        )
-        var picked = 0
-        val dlg = MaterialAlertDialogBuilder(this)
-            .setTitle("Move $appLabel to Private Space")
-            .setMessage("Android cannot transfer app data across profiles without root, so disabling on your main profile keeps your existing data safe and reversible.")
-            .setSingleChoiceItems(options, 0) { _, which -> picked = which }
-            .setPositiveButton("Move") { _, _ ->
-                val uninstallFromMain = (picked == 1)
-                val space = activeSpaceUser
-                if (space == null) {
-                    showCreateSandboxPicker { created ->
-                        if (created != null) executeMoveToPrivateSpace(packageName, appLabel, created.id, uninstallFromMain)
-                    }
-                } else {
-                    executeMoveToPrivateSpace(packageName, appLabel, space.id, uninstallFromMain)
+        val runMove = { uninstallFromMain: Boolean ->
+            val space = activeSpaceUser
+            if (space == null) {
+                showCreateSandboxPicker { created ->
+                    if (created != null) executeMoveToPrivateSpace(packageName, appLabel, created.id, uninstallFromMain)
                 }
+            } else {
+                executeMoveToPrivateSpace(packageName, appLabel, space.id, uninstallFromMain)
             }
-            .setNegativeButton(android.R.string.cancel, null)
-            .create()
-        dlg.setOnShowListener {
-            moe.shizuku.manager.app.AppFontHelper.applyToView(this, dlg.window?.decorView)
         }
-        dlg.show()
+        showCloneChoiceDialog(
+            title = "Move $appLabel to Private Space",
+            subtitle = "Android cannot transfer app data across profiles without root, so disabling on your main profile keeps your existing data safe and reversible.",
+            options = listOf(
+                CloneChoiceOption(
+                    title = "Disable on Main Profile (Recommended)",
+                    subtitle = "Keeps logins and app data safe & reversible on User 0",
+                    recommended = true
+                ) { runMove(false) },
+                CloneChoiceOption(
+                    title = "Uninstall from Main Profile",
+                    subtitle = "Fresh login in Private Space · deletes main profile data"
+                ) { runMove(true) }
+            )
+        )
     }
 
     private fun executeMoveToPrivateSpace(
@@ -1184,7 +1444,7 @@ class AppSpaceActivity : AppBarActivity() {
     private fun runIntactSandboxClone(
         packageName: String,
         appLabel: String,
-        hideFromDrawer: Boolean = !AppSpaceEngine.isShowInDrawerEnabled()
+        hideFromDrawer: Boolean = true
     ) {
         val space = activeSpaceUser
         if (space == null) {
@@ -1390,11 +1650,26 @@ class AppSpaceActivity : AppBarActivity() {
             openTabsExpanded = false
             return
         }
-        val sessions = AppSpaceEngine.getOpenSessions()
+        val rawSessions = AppSpaceEngine.getOpenSessions()
+        val sessions = rawSessions.filter { s ->
+            if (s.isStandalone && s.userId == 0) {
+                val clonePkg = AppSpaceEngine.getClonePackageForStandalone(s.packageName)
+                    ?: return@filter false
+                runCatching { packageManager.getPackageInfo(clonePkg, 0); true }.getOrDefault(false)
+            } else {
+                true
+            }
+        }
+        if (sessions.size != rawSessions.size) {
+            lifecycleScope.launch {
+                AppSpaceEngine.reconcileClonedPackages(applicationContext, activeSpaceUser?.id)
+            }
+        }
         openTabsContainer.removeAllViews()
         if (sessions.isEmpty()) {
             openTabsCard.visibility = View.GONE
             openTabsExpanded = false
+            XtraSpaceBubbleService.stop(applicationContext)
             return
         }
         openTabsCard.visibility = if (openTabsExpanded) View.VISIBLE else View.GONE
@@ -1430,16 +1705,26 @@ class AppSpaceActivity : AppBarActivity() {
                 }
             }
 
-            val baseDrawable = runCatching { packageManager.getApplicationIcon(session.packageName) }.getOrNull()
-            val cfg = ShortcutIconStudio.loadConfigForPackage(session.packageName)
             val iconWrap = FrameLayout(this).apply {
                 layoutParams = LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginEnd = dp(8) }
                 clipChildren = false
                 clipToPadding = false
             }
+            val tabBmp = ShortcutIconStudio.loadCrispCloneDisplayBitmap(
+                context = this@AppSpaceActivity,
+                packageName = session.packageName,
+                sizePx = 256,
+                fallbackEyeColor = primary
+            )
             val iconView = ImageView(this).apply {
                 layoutParams = FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER)
-                setImageBitmap(ShortcutIconStudio.renderCustomIcon(this@AppSpaceActivity, baseDrawable, cfg, 96))
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                adjustViewBounds = true
+                if (tabBmp != null) {
+                    setImageBitmap(tabBmp)
+                } else {
+                    setImageResource(R.drawable.ic_app_space_24)
+                }
             }
             iconWrap.addView(iconView)
             if (AppSpaceEngine.hasPendingNotification(session.packageName)) {
@@ -1498,12 +1783,24 @@ class AppSpaceActivity : AppBarActivity() {
         pkg: String,
         userId: Int,
         isStandalone: Boolean,
-        freeformWindow: Boolean = false
+        freeformWindow: Boolean = false,
+        bypassFakeCrash: Boolean = false
     ) {
+        if (!bypassFakeCrash && AppSpaceEngine.isFakeCrashEnabledForApp(pkg)) {
+            val label = AppSpaceEngine.getCustomLabel(pkg) ?: runCatching {
+                packageManager.getApplicationInfo(pkg, 0).loadLabel(packageManager).toString()
+            }.getOrDefault(pkg)
+            showFakeCrashCoverDialog(
+                appLabel = label,
+                pkg = pkg,
+                userId = userId,
+                isStandalone = isStandalone,
+                isPreview = false,
+                onBypass = { launchClonedAndToast(pkg, userId, isStandalone, freeformWindow, bypassFakeCrash = true) }
+            )
+            return
+        }
         lifecycleScope.launch {
-            if (AppSpaceEngine.isFloatingBubbleEnabled() && android.provider.Settings.canDrawOverlays(this@AppSpaceActivity)) {
-                XtraSpaceBubbleService.start(applicationContext)
-            }
             if (AppSpaceEngine.isAutoSleepEnabled()) {
                 XtraSpaceAutoSleepWorker.schedule(applicationContext)
             }
@@ -1521,6 +1818,10 @@ class AppSpaceActivity : AppBarActivity() {
             } else {
                 // Auto-open the tabs bar when a new tab opens!
                 openTabsExpanded = true
+                AppSpaceEngine.notifyOpenSessionsChanged(applicationContext)
+                if (AppSpaceEngine.isFloatingBubbleEnabled() && android.provider.Settings.canDrawOverlays(this@AppSpaceActivity)) {
+                    XtraSpaceBubbleService.start(applicationContext)
+                }
             }
             renderOpenTabs()
             renderClonedGrid()
@@ -1639,21 +1940,6 @@ class AppSpaceActivity : AppBarActivity() {
                     putExtra(moe.shizuku.manager.notifications.NotificationControlActivity.EXTRA_OPEN_XTRASPACE_TAB, true)
                 }
             )
-        })
-
-        val crashCoverOn = AppSpaceEngine.isFakeCrashCoverEnabled()
-        actions.add((if (crashCoverOn) "Fake Crash Cover: ON (Tap to turn OFF)" else "Fake Crash Cover: OFF (Stealth dialog)") to {
-            val next = !crashCoverOn
-            AppSpaceEngine.setFakeCrashCoverEnabled(next)
-            val msg = if (next) {
-                "Fake Crash Cover ON — long-press 'Close app' or triple-tap title to bypass"
-            } else {
-                "Fake Crash Cover OFF"
-            }
-            Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-        })
-        actions.add("Preview Fake Crash Cover" to {
-            showFakeCrashCoverDialog(isPreview = true) {}
         })
 
         actions.add("Freeze All & Lock (Panic)" to {
@@ -1898,7 +2184,9 @@ class AppSpaceActivity : AppBarActivity() {
         }
         val icon = ImageView(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(12) }
-            setImageDrawable(runCatching { packageManager.getApplicationIcon(item.packageName) }.getOrNull())
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            val raw = ShortcutIconStudio.loadOriginalOrUnmodifiedAppIcon(this@AppSpaceActivity, item.packageName)
+            setImageDrawable(raw)
         }
         val textCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1958,8 +2246,6 @@ class AppSpaceActivity : AppBarActivity() {
         val sandboxCloned = if (space != null) AppSpaceEngine.getClonedPackages() else emptySet()
         val standaloneCloned = AppSpaceEngine.getStandaloneClones().keys
         val allPkgs = (sandboxCloned + standaloneCloned).sorted()
-        val hiddenSet = AppSpaceEngine.getHiddenClonedPackages()
-        val discreetSet = AppSpaceEngine.getDiscreetPackages()
 
         gridItems.clear()
         if (allPkgs.isEmpty()) {
@@ -1979,8 +2265,6 @@ class AppSpaceActivity : AppBarActivity() {
                 ClonedGridItem(
                     packageName = pkg,
                     displayLabel = customLabel,
-                    isHidden = pkg in hiddenSet,
-                    isDiscreet = pkg in discreetSet,
                     hasDisguise = SpaceDisguiseNotificationManager.getDisguiseFor(pkg)?.active == true,
                     isStandalone = pkg in standaloneCloned
                 )
@@ -2006,8 +2290,6 @@ class AppSpaceActivity : AppBarActivity() {
 
         val statusFlags = buildList {
             add(if (item.isStandalone) "Re-signed · User $targetUserId" else "Intact · User $targetUserId")
-            if (item.isHidden) add("Hidden")
-            if (item.isDiscreet) add("Discreet")
             if (item.hasDisguise) add("Disguised")
         }.joinToString(" · ") + statsSuffix
 
@@ -2017,6 +2299,23 @@ class AppSpaceActivity : AppBarActivity() {
         })
         actions.add("Open in Floating Window" to {
             launchClonedAndToast(pkg, targetUserId, item.isStandalone, freeformWindow = true)
+        })
+        actions.add("App Info, Permissions & State…" to {
+            showCloneAppInfoDialog(item, targetUserId)
+        })
+        val appCrashOn = AppSpaceEngine.isFakeCrashEnabledForApp(pkg)
+        actions.add((if (appCrashOn) "Fake Crash Cover: ON (Tap to turn OFF)" else "Fake Crash Cover: OFF (Per-app)") to {
+            val next = !appCrashOn
+            AppSpaceEngine.setFakeCrashEnabledForApp(pkg, next)
+            val msg = if (next) {
+                "Fake Crash Cover ON for $label — long-press 'Close app' or triple-tap title to open"
+            } else {
+                "Fake Crash Cover OFF for $label"
+            }
+            Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+        })
+        actions.add("Preview Fake Crash for $label" to {
+            showFakeCrashCoverDialog(label, pkg, targetUserId, item.isStandalone, isPreview = true) {}
         })
         val notifPolicy = AppSpaceEngine.getCloneNotifPolicy(pkg)
         actions.add("Notifications: ${notifPolicy.label}" to {
@@ -2099,25 +2398,23 @@ class AppSpaceActivity : AppBarActivity() {
         actions.add("Assign to Quick Settings Tile" to {
             val s1 = AppSpaceEngine.getTileAssignedPackage(1)
             val s2 = AppSpaceEngine.getTileAssignedPackage(2)
+            val s1Label = AppSpaceEngine.getTileCustomLabel(1) ?: s1
+            val s2Label = AppSpaceEngine.getTileCustomLabel(2) ?: s2
             val choices = arrayOf(
-                "Xtra Slot 1" + (if (!s1.isNullOrBlank()) " (currently $s1)" else ""),
-                "Xtra Slot 2" + (if (!s2.isNullOrBlank()) " (currently $s2)" else ""),
+                "Xtra Slot 1" + (if (!s1Label.isNullOrBlank()) " (currently $s1Label)" else ""),
+                "Xtra Slot 2" + (if (!s2Label.isNullOrBlank()) " (currently $s2Label)" else ""),
                 "Clear from Quick Tiles"
             )
             MaterialAlertDialogBuilder(this)
                 .setTitle("Quick Tile for $label")
                 .setItems(choices) { _, which ->
                     when (which) {
-                        0 -> {
-                            AppSpaceEngine.setTileAssignedPackage(1, pkg)
-                            Toast.makeText(this, "Assigned '$label' to Xtra Slot 1 tile", Toast.LENGTH_SHORT).show()
-                        }
-                        1 -> {
-                            AppSpaceEngine.setTileAssignedPackage(2, pkg)
-                            Toast.makeText(this, "Assigned '$label' to Xtra Slot 2 tile", Toast.LENGTH_SHORT).show()
-                        }
+                        0 -> showQuickTileCustomizerDialog(1, pkg, label)
+                        1 -> showQuickTileCustomizerDialog(2, pkg, label)
                         2 -> {
                             AppSpaceEngine.clearTileAssignmentsForPackage(pkg)
+                            requestXtraTileRefresh(1)
+                            requestXtraTileRefresh(2)
                             Toast.makeText(this, "Cleared Quick Tile assignment", Toast.LENGTH_SHORT).show()
                         }
                     }
@@ -2139,7 +2436,7 @@ class AppSpaceActivity : AppBarActivity() {
             })
         }
         actions.add("Pin Custom Shortcut to Home" to {
-            val baseDrawable = runCatching { packageManager.getApplicationIcon(pkg) }.getOrNull()
+            val baseDrawable = ShortcutIconStudio.loadOriginalOrUnmodifiedAppIcon(this, pkg)
             val cfg = ShortcutIconStudio.loadConfigForPackage(pkg)
             val bmp = ShortcutIconStudio.renderCustomIcon(this, baseDrawable, cfg, 192)
             val pinned = AppSpaceEngine.pinClonedShortcutToHome(
@@ -2157,13 +2454,33 @@ class AppSpaceActivity : AppBarActivity() {
             ).show()
         })
         if (item.isStandalone) {
-            actions.add("Edit UI Color Scheme & Rebuild" to {
+            actions.add("Rebuild APK" to {
                 runResignedCloneWizard(pkg, label, targetUserId = targetUserId)
             })
         }
         actions.add("Edit Icon and Badges (Icon Studio)" to {
-            ShortcutIconStudio.showCustomizerDialog(this, pkg, label, targetUserId) {
+            val applyCallback: ((ShortcutIconStudio.Config, String, Bitmap, Bitmap) -> Unit)? = if (item.isStandalone) {
+                { _, customLabel, finalBmp, adaptiveFg ->
+                    val existingClonePkg = AppSpaceEngine.getClonePackageForStandalone(pkg) ?: pkg
+                    executeResignedBuildAndInstall(
+                        packageName = pkg,
+                        customLabel = customLabel.ifBlank { label },
+                        customIcon = finalBmp,
+                        adaptiveFgBitmap = adaptiveFg,
+                        targetUserId = targetUserId,
+                        customPackageName = existingClonePkg
+                    )
+                }
+            } else null
+            ShortcutIconStudio.showCustomizerDialog(
+                activity = this,
+                packageName = pkg,
+                defaultLabel = label,
+                userId = targetUserId,
+                onApplyToApk = applyCallback
+            ) {
                 renderClonedGrid()
+                renderOpenTabs()
             }
         })
         actions.add("Rename / Differentiate Label" to {
@@ -2186,20 +2503,6 @@ class AppSpaceActivity : AppBarActivity() {
                 .setNegativeButton(android.R.string.cancel, null)
                 .show()
         })
-        actions.add((if (item.isHidden) "Show Cloned App" else "Hide Cloned App") to {
-            lifecycleScope.launch {
-                val (_, msg) = AppSpaceEngine.setClonedAppHidden(pkg, targetUserId, !item.isHidden, isStandalone = item.isStandalone)
-                Toast.makeText(this@AppSpaceActivity, "$label: $msg", Toast.LENGTH_SHORT).show()
-                renderClonedGrid()
-            }
-        })
-        actions.add((if (item.isDiscreet) "Discreet Mode: ON (Tap to turn OFF)" else "Discreet Mode: OFF") to {
-            lifecycleScope.launch {
-                val (_, msg) = AppSpaceEngine.setClonedAppDiscreet(pkg, targetUserId, !item.isDiscreet, isStandalone = item.isStandalone)
-                Toast.makeText(this@AppSpaceActivity, "$label: $msg", Toast.LENGTH_LONG).show()
-                renderClonedGrid()
-            }
-        })
         actions.add((if (item.hasDisguise) "Edit Disguise Notification" else "Disguise as Persistent Notification") to {
             SpaceDisguiseNotificationManager.showDisguiseDialog(this, pkg, label, targetUserId) {
                 renderClonedGrid()
@@ -2221,6 +2524,443 @@ class AppSpaceActivity : AppBarActivity() {
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+    }
+
+    private fun requestXtraTileRefresh(slot: Int) {
+        runCatching {
+            val cls = if (slot == 1) {
+                moe.shizuku.manager.tiles.XtraSpaceSlot1TileService::class.java
+            } else {
+                moe.shizuku.manager.tiles.XtraSpaceSlot2TileService::class.java
+            }
+            android.service.quicksettings.TileService.requestListeningState(
+                this,
+                android.content.ComponentName(this, cls)
+            )
+        }
+    }
+
+    /**
+     * Scrollable Material 3 Quick Settings Tile customizer: lets users pick a custom Tile Name
+     * and any icon from [ShortcutIconStudio.BadgeType] with live monochrome tile preview.
+     */
+    private fun showQuickTileCustomizerDialog(slot: Int, pkg: String, defaultLabel: String) {
+        val primary = MaterialColors.getColor(this, androidx.appcompat.R.attr.colorPrimary, Color.parseColor("#6B7AE8"))
+        val onPrimary = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnPrimary, Color.WHITE)
+        val onSurface = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface, Color.WHITE)
+        val onSurfaceVar = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurfaceVariant, Color.LTGRAY)
+        val surfaceHigh = MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurfaceContainerHigh, Color.DKGRAY)
+
+        val samePkg = AppSpaceEngine.getTileAssignedPackage(slot) == pkg
+        val initialLabel = (if (samePkg) AppSpaceEngine.getTileCustomLabel(slot) else null) ?: defaultLabel
+        val initialBadge = (if (samePkg) AppSpaceEngine.getTileCustomBadgeId(slot) else null)
+            ?.let { id -> ShortcutIconStudio.BadgeType.entries.firstOrNull { it.name == id } }
+            ?: runCatching { ShortcutIconStudio.loadConfigForPackage(pkg).badgeType }.getOrNull()
+            ?: ShortcutIconStudio.BadgeType.SPARKLE
+
+        var selectedBadge = initialBadge
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(10))
+        }
+
+        // Live Quick Settings tile pill preview
+        val previewCard = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(14) }
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(primary)
+                cornerRadius = dp(24).toFloat()
+            }
+        }
+        val previewIcon = ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginEnd = dp(12) }
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setImageBitmap(ShortcutIconStudio.renderTileIconBitmap(this@AppSpaceActivity, selectedBadge, 96, onPrimary))
+        }
+        val previewTextCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val previewTitle = TextView(this).apply {
+            text = initialLabel
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setTextColor(onPrimary)
+        }
+        val previewSub = TextView(this).apply {
+            text = "Xtra Slot $slot · Tap to launch"
+            textSize = 11f
+            setTextColor(ColorUtils.setAlphaComponent(onPrimary, 200))
+        }
+        previewTextCol.addView(previewTitle)
+        previewTextCol.addView(previewSub)
+        previewCard.addView(previewIcon)
+        previewCard.addView(previewTextCol)
+        root.addView(previewCard)
+
+        // Editable tile name
+        root.addView(TextView(this).apply {
+            text = "Tile Name"
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(onSurfaceVar)
+            setPadding(0, 0, 0, dp(4))
+        })
+        val nameInput = EditText(this).apply {
+            setText(initialLabel)
+            hint = "Custom Quick Tile name"
+            setSingleLine(true)
+            setSelection(text.length)
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    previewTitle.text = s?.toString()?.trim().takeUnless { it.isNullOrBlank() } ?: defaultLabel
+                }
+                override fun afterTextChanged(s: Editable?) = Unit
+            })
+        }
+        root.addView(nameInput)
+
+        // Icon picker (exact same set as BadgeType)
+        root.addView(TextView(this).apply {
+            text = "Tile Icon"
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(onSurfaceVar)
+            setPadding(0, dp(14), 0, dp(8))
+        })
+
+        val grid = android.widget.GridLayout(this).apply {
+            columnCount = 4
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        val cellMap = mutableMapOf<ShortcutIconStudio.BadgeType, LinearLayout>()
+        val iconMap = mutableMapOf<ShortcutIconStudio.BadgeType, ImageView>()
+        val labelMap = mutableMapOf<ShortcutIconStudio.BadgeType, TextView>()
+
+        fun refreshTileCells() {
+            cellMap.forEach { (badge, cell) ->
+                val active = badge == selectedBadge
+                cell.background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = dp(14).toFloat()
+                    setColor(if (active) ColorUtils.setAlphaComponent(primary, 38) else surfaceHigh)
+                    setStroke(dp(if (active) 2 else 1), if (active) primary else ColorUtils.setAlphaComponent(onSurfaceVar, 40))
+                }
+                val tint = if (active) primary else onSurface
+                iconMap[badge]?.setImageBitmap(
+                    ShortcutIconStudio.renderTileIconBitmap(this@AppSpaceActivity, badge, 96, tint)
+                )
+                labelMap[badge]?.setTextColor(if (active) primary else onSurfaceVar)
+            }
+            previewIcon.setImageBitmap(
+                ShortcutIconStudio.renderTileIconBitmap(this@AppSpaceActivity, selectedBadge, 96, onPrimary)
+            )
+        }
+
+        ShortcutIconStudio.BadgeType.entries.forEach { badge ->
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(4), dp(8), dp(4), dp(6))
+                layoutParams = android.widget.GridLayout.LayoutParams().apply {
+                    width = 0
+                    columnSpec = android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f)
+                    setMargins(dp(3), dp(3), dp(3), dp(3))
+                }
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    selectedBadge = badge
+                    refreshTileCells()
+                }
+            }
+            val iv = ImageView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(26), dp(26))
+                scaleType = ImageView.ScaleType.FIT_CENTER
+            }
+            val tv = TextView(this).apply {
+                text = badge.label
+                textSize = 9.5f
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                gravity = Gravity.CENTER
+                setPadding(0, dp(3), 0, 0)
+            }
+            cell.addView(iv)
+            cell.addView(tv)
+            cellMap[badge] = cell
+            iconMap[badge] = iv
+            labelMap[badge] = tv
+            grid.addView(cell)
+        }
+        refreshTileCells()
+        root.addView(grid)
+
+        val dlg = MaterialAlertDialogBuilder(this)
+            .setTitle("Customize Xtra Slot $slot")
+            .setView(android.widget.ScrollView(this).apply { addView(root) })
+            .setPositiveButton("Save Tile") { _, _ ->
+                val finalLabel = nameInput.text?.toString()?.trim().takeUnless { it.isNullOrBlank() } ?: defaultLabel
+                AppSpaceEngine.setTileAssignedPackage(slot, pkg)
+                AppSpaceEngine.setTileCustomLabel(slot, finalLabel)
+                AppSpaceEngine.setTileCustomBadgeId(slot, selectedBadge.name)
+                requestXtraTileRefresh(slot)
+                Toast.makeText(
+                    this,
+                    "Saved '$finalLabel' (${selectedBadge.label}) to Xtra Slot $slot",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .create()
+        dlg.setOnShowListener {
+            moe.shizuku.manager.app.AppFontHelper.applyToView(this, dlg.window?.decorView)
+        }
+        dlg.show()
+    }
+
+    /**
+     * Full cross-user App Info, Runtime Permissions & Lifecycle Manager for a cloned app.
+     * Supports System App Info (with --user <uid>), Grant/Revoke Permissions, Force Stop,
+     * Clear Data, System Notification Settings, and Uninstall.
+     */
+    private fun showCloneAppInfoDialog(item: ClonedGridItem, targetUserId: Int) {
+        val pkg = item.packageName
+        val label = item.displayLabel
+        val loadingMsg = TextView(this).apply {
+            text = "Inspecting $label (User $targetUserId)…"
+            setPadding(dp(24), dp(18), dp(24), dp(18))
+        }
+        val loadingDlg = MaterialAlertDialogBuilder(this)
+            .setTitle("App Info: $label")
+            .setView(loadingMsg)
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+
+        lifecycleScope.launch {
+            val state = AppSpaceEngine.inspectAppLiveState(pkg, targetUserId, item.isStandalone)
+            if (isFinishing || isDestroyed) return@launch
+            loadingDlg.dismiss()
+
+            if (!state.installed) {
+                SpaceDisguiseNotificationManager.removeDisguise(applicationContext, pkg)
+                AppSpaceEngine.reconcileClonedPackages(applicationContext, activeSpaceUser?.id)
+                Toast.makeText(this@AppSpaceActivity, "$label was uninstalled — removed from XtraSpace", Toast.LENGTH_SHORT).show()
+                renderOpenTabs()
+                renderClonedGrid()
+                return@launch
+            }
+
+            val stateBadges = buildList {
+                add("Installed")
+                if (state.running) add("Running") else if (state.stopped) add("Stopped")
+                if (state.disabled) add("Disabled")
+                if (state.suspended) add("Suspended")
+            }.joinToString(" · ")
+
+            val header = buildString {
+                appendLine("Package : ${state.targetPackage}")
+                appendLine("Profile : User ${state.userId} (appId ${state.appUid})")
+                appendLine("Version : ${state.versionName}")
+                append("State   : $stateBadges")
+            }
+
+            val items = mutableListOf<Pair<String, () -> Unit>>()
+            items.add("Open System App Info (User ${state.userId})" to {
+                lifecycleScope.launch {
+                    val (_, msg) = AppSpaceEngine.openSystemAppInfo(applicationContext, pkg, targetUserId, item.isStandalone)
+                    Toast.makeText(this@AppSpaceActivity, msg, Toast.LENGTH_SHORT).show()
+                }
+            })
+            items.add("Manage Permissions (Grant / Revoke)…" to {
+                showClonePermissionsDialog(item, targetUserId)
+            })
+            items.add("System Notification Settings (User ${state.userId})" to {
+                lifecycleScope.launch {
+                    val (_, msg) = AppSpaceEngine.openSystemAppNotifications(applicationContext, pkg, targetUserId, item.isStandalone)
+                    Toast.makeText(this@AppSpaceActivity, msg, Toast.LENGTH_SHORT).show()
+                }
+            })
+            items.add("Force Stop" to {
+                lifecycleScope.launch {
+                    val (_, msg) = AppSpaceEngine.forceStopClonedApp(applicationContext, pkg, targetUserId, item.isStandalone)
+                    Toast.makeText(this@AppSpaceActivity, msg, Toast.LENGTH_SHORT).show()
+                    renderOpenTabs()
+                    renderClonedGrid()
+                }
+            })
+            items.add("Clear App Data (Reset $label)…" to {
+                MaterialAlertDialogBuilder(this@AppSpaceActivity)
+                    .setTitle("Clear Data for $label?")
+                    .setMessage("Deletes all logins, cache, and local data for ${state.targetPackage} in User ${state.userId}.")
+                    .setPositiveButton("Clear Data") { _, _ ->
+                        lifecycleScope.launch {
+                            val (_, msg) = AppSpaceEngine.clearClonedAppData(applicationContext, pkg, targetUserId, item.isStandalone)
+                            Toast.makeText(this@AppSpaceActivity, msg, Toast.LENGTH_LONG).show()
+                            renderOpenTabs()
+                            renderClonedGrid()
+                        }
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            })
+            items.add("Uninstall from User ${state.userId}…" to {
+                MaterialAlertDialogBuilder(this@AppSpaceActivity)
+                    .setTitle("Uninstall $label?")
+                    .setMessage("Removes ${state.targetPackage} from User ${state.userId} and removes it from XtraSpace.")
+                    .setPositiveButton("Uninstall") { _, _ ->
+                        lifecycleScope.launch {
+                            SpaceDisguiseNotificationManager.removeDisguise(applicationContext, pkg)
+                            val (_, msg) = AppSpaceEngine.removeClonedApp(pkg, targetUserId, isStandalone = item.isStandalone)
+                            AppSpaceEngine.notifyOpenSessionsChanged(applicationContext)
+                            Toast.makeText(this@AppSpaceActivity, msg, Toast.LENGTH_LONG).show()
+                            renderOpenTabs()
+                            renderClonedGrid()
+                        }
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            })
+
+            val container = LinearLayout(this@AppSpaceActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(20), dp(12), dp(20), dp(8))
+            }
+            val iconRow = LinearLayout(this@AppSpaceActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, 0, 0, dp(10))
+            }
+            val primaryColor = MaterialColors.getColor(this@AppSpaceActivity, androidx.appcompat.R.attr.colorPrimary, Color.parseColor("#6B7AE8"))
+            val crispBmp = ShortcutIconStudio.loadCrispCloneDisplayBitmap(
+                context = this@AppSpaceActivity,
+                packageName = pkg,
+                sizePx = 256,
+                fallbackEyeColor = primaryColor
+            )
+            iconRow.addView(ImageView(this@AppSpaceActivity).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(12) }
+                if (crispBmp != null) setImageBitmap(crispBmp) else setImageResource(R.drawable.ic_app_space_24)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+            })
+            val titleCol = LinearLayout(this@AppSpaceActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            titleCol.addView(TextView(this@AppSpaceActivity).apply {
+                text = label
+                textSize = 16f
+                setTypeface(typeface, Typeface.BOLD)
+            })
+            titleCol.addView(TextView(this@AppSpaceActivity).apply {
+                text = state.targetPackage
+                textSize = 11.5f
+                typeface = Typeface.MONOSPACE
+                alpha = 0.72f
+            })
+            iconRow.addView(titleCol)
+            container.addView(iconRow)
+
+            container.addView(TextView(this@AppSpaceActivity).apply {
+                text = header
+                textSize = 11.5f
+                typeface = Typeface.MONOSPACE
+                setTextIsSelectable(true)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                setBackgroundResource(R.drawable.bg_terminal_tab)
+            })
+            val dlg = MaterialAlertDialogBuilder(this@AppSpaceActivity)
+                .setTitle("App Info: $label")
+                .setView(container)
+                .setNegativeButton("Close", null)
+                .create()
+            items.forEach { (title, action) ->
+                val row = com.google.android.material.button.MaterialButton(
+                    this@AppSpaceActivity,
+                    null,
+                    com.google.android.material.R.attr.materialButtonOutlinedStyle
+                ).apply {
+                    text = title
+                    isAllCaps = false
+                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = dp(8) }
+                    setOnClickListener {
+                        dlg.dismiss()
+                        action()
+                    }
+                }
+                container.addView(row)
+            }
+            dlg.setView(android.widget.ScrollView(this@AppSpaceActivity).apply { addView(container) })
+            dlg.show()
+        }
+    }
+
+    private fun showClonePermissionsDialog(item: ClonedGridItem, targetUserId: Int) {
+        val pkg = item.packageName
+        val label = item.displayLabel
+        val loading = MaterialAlertDialogBuilder(this)
+            .setTitle("Permissions: $label")
+            .setMessage("Reading runtime permissions for User $targetUserId…")
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+
+        lifecycleScope.launch {
+            val perms = AppSpaceEngine.listRuntimePermissions(pkg, targetUserId, item.isStandalone)
+            if (isFinishing || isDestroyed) return@launch
+            loading.dismiss()
+
+            if (perms.isEmpty()) {
+                MaterialAlertDialogBuilder(this@AppSpaceActivity)
+                    .setTitle("Permissions: $label")
+                    .setMessage("No runtime permissions reported yet. You can also open System App Info for User $targetUserId.")
+                    .setPositiveButton("Open System App Info") { _, _ ->
+                        lifecycleScope.launch {
+                            val (_, msg) = AppSpaceEngine.openSystemAppInfo(applicationContext, pkg, targetUserId, item.isStandalone)
+                            Toast.makeText(this@AppSpaceActivity, msg, Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    .setNegativeButton("Close", null)
+                    .show()
+                return@launch
+            }
+
+            val names = perms.map { it.label }.toTypedArray()
+            val checked = perms.map { it.granted }.toBooleanArray()
+            MaterialAlertDialogBuilder(this@AppSpaceActivity)
+                .setTitle("Permissions: $label (User $targetUserId)")
+                .setMultiChoiceItems(names, checked) { _, which, isChecked ->
+                    val perm = perms[which]
+                    lifecycleScope.launch {
+                        val (ok, msg) = AppSpaceEngine.setRuntimePermission(pkg, targetUserId, item.isStandalone, perm.name, isChecked)
+                        Toast.makeText(this@AppSpaceActivity, msg, Toast.LENGTH_SHORT).show()
+                        if (!ok) checked[which] = !isChecked
+                    }
+                }
+                .setPositiveButton("Done", null)
+                .setNeutralButton("System App Info") { _, _ ->
+                    lifecycleScope.launch {
+                        AppSpaceEngine.openSystemAppInfo(applicationContext, pkg, targetUserId, item.isStandalone)
+                    }
+                }
+                .show()
+        }
     }
 
     private inner class ClonedGridAdapter : RecyclerView.Adapter<ClonedGridAdapter.VH>() {
@@ -2308,15 +3048,23 @@ class AppSpaceActivity : AppBarActivity() {
         @SuppressLint("ClickableViewAccessibility")
         override fun onBindViewHolder(holder: VH, position: Int) {
             val item = gridItems[position]
-            val baseDrawable = runCatching { packageManager.getApplicationIcon(item.packageName) }.getOrNull()
-            val cfg = ShortcutIconStudio.loadConfigForPackage(item.packageName)
-            holder.icon.setImageBitmap(ShortcutIconStudio.renderCustomIcon(this@AppSpaceActivity, baseDrawable, cfg, 160))
-            holder.icon.alpha = if (item.isHidden || item.isDiscreet) 0.52f else 1f
+            val primaryColor = MaterialColors.getColor(this@AppSpaceActivity, androidx.appcompat.R.attr.colorPrimary, Color.parseColor("#6B7AE8"))
+            val gridBmp = ShortcutIconStudio.loadCrispCloneDisplayBitmap(
+                context = this@AppSpaceActivity,
+                packageName = item.packageName,
+                sizePx = 256,
+                fallbackEyeColor = primaryColor
+            )
+            holder.icon.scaleType = ImageView.ScaleType.FIT_CENTER
+            if (gridBmp != null) {
+                holder.icon.setImageBitmap(gridBmp)
+            } else {
+                holder.icon.setImageResource(R.drawable.ic_app_space_24)
+            }
+            holder.icon.alpha = 1f
             holder.bellBadge.visibility = if (AppSpaceEngine.hasPendingNotification(item.packageName)) View.VISIBLE else View.GONE
             holder.label.text = item.displayLabel
             holder.badge.text = when {
-                item.isDiscreet -> "DISCREET"
-                item.isHidden -> "HIDDEN"
                 item.hasDisguise -> "DISGUISED"
                 item.isStandalone -> "CUSTOM"
                 else -> ""

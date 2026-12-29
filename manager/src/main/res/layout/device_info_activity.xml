@@ -143,13 +143,6 @@
                         android:text="Radio" />
 
                     <com.google.android.material.chip.Chip
-                        android:id="@+id/chip_di_storage"
-                        style="@style/Widget.Material3.Chip.Filter"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Storage" />
-
-                    <com.google.android.material.chip.Chip
                         android:id="@+id/chip_di_processes"
                         style="@style/Widget.Material3.Chip.Filter"
                         android:layout_width="wrap_content"

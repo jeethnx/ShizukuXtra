@@ -359,6 +359,584 @@ object ThreatIntelRepository {
             feedType = FeedType.MALWARE,
             format = ParseFormat.DOMAIN_LIST,
             defaultEnabled = true
+        ),
+
+        // --- Expanded Blocklist Collection (+52 Real Active Repositories) ---
+        RepoSource(
+            id = "hagezi_normal",
+            name = "HaGeZi Multi Normal",
+            description = "Balanced daily-driver ad, tracker, telemetry and malware domain list",
+            url = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/multi.txt",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.DOMAIN_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "hagezi_pro_plus",
+            name = "HaGeZi Multi Pro++",
+            description = "Strict aggressive ad, tracker, referral and metrics blocklist",
+            url = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/pro.plus.mini.txt",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.DOMAIN_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "hagezi_tif_full",
+            name = "HaGeZi Threat Intelligence (Full)",
+            description = "Complete malware, phishing, C2, cryptojacking and scam domain list",
+            url = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/tif.txt",
+            feedType = FeedType.MALWARE,
+            format = ParseFormat.DOMAIN_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "hagezi_doh_bypass",
+            name = "HaGeZi DoH / VPN / Proxy Bypass",
+            description = "Blocks apps bypassing system DNS via hardcoded DoH/DoT resolvers",
+            url = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/doh-vpn-proxy-bypass.txt",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.DOMAIN_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "hagezi_dyndns",
+            name = "HaGeZi Dynamic DNS Abuse",
+            description = "Blocks abused free Dynamic DNS providers often used for C2 & phishing",
+            url = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/dyndns.txt",
+            feedType = FeedType.MALWARE,
+            format = ParseFormat.DOMAIN_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "hagezi_gambling",
+            name = "HaGeZi Gambling Blocklist",
+            description = "Blocks online gambling, betting and casino domains",
+            url = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/gambling.mini.txt",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.DOMAIN_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "hagezi_nsfw",
+            name = "HaGeZi Adult / NSFW Blocklist",
+            description = "Family-safe blocklist for adult content domains",
+            url = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/nsfw.txt",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.DOMAIN_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "hagezi_native_windows",
+            name = "HaGeZi Native: Windows & Microsoft Telemetry",
+            description = "Blocks Microsoft Office, Edge and Windows cross-device telemetry",
+            url = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/native.winoffice.txt",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.DOMAIN_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "hagezi_native_amazon",
+            name = "HaGeZi Native: Amazon & Alexa Trackers",
+            description = "Blocks Amazon device metrics, FireOS and Alexa analytics beacons",
+            url = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/native.amazon.txt",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.DOMAIN_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "hagezi_native_roku",
+            name = "HaGeZi Native: Roku Telemetry",
+            description = "Blocks Roku streaming device tracking and ad beacons",
+            url = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/native.roku.txt",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.DOMAIN_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "hagezi_native_lg",
+            name = "HaGeZi Native: LG webOS Trackers",
+            description = "Blocks LG smart TV and companion app tracking endpoints",
+            url = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/native.lgwebos.txt",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.DOMAIN_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "hagezi_native_meta",
+            name = "HaGeZi Native: Meta / Facebook Trackers",
+            description = "Blocks Meta Pixel, Facebook SDK graph metrics and cross-app beacons",
+            url = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/native.tiktok.extended.txt",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.DOMAIN_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "hagezi_anti_piracy",
+            name = "HaGeZi Malicious Piracy & Adware Sites",
+            description = "Blocks adware-heavy fake streaming and trojanized download sites",
+            url = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/anti.piracy.txt",
+            feedType = FeedType.MALWARE,
+            format = ParseFormat.DOMAIN_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "hagezi_popup_ads",
+            name = "HaGeZi Popup & Redirect Ads",
+            description = "Blocks aggressive mobile pop-under and redirect ad networks",
+            url = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/popupads.txt",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.DOMAIN_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "hagezi_most_abused_tlds",
+            name = "HaGeZi Most Abused TLDs",
+            description = "Blocks domains on heavily abused spam and malware TLDs",
+            url = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/abused-tlds.txt",
+            feedType = FeedType.MALWARE,
+            format = ParseFormat.DOMAIN_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "oisd_nsfw",
+            name = "OISD NSFW Blocklist",
+            description = "Curated OISD family-protection adult domain blocklist",
+            url = "https://nsfw.oisd.nl/domainswild2",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.DOMAIN_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "onehosts_mini",
+            name = "1Hosts Mini (Ultra-Light)",
+            description = "Minimal-footprint mobile ad and tracker list with near-zero breakage",
+            url = "https://badmojr.github.io/1Hosts/mini/domains.txt",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.DOMAIN_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "onehosts_xtra",
+            name = "1Hosts Xtra (Maximum)",
+            description = "Ultra-strict mobile ad, spyware, telemetry and annoyance blocklist",
+            url = "https://badmojr.github.io/1Hosts/Xtra/domains.txt",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.DOMAIN_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "adguard_mobile_ads",
+            name = "AdGuard Mobile Ads Filter",
+            description = "Dedicated Android & iOS in-app mobile ad network filter",
+            url = "https://filters.adtidy.org/extension/ublock/filters/11.txt",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.ADBLOCK_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "adguard_tracking_protection",
+            name = "AdGuard Tracking Protection",
+            description = "Comprehensive web and mobile analytics, pixels & session-replay filter",
+            url = "https://filters.adtidy.org/extension/ublock/filters/3.txt",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.ADBLOCK_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "adguard_base",
+            name = "AdGuard Base Filter",
+            description = "Official AdGuard primary advertising ruleset",
+            url = "https://filters.adtidy.org/extension/ublock/filters/2.txt",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.ADBLOCK_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "adguard_cname_trackers",
+            name = "AdGuard CNAME Cloaked Trackers",
+            description = "Blocks first-party CNAME cloaked tracking subdomains",
+            url = "https://raw.githubusercontent.com/AdguardTeam/cname-trackers/master/data/combined_disguised_trackers_justdomains.txt",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.DOMAIN_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "easylist_domains",
+            name = "EasyList Primary Ad List",
+            description = "Industry-standard advertising filter list",
+            url = "https://easylist.to/easylist/easylist.txt",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.ADBLOCK_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "easyprivacy_domains",
+            name = "EasyPrivacy Tracker Filter",
+            description = "Industry-standard privacy and analytics blocking ruleset",
+            url = "https://easylist.to/easylist/easyprivacy.txt",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.ADBLOCK_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "stevenblack_fakenews",
+            name = "StevenBlack Hosts + Fakenews",
+            description = "Unified adware, malware and disinformation hosts list",
+            url = "https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/fakenews/hosts",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.HOSTS_FILE,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "stevenblack_gambling",
+            name = "StevenBlack Hosts + Gambling",
+            description = "Unified adware, malware and gambling hosts list",
+            url = "https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/gambling/hosts",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.HOSTS_FILE,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "stevenblack_social",
+            name = "StevenBlack Hosts + Social",
+            description = "Unified adware, malware and social tracker hosts list",
+            url = "https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/social/hosts",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.HOSTS_FILE,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "dan_pollock_hosts",
+            name = "Dan Pollock (SomeoneWhoCares) Hosts",
+            description = "Long-running curated ad, shock-site and tracker hosts list",
+            url = "https://someonewhocares.org/hosts/zero/hosts",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.HOSTS_FILE,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "anudeep_adservers",
+            name = "AnudeepND Adservers Hosts",
+            description = "Clean, low-false-positive adserver hosts curated for Pi-hole & mobile",
+            url = "https://raw.githubusercontent.com/anudeepND/blacklist/master/adservers.txt",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.HOSTS_FILE,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "anudeep_coinminer",
+            name = "AnudeepND Cryptojacking List",
+            description = "Blocks browser and mobile in-app crypto mining scripts",
+            url = "https://raw.githubusercontent.com/anudeepND/blacklist/master/CoinMiner.txt",
+            feedType = FeedType.MALWARE,
+            format = ParseFormat.HOSTS_FILE,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "coinblocker_lists",
+            name = "ZeroDot1 CoinBlockerLists",
+            description = "Dedicated cryptojacking and unauthorized mining domain list",
+            url = "https://zerodot1.gitlab.io/CoinBlockerLists/hosts_browser",
+            feedType = FeedType.MALWARE,
+            format = ParseFormat.HOSTS_FILE,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "nocoin_hosts",
+            name = "NoCoin Crypto-Miner Filter",
+            description = "Blocks CoinHive and mobile WebView crypto-mining payloads",
+            url = "https://raw.githubusercontent.com/hoshsadiq/adblock-nocoin-list/master/hosts.txt",
+            feedType = FeedType.MALWARE,
+            format = ParseFormat.HOSTS_FILE,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "phishing_database_active",
+            name = "Mitchell Krog Phishing Database (Active)",
+            description = "Hourly updated list of live active phishing domains",
+            url = "https://raw.githubusercontent.com/Phishing-Database/Phishing.Database/master/phishing-domains-ACTIVE.txt",
+            feedType = FeedType.MALWARE,
+            format = ParseFormat.DOMAIN_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "curben_phishing_filter",
+            name = "Curben Phishing Filter Domains",
+            description = "Aggregated verified phishing domains from PhishTank & OpenPhish",
+            url = "https://malware-filter.gitlab.io/malware-filter/phishing-filter-domains.txt",
+            feedType = FeedType.MALWARE,
+            format = ParseFormat.DOMAIN_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "curben_pup_filter",
+            name = "Curben PUP / Potentially Unwanted Apps",
+            description = "Blocks adware installers, bundlers and scam download portals",
+            url = "https://malware-filter.gitlab.io/malware-filter/pup-filter-domains.txt",
+            feedType = FeedType.MALWARE,
+            format = ParseFormat.DOMAIN_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "curben_vn_badsite",
+            name = "Curben Malicious & Scam Sites",
+            description = "Blocks fake banking, lottery and malicious redirect portals",
+            url = "https://malware-filter.gitlab.io/malware-filter/vn-badsite-filter-domains.txt",
+            feedType = FeedType.MALWARE,
+            format = ParseFormat.DOMAIN_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "cert_pl_warning",
+            name = "CERT.PL Official Phishing Warning List",
+            description = "National CERT curated active financial phishing and smishing domains",
+            url = "https://hole.cert.pl/domains/v2/domains.txt",
+            feedType = FeedType.MALWARE,
+            format = ParseFormat.DOMAIN_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "dandelion_anti_malware",
+            name = "Dandelion Sprout Anti-Malware List",
+            description = "Active anti-malware, tech-support scam and fake app store list",
+            url = "https://raw.githubusercontent.com/DandelionSprout/adfilt/master/Alternate%20versions%20Anti-Malware%20List/AntiMalwareHosts.txt",
+            feedType = FeedType.MALWARE,
+            format = ParseFormat.HOSTS_FILE,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "spam404_blacklist",
+            name = "Spam404 Scam & Fraud Domains",
+            description = "Verified scam, fraudulent store and malicious ad redirect domains",
+            url = "https://raw.githubusercontent.com/Spam404/lists/master/main-blacklist.txt",
+            feedType = FeedType.MALWARE,
+            format = ParseFormat.DOMAIN_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "fademind_risk",
+            name = "FadeMind Risk & Malware Hosts",
+            description = "High-risk phishing, exploit-kit and malware dropper hosts",
+            url = "https://raw.githubusercontent.com/FadeMind/hosts.extras/master/add.Risk/hosts",
+            feedType = FeedType.MALWARE,
+            format = ParseFormat.HOSTS_FILE,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "fademind_2o7net",
+            name = "FadeMind Adobe / 2o7Net Trackers",
+            description = "Blocks Adobe Omniture / 2o7 cross-app behavioral telemetry",
+            url = "https://raw.githubusercontent.com/FadeMind/hosts.extras/master/add.2o7Net/hosts",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.HOSTS_FILE,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "fademind_unchecky",
+            name = "FadeMind UncheckyAds",
+            description = "Blocks bundled adware and unwanted offer-screen domains",
+            url = "https://raw.githubusercontent.com/FadeMind/hosts.extras/master/UncheckyAds/hosts",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.HOSTS_FILE,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "badd_boyz_hosts",
+            name = "Mitchell Krog Badd-Boyz Hosts",
+            description = "Community-reported spam, spyware and malicious hosts list",
+            url = "https://raw.githubusercontent.com/mitchellkrogza/Badd-Boyz-Hosts/master/hosts",
+            feedType = FeedType.MALWARE,
+            format = ParseFormat.HOSTS_FILE,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "bigdargon_hosts_vn",
+            name = "Bigdargon HostsVN (Mobile Ads)",
+            description = "Mobile-focused ad and tracker hosts with broad Asian & global coverage",
+            url = "https://raw.githubusercontent.com/bigdargon/hostsVN/master/hosts",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.HOSTS_FILE,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "nextdns_cname_cloaking",
+            name = "NextDNS CNAME Cloaking Trackers",
+            description = "First-party disguised CNAME tracker database maintained by NextDNS",
+            url = "https://raw.githubusercontent.com/nextdns/cname-cloaking-blocklist/master/domains",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.DOMAIN_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "yhosts_china_mobile",
+            name = "Anti-AD (Mobile & China/Global Ads)",
+            description = "High-hit mobile SDK, splash-ad and tracker domain blocklist",
+            url = "https://anti-ad.net/domains.txt",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.DOMAIN_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "polish_filters_kad",
+            name = "KADhosts (Scam & Fraud Domains)",
+            description = "Maintained list of fraudulent shops, SMS scams and fake portals",
+            url = "https://raw.githubusercontent.com/PolishFiltersTeam/KADhosts/master/KADhosts.txt",
+            feedType = FeedType.MALWARE,
+            format = ParseFormat.HOSTS_FILE,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "youslist_korea",
+            name = "YousList (Korean Mobile & Web Ads)",
+            description = "Regional Korean ad and tracker domain filter",
+            url = "https://raw.githubusercontent.com/yous/YousList/master/hosts.txt",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.HOSTS_FILE,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "abpvn_vietnam",
+            name = "ABPVN Regional Ad Filter",
+            description = "Regional Vietnamese ad and popup blocker list",
+            url = "https://abpvn.com/android/abpvn.txt",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.ADBLOCK_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "ruadlist_regional",
+            name = "RuAdList Regional Filter",
+            description = "Regional Russian & CIS advertising and tracker ruleset",
+            url = "https://easylist-downloads.adblockplus.org/ruadlist+easylist.txt",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.ADBLOCK_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "easylist_germany",
+            name = "EasyList Germany",
+            description = "Regional German advertising and mobile tracker list",
+            url = "https://easylist.to/easylistgermany/easylistgermany.txt",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.ADBLOCK_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "liste_fr_france",
+            name = "Liste FR (French Ad Filter)",
+            description = "Regional French advertising and tracker ruleset",
+            url = "https://easylist-downloads.adblockplus.org/liste_fr.txt",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.ADBLOCK_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "easylist_italy",
+            name = "EasyList Italy",
+            description = "Regional Italian ad and tracker ruleset",
+            url = "https://easylist-downloads.adblockplus.org/easylistitaly.txt",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.ADBLOCK_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "easylist_spanish",
+            name = "EasyList Spanish",
+            description = "Regional Spanish ad and tracker ruleset",
+            url = "https://easylist-downloads.adblockplus.org/easylistspanish.txt",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.ADBLOCK_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "goodbyeads_samsung",
+            name = "GoodbyeAds Samsung / Galaxy Blocklist",
+            description = "Focused Samsung Galaxy telemetry, push ad and diagnostic endpoints",
+            url = "https://raw.githubusercontent.com/jerryn70/GoodbyeAds/master/Extension/GoodbyeAds-Samsung-AdBlock.txt",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.HOSTS_FILE,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "goodbyeads_xiaomi",
+            name = "GoodbyeAds Xiaomi / MIUI Blocklist",
+            description = "Focused Xiaomi / HyperOS system ad and analytics blocklist",
+            url = "https://raw.githubusercontent.com/jerryn70/GoodbyeAds/master/Extension/GoodbyeAds-Xiaomi-Extension.txt",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.HOSTS_FILE,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "goodbyeads_youtube",
+            name = "GoodbyeAds YouTube Ad Endpoints",
+            description = "Mobile YouTube ad-serving hostnames list",
+            url = "https://raw.githubusercontent.com/jerryn70/GoodbyeAds/master/Extension/GoodbyeAds-YouTube-AdBlock.txt",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.HOSTS_FILE,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "blocklistproject_ransomware",
+            name = "BlockList Project: Ransomware",
+            description = "Known ransomware payload and payment/C2 infrastructure domains",
+            url = "https://blocklistproject.github.io/Lists/alt-version/ransomware-nl.txt",
+            feedType = FeedType.MALWARE,
+            format = ParseFormat.DOMAIN_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "blocklistproject_fraud",
+            name = "BlockList Project: Fraud & Scam",
+            description = "Active fraudulent shopping, phishing and impersonation domains",
+            url = "https://blocklistproject.github.io/Lists/alt-version/fraud-nl.txt",
+            feedType = FeedType.MALWARE,
+            format = ParseFormat.DOMAIN_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "blocklistproject_scam",
+            name = "BlockList Project: Scam Domains",
+            description = "Known tech-support, crypto and social-engineering scam domains",
+            url = "https://blocklistproject.github.io/Lists/alt-version/scam-nl.txt",
+            feedType = FeedType.MALWARE,
+            format = ParseFormat.DOMAIN_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "blocklistproject_tracking",
+            name = "BlockList Project: Tracking",
+            description = "Broad behavioral tracking and mobile analytics domains",
+            url = "https://blocklistproject.github.io/Lists/alt-version/tracking-nl.txt",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.DOMAIN_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "blocklistproject_ads",
+            name = "BlockList Project: Ads",
+            description = "Comprehensive advertising servers domain list",
+            url = "https://blocklistproject.github.io/Lists/alt-version/ads-nl.txt",
+            feedType = FeedType.TRACKERS,
+            format = ParseFormat.DOMAIN_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "blocklistproject_malware",
+            name = "BlockList Project: Malware",
+            description = "Active malware distribution and dropper domains",
+            url = "https://blocklistproject.github.io/Lists/alt-version/malware-nl.txt",
+            feedType = FeedType.MALWARE,
+            format = ParseFormat.DOMAIN_LIST,
+            defaultEnabled = false
+        ),
+        RepoSource(
+            id = "blocklistproject_phishing",
+            name = "BlockList Project: Phishing",
+            description = "Verified credential-harvesting and login spoofing domains",
+            url = "https://blocklistproject.github.io/Lists/alt-version/phishing-nl.txt",
+            feedType = FeedType.MALWARE,
+            format = ParseFormat.DOMAIN_LIST,
+            defaultEnabled = false
         )
     )
 

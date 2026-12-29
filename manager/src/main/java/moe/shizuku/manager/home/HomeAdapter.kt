@@ -117,13 +117,16 @@ class HomeAdapter(
     companion object {
         const val SECTION_DEFAULT_SECURITY = "default_security"
         const val SECTION_DEFAULT_MONITORING = "default_monitoring"
+        const val SECTION_DEFAULT_PLUGINS = "default_plugins"
         const val SECTION_DEFAULT_APP_CONTROL = "default_app_control"
         const val SECTION_DEFAULT_AUTOMATION = "default_automation"
         const val SECTION_DEFAULT_MORE = "default_more"
 
         const val SECTION_EXP_SECURITY = "exp_security"
         const val SECTION_EXP_MONITORING = "exp_monitoring"
+        const val SECTION_EXP_APPS = "exp_apps"
         const val SECTION_EXP_TOOLS = "exp_tools"
+        const val SECTION_EXP_LABS = "exp_labs"
         const val SECTION_EXP_INFRA = "exp_infra"
 
         private const val ID_STATUS = 0L
@@ -180,6 +183,9 @@ class HomeAdapter(
         private const val ID_SYSTEM_PROFILES = 56L
         private const val ID_DUPLICATE_SPACE = 57L
         private const val ID_APP_UPDATER = 58L
+        private const val ID_SHIZUKU_INSTALLER = 59L
+        private const val ID_LINK_INTERCEPTOR = 60L
+        private const val ID_CLIPBOARD_GUARDIAN = 61L
 
         private const val ID_HEADER_SECURITY = 100L
         private const val ID_HEADER_MONITORING = 104L
@@ -191,6 +197,9 @@ class HomeAdapter(
         private const val ID_HEADER_SYSTEM_SCORE = 107L
         private const val ID_HEADER_STATUS = 108L
         private const val ID_HEADER_AUTOMATION = 109L
+        private const val ID_HEADER_EXP_APPS = 110L
+        private const val ID_HEADER_EXP_LABS = 111L
+        private const val ID_HEADER_PLUGINS = 112L
         private const val FAVORITE_ID_OFFSET = 10_000L
 
         private val EXTRA_KEYWORDS: Map<Long, String> = mapOf(
@@ -223,7 +232,10 @@ class HomeAdapter(
             ID_APP_FREEZER to "hibernate suspend disable",
             ID_DUPLICATE_SPACE to "clone duplicate xtra space second copy hide discreet",
             ID_DEBLOATER to "canta bloatware uninstall system app",
-            ID_APP_UPDATER to "updater repos fdroid github izzyondroid diff audit security scanner recommended installer",
+            ID_APP_UPDATER to "updater repos fdroid github izzyondroid shizustore diff audit security scanner recommended installer",
+            ID_SHIZUKU_INSTALLER to "shizuku installer apk apks xapk apkm split bundle default android package installer plugin",
+            ID_LINK_INTERCEPTOR to "link interceptor url tracker strip utm fbclid redirect browser shortlink phishing plugin",
+            ID_CLIPBOARD_GUARDIAN to "clipboard guardian auto wipe otp password secret vault appops read_clipboard plugin",
             ID_FILE_VAULT to "filesystem map explorer root sdcard data obb directory",
             ID_INTENT_SNIFFER to "activity broadcast url tracker strip",
             ID_INPUT_CONTROL to "refresh rate hz display dpi animation",
@@ -495,7 +507,71 @@ class HomeAdapter(
                 )
             }
 
-            // Section 3: App Control (App Debloater, App Freezer)
+            // Section 3: Installed Plugins (own collapsible section — only shown when at least 1 plugin is installed)
+            val hasAnyPluginInstalled =
+                moe.shizuku.manager.apk.ShizukuPackageInstaller.isPluginInstalled(appContext) ||
+                    moe.shizuku.manager.plugins.linkinterceptor.LinkInterceptorEngine.isPluginInstalled(appContext) ||
+                    moe.shizuku.manager.plugins.clipboard.ClipboardGuardianEngine.isPluginInstalled()
+            if (hasAnyPluginInstalled) {
+                addCollapsibleSection(R.string.home_cat_plugins, ID_HEADER_PLUGINS, SECTION_DEFAULT_PLUGINS) { list ->
+                    if (moe.shizuku.manager.apk.ShizukuPackageInstaller.isPluginInstalled(appContext)) {
+                        list.add(
+                            entry(
+                                interactiveCreator,
+                                HomeInteractiveCardData(
+                                    kind = InteractiveCardKind.SHIZUKU_INSTALLER_QUICK,
+                                    iconRes = R.drawable.ic_plugin_shizuku_installer,
+                                    titleRes = R.string.home_shizuku_installer_title,
+                                    summaryRes = R.string.home_shizuku_installer_desc,
+                                    isRunning = toolsReady,
+                                    requiresShizukuToOpen = false,
+                                    activityClass = moe.shizuku.manager.apk.ShizukuInstallerActivity::class.java
+                                ),
+                                ID_SHIZUKU_INSTALLER,
+                                SECTION_DEFAULT_PLUGINS
+                            )
+                        )
+                    }
+                    if (moe.shizuku.manager.plugins.linkinterceptor.LinkInterceptorEngine.isPluginInstalled(appContext)) {
+                        list.add(
+                            entry(
+                                interactiveCreator,
+                                HomeInteractiveCardData(
+                                    kind = InteractiveCardKind.LINK_INTERCEPTOR_QUICK,
+                                    iconRes = R.drawable.ic_plugin_link_interceptor,
+                                    titleRes = R.string.home_link_interceptor_title,
+                                    summaryRes = R.string.home_link_interceptor_desc,
+                                    isRunning = toolsReady,
+                                    requiresShizukuToOpen = false,
+                                    activityClass = moe.shizuku.manager.plugins.linkinterceptor.LinkInterceptorActivity::class.java
+                                ),
+                                ID_LINK_INTERCEPTOR,
+                                SECTION_DEFAULT_PLUGINS
+                            )
+                        )
+                    }
+                    if (moe.shizuku.manager.plugins.clipboard.ClipboardGuardianEngine.isPluginInstalled()) {
+                        list.add(
+                            entry(
+                                interactiveCreator,
+                                HomeInteractiveCardData(
+                                    kind = InteractiveCardKind.CLIPBOARD_GUARDIAN_QUICK,
+                                    iconRes = R.drawable.ic_plugin_clipboard_guardian,
+                                    titleRes = R.string.home_clipboard_guardian_title,
+                                    summaryRes = R.string.home_clipboard_guardian_desc,
+                                    isRunning = toolsReady,
+                                    requiresShizukuToOpen = false,
+                                    activityClass = moe.shizuku.manager.plugins.clipboard.ClipboardGuardianActivity::class.java
+                                ),
+                                ID_CLIPBOARD_GUARDIAN,
+                                SECTION_DEFAULT_PLUGINS
+                            )
+                        )
+                    }
+                }
+            }
+
+            // Section 4: App Control (App Debloater, App Freezer, XtraSpace)
             addCollapsibleSection(R.string.home_cat_tools, ID_HEADER_TOOLS, SECTION_DEFAULT_APP_CONTROL) { list ->
                 list.add(
                     entry(
@@ -875,8 +951,24 @@ class HomeAdapter(
                 )
             }
 
-            // Experimental Privileged System Tools
-            addCollapsibleSection(R.string.home_cat_tools, ID_HEADER_TOOLS, SECTION_EXP_TOOLS) { list ->
+            // Experimental Apps & Packages
+            addCollapsibleSection(R.string.home_cat_exp_apps, ID_HEADER_EXP_APPS, SECTION_EXP_APPS) { list ->
+                list.add(
+                    entry(
+                        interactiveCreator,
+                        HomeInteractiveCardData(
+                            kind = InteractiveCardKind.APP_UPDATER_QUICK,
+                            iconRes = R.drawable.ic_apk_install_24,
+                            titleRes = R.string.home_app_updater_title,
+                            summaryRes = R.string.home_app_updater_desc,
+                            isRunning = toolsReady,
+                            requiresShizukuToOpen = false,
+                            activityClass = moe.shizuku.manager.updater.AppUpdaterActivity::class.java
+                        ),
+                        ID_APP_UPDATER,
+                        SECTION_EXP_APPS
+                    )
+                )
                 list.add(
                     entry(
                         interactiveCreator,
@@ -890,22 +982,7 @@ class HomeAdapter(
                             activityClass = ActivityLauncherActivity::class.java
                         ),
                         ID_ACTIVITY_LAUNCHER,
-                        SECTION_EXP_TOOLS
-                    )
-                )
-                list.add(
-                    entry(
-                        interactiveCreator,
-                        HomeInteractiveCardData(
-                            kind = InteractiveCardKind.PRIVILEGE_BOOSTER,
-                            iconRes = R.drawable.ic_privilege_bolt_24,
-                            titleRes = R.string.home_privilege_booster_title,
-                            summaryRes = R.string.home_privilege_booster_desc,
-                            isRunning = toolsReady,
-                            activityClass = PowerToolsActivity::class.java
-                        ),
-                        ID_PRIVILEGE_BOOSTER,
-                        SECTION_EXP_TOOLS
+                        SECTION_EXP_APPS
                     )
                 )
                 list.add(
@@ -920,36 +997,40 @@ class HomeAdapter(
                             activityClass = AutoStartActivity::class.java
                         ),
                         ID_AUTOSTART,
-                        SECTION_EXP_TOOLS
+                        SECTION_EXP_APPS
                     )
                 )
                 list.add(
                     entry(
                         interactiveCreator,
                         HomeInteractiveCardData(
-                            kind = InteractiveCardKind.NOTIFICATIONS_DND_QUICK,
-                            iconRes = R.drawable.ic_notifications_ctrl_24,
-                            titleRes = R.string.nc_title,
-                            summaryRes = R.string.home_nc_desc,
+                            kind = InteractiveCardKind.GHOST_SWEEPER_QUICK,
+                            iconRes = R.drawable.ic_ghost_sweeper_24,
+                            titleRes = R.string.home_ghost_sweeper_title,
+                            summaryRes = R.string.home_ghost_sweeper_desc,
                             isRunning = toolsReady,
-                            activityClass = NotificationControlActivity::class.java
+                            activityClass = GhostSweeperActivity::class.java
                         ),
-                        ID_NOTIFICATIONS,
-                        SECTION_EXP_TOOLS
+                        ID_GHOST_SWEEPER,
+                        SECTION_EXP_APPS
                     )
                 )
+            }
+
+            // Experimental System & Display
+            addCollapsibleSection(R.string.home_cat_exp_system, ID_HEADER_TOOLS, SECTION_EXP_TOOLS) { list ->
                 list.add(
                     entry(
                         interactiveCreator,
                         HomeInteractiveCardData(
-                            kind = InteractiveCardKind.APP_UPDATER_QUICK,
-                            iconRes = R.drawable.ic_apk_install_24,
-                            titleRes = R.string.home_app_updater_title,
-                            summaryRes = R.string.home_app_updater_desc,
+                            kind = InteractiveCardKind.PRIVILEGE_BOOSTER,
+                            iconRes = R.drawable.ic_privilege_bolt_24,
+                            titleRes = R.string.home_privilege_booster_title,
+                            summaryRes = R.string.home_privilege_booster_desc,
                             isRunning = toolsReady,
-                            activityClass = moe.shizuku.manager.updater.AppUpdaterActivity::class.java
+                            activityClass = PowerToolsActivity::class.java
                         ),
-                        ID_APP_UPDATER,
+                        ID_PRIVILEGE_BOOSTER,
                         SECTION_EXP_TOOLS
                     )
                 )
@@ -972,21 +1053,6 @@ class HomeAdapter(
                     entry(
                         interactiveCreator,
                         HomeInteractiveCardData(
-                            kind = InteractiveCardKind.INTENT_SNIFFER_QUICK,
-                            iconRes = R.drawable.ic_intent_sniffer_24,
-                            titleRes = R.string.home_intent_sniffer_title,
-                            summaryRes = R.string.home_intent_sniffer_desc,
-                            isRunning = toolsReady,
-                            activityClass = IntentSnifferActivity::class.java
-                        ),
-                        ID_INTENT_SNIFFER,
-                        SECTION_EXP_TOOLS
-                    )
-                )
-                list.add(
-                    entry(
-                        interactiveCreator,
-                        HomeInteractiveCardData(
                             kind = InteractiveCardKind.INPUT_CONTROL_HZ_QUICK,
                             iconRes = R.drawable.ic_input_control_24,
                             titleRes = R.string.home_input_control_title,
@@ -995,6 +1061,21 @@ class HomeAdapter(
                             activityClass = InputControlActivity::class.java
                         ),
                         ID_INPUT_CONTROL,
+                        SECTION_EXP_TOOLS
+                    )
+                )
+                list.add(
+                    entry(
+                        interactiveCreator,
+                        HomeInteractiveCardData(
+                            kind = InteractiveCardKind.OVERLAY_STUDIO_QUICK,
+                            iconRes = R.drawable.ic_overlay_studio_24,
+                            titleRes = R.string.home_overlay_studio_title,
+                            summaryRes = R.string.home_overlay_studio_desc,
+                            isRunning = toolsReady,
+                            activityClass = OverlayStudioActivity::class.java
+                        ),
+                        ID_OVERLAY_STUDIO,
                         SECTION_EXP_TOOLS
                     )
                 )
@@ -1028,34 +1109,38 @@ class HomeAdapter(
                         SECTION_EXP_TOOLS
                     )
                 )
+            }
+
+            // Experimental Notifications & Labs
+            addCollapsibleSection(R.string.home_cat_exp_labs, ID_HEADER_EXP_LABS, SECTION_EXP_LABS) { list ->
                 list.add(
                     entry(
                         interactiveCreator,
                         HomeInteractiveCardData(
-                            kind = InteractiveCardKind.GHOST_SWEEPER_QUICK,
-                            iconRes = R.drawable.ic_ghost_sweeper_24,
-                            titleRes = R.string.home_ghost_sweeper_title,
-                            summaryRes = R.string.home_ghost_sweeper_desc,
+                            kind = InteractiveCardKind.NOTIFICATIONS_DND_QUICK,
+                            iconRes = R.drawable.ic_notifications_ctrl_24,
+                            titleRes = R.string.nc_title,
+                            summaryRes = R.string.home_nc_desc,
                             isRunning = toolsReady,
-                            activityClass = GhostSweeperActivity::class.java
+                            activityClass = NotificationControlActivity::class.java
                         ),
-                        ID_GHOST_SWEEPER,
-                        SECTION_EXP_TOOLS
+                        ID_NOTIFICATIONS,
+                        SECTION_EXP_LABS
                     )
                 )
                 list.add(
                     entry(
                         interactiveCreator,
                         HomeInteractiveCardData(
-                            kind = InteractiveCardKind.OVERLAY_STUDIO_QUICK,
-                            iconRes = R.drawable.ic_overlay_studio_24,
-                            titleRes = R.string.home_overlay_studio_title,
-                            summaryRes = R.string.home_overlay_studio_desc,
+                            kind = InteractiveCardKind.INTENT_SNIFFER_QUICK,
+                            iconRes = R.drawable.ic_intent_sniffer_24,
+                            titleRes = R.string.home_intent_sniffer_title,
+                            summaryRes = R.string.home_intent_sniffer_desc,
                             isRunning = toolsReady,
-                            activityClass = OverlayStudioActivity::class.java
+                            activityClass = IntentSnifferActivity::class.java
                         ),
-                        ID_OVERLAY_STUDIO,
-                        SECTION_EXP_TOOLS
+                        ID_INTENT_SNIFFER,
+                        SECTION_EXP_LABS
                     )
                 )
                 list.add(
@@ -1070,7 +1155,7 @@ class HomeAdapter(
                             activityClass = ShizukuSecretLabActivity::class.java
                         ),
                         ID_SECRET_LAB,
-                        SECTION_EXP_TOOLS
+                        SECTION_EXP_LABS
                     )
                 )
             }

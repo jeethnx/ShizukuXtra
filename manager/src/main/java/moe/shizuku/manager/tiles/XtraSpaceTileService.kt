@@ -73,21 +73,26 @@ abstract class BaseXtraSpaceSlotTileService(private val slot: Int) : TileService
             tile.updateTile()
             return
         }
-        val label = AppSpaceEngine.getCustomLabel(pkg) ?: runCatching {
-            packageManager.getApplicationInfo(pkg, 0).loadLabel(packageManager).toString()
-        }.getOrDefault(pkg)
+        val label = AppSpaceEngine.getTileCustomLabel(slot)
+            ?: AppSpaceEngine.getCustomLabel(pkg)
+            ?: runCatching {
+                packageManager.getApplicationInfo(pkg, 0).loadLabel(packageManager).toString()
+            }.getOrDefault(pkg)
         tile.label = label
         tile.state = if (ShizukuShell.isAvailable()) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             tile.subtitle = if (ShizukuShell.isAvailable()) "Tap to launch" else "Shizuku offline"
         }
-        val customBmp = runCatching {
-            val d = packageManager.getApplicationIcon(pkg)
-            val cfg = ShortcutIconStudio.loadConfigForPackage(pkg)
-            ShortcutIconStudio.renderCustomIcon(this, d, cfg, 96)
+        val savedBadgeName = AppSpaceEngine.getTileCustomBadgeId(slot)
+        val chosenBadge = savedBadgeName
+            ?.let { name -> ShortcutIconStudio.BadgeType.entries.firstOrNull { it.name == name } }
+            ?: runCatching { ShortcutIconStudio.loadConfigForPackage(pkg).badgeType }.getOrNull()
+            ?: ShortcutIconStudio.BadgeType.PLAIN
+        val tileBmp = runCatching {
+            ShortcutIconStudio.renderTileIconBitmap(this, chosenBadge, 96)
         }.getOrNull()
-        tile.icon = if (customBmp != null) {
-            Icon.createWithBitmap(customBmp)
+        tile.icon = if (tileBmp != null) {
+            Icon.createWithBitmap(tileBmp)
         } else {
             Icon.createWithResource(this, R.drawable.ic_app_space_24)
         }
@@ -120,9 +125,6 @@ abstract class BaseXtraSpaceSlotTileService(private val slot: Int) : TileService
         val isStandalone = AppSpaceEngine.isStandaloneClone(pkg)
         val uid = if (isStandalone) AppSpaceEngine.getStandaloneCloneUserId(pkg) else AppSpaceEngine.getSavedSpaceUserId().coerceAtLeast(0)
         CoroutineScope(Dispatchers.Main).launch {
-            if (AppSpaceEngine.isFloatingBubbleEnabled()) {
-                XtraSpaceBubbleService.start(applicationContext)
-            }
             val (ok, msg) = AppSpaceEngine.launchClonedApp(
                 context = applicationContext,
                 packageName = pkg,
@@ -131,6 +133,9 @@ abstract class BaseXtraSpaceSlotTileService(private val slot: Int) : TileService
                 isStandalone = isStandalone,
                 asDocumentCard = true
             )
+            if (ok && AppSpaceEngine.isFloatingBubbleEnabled()) {
+                XtraSpaceBubbleService.start(applicationContext)
+            }
             if (!ok) {
                 Toast.makeText(applicationContext, msg, Toast.LENGTH_LONG).show()
             }

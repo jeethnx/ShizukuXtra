@@ -107,7 +107,6 @@ class DeviceInfoActivity : AppBarActivity() {
                 R.id.chip_di_kernel -> InfoTab.KERNEL
                 R.id.chip_di_security -> InfoTab.SECURITY
                 R.id.chip_di_radio -> InfoTab.RADIO
-                R.id.chip_di_storage -> InfoTab.STORAGE
                 R.id.chip_di_processes -> InfoTab.PROCESSES
                 else -> InfoTab.OVERVIEW
             }
@@ -124,6 +123,7 @@ class DeviceInfoActivity : AppBarActivity() {
                 val snap = DeviceInfoEngine.collect(applicationContext)
                 if (isFinishing || isDestroyed) return@launch
                 snapshot = snap
+                updateTabChipCounts(snap)
                 summaryText.text = "${snap.profile.manufacturer} ${snap.profile.model}\n${snap.profile.shortBadge} · ${snap.rows.size} metrics audited"
                 renderActiveTab()
             } finally {
@@ -153,6 +153,23 @@ class DeviceInfoActivity : AppBarActivity() {
         }
         displayed.addAll(base)
         adapter.notifyDataSetChanged()
+    }
+
+    private fun updateTabChipCounts(snap: DeviceInfoSnapshot) {
+        val map = listOf(
+            R.id.chip_di_overview to InfoTab.OVERVIEW,
+            R.id.chip_di_soc to InfoTab.PROCESSOR,
+            R.id.chip_di_display to InfoTab.DISPLAY,
+            R.id.chip_di_kernel to InfoTab.KERNEL,
+            R.id.chip_di_security to InfoTab.SECURITY,
+            R.id.chip_di_radio to InfoTab.RADIO,
+            R.id.chip_di_processes to InfoTab.PROCESSES
+        )
+        for ((id, tab) in map) {
+            val chip = findViewById<com.google.android.material.chip.Chip>(id) ?: continue
+            val count = snap.rows.count { it.tab == tab }
+            chip.text = "${tab.label} ($count)"
+        }
     }
 
     private fun showDeviceExtensionsMatrixPopup() {
@@ -316,13 +333,12 @@ class DeviceInfoActivity : AppBarActivity() {
     }
 
     private fun subsystemOverviewFor(tab: InfoTab, category: String): String = when (tab) {
-        InfoTab.OVERVIEW -> "Core Android platform, Mainline/Treble compatibility, battery/USB-PD power delivery, and thermal headroom telemetry for $category."
-        InfoTab.PROCESSOR -> "SoC microarchitecture, ARMv8/v9 ISA extensions, GPU/Vulkan compute capabilities, DMA-BUF shared memory, ZRAM compression, and cooling states."
-        InfoTab.DISPLAY -> "Display panel geometry, foldable DeviceStateManager hinge/posture state, HDR luminance mastering, Camera2 HAL pipelines, Audio HAL, and hardware video codecs."
+        InfoTab.OVERVIEW -> "Core Android platform, Mainline/Treble compatibility, battery/USB-PD power delivery, thermal headroom, UFS/diskstats health, USB bus, input drivers, and hardware sensor array telemetry for $category."
+        InfoTab.PROCESSOR -> "SoC microarchitecture, DDR/UFS/page size, ARMv8/v9 ISA extensions, GPU/Vulkan compute capabilities, DMA-BUF shared memory, ZRAM compression, and cooling states."
+        InfoTab.DISPLAY -> "Multi-display panel geometry, foldable DeviceStateManager hinge/posture state, HDR luminance mastering, Camera2 HAL pipelines, Audio HAL, and hardware video codecs."
         InfoTab.KERNEL -> "Live Linux kernel runtime parameters, sysctl exploit mitigations, clocksources, HW RNG, Netfilter conntrack, loaded modules, block I/O schedulers, and hardware IRQs."
         InfoTab.SECURITY -> "Verified Boot (AVB), KeyMint/StrongBox Hardware Security Module, Widevine/PlayReady DRM, SELinux enforcement, biometrics, and active network attack surface."
         InfoTab.RADIO -> "Cellular baseband and RIL stack, Wi-Fi 6E/7 standards, GNSS receiver hardware, Bluetooth LE Audio/A2DP offload codecs, NFC HCE, UWB, and active IP interfaces."
-        InfoTab.STORAGE -> "Mounted storage partitions, UFS NAND SLC/TLC wear and Pre-EOL descriptors, USB bus topology, input drivers, and hardware sensor array specifications."
         InfoTab.PROCESSES -> "Live OS process table including Android apps, isolated sandbox processes, vendor HALs, system daemons, and kernel worker threads."
     }
 
