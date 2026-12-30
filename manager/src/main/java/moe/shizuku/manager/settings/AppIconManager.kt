@@ -164,8 +164,8 @@ object AppIconManager {
         if (!ShizukuSettings.isAutoMatchIconThemeEnabled()) return null
         if (ShizukuSettings.isStandardMode()) return STANDARD_OPTION
         val target = getOptionForAccentPalette(palette)
-        val current = getCurrentOption(context)
-        return if (target.id != current.id && applyIcon(context, target)) target else target
+        applyIcon(context, target)
+        return target
     }
 
     fun getCurrentOption(context: Context): IconOption {
@@ -201,26 +201,40 @@ object AppIconManager {
     }
 
     /**
-     * Performs the actual <activity-alias> swap when the app has no visible foreground activities.
+     * Performs the actual <activity-alias> swap synchronously when the app backgrounds.
+     * Only touches aliases whose enabled state actually differs (typically 2 fast IPC calls
+     * instead of 21), preventing Samsung One UI and Pixel launchers from interrupting the swap.
      */
     fun applyPendingIconIfNeeded(context: Context): Boolean {
         if (!ShizukuSettings.isPendingIconApply()) return false
-        val option = getOptionById(ShizukuSettings.getAppIconId())
+        val targetId = if (ShizukuSettings.isStandardMode()) {
+            STANDARD_OPTION.id
+        } else {
+            ShizukuSettings.getAppIconId()
+        }
+        val option = getOptionById(targetId)
         val ok = runCatching {
             val pm = context.packageManager
             val pkg = context.packageName
-            pm.setComponentEnabledSetting(
-                ComponentName(pkg, option.aliasClassName),
-                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-                PackageManager.DONT_KILL_APP
-            )
-            for (other in OPTIONS) {
-                if (other.id == option.id) continue
+            val targetCn = ComponentName(pkg, option.aliasClassName)
+            if (pm.getComponentEnabledSetting(targetCn) != PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
                 pm.setComponentEnabledSetting(
-                    ComponentName(pkg, other.aliasClassName),
-                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    targetCn,
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
                     PackageManager.DONT_KILL_APP
                 )
+            }
+            for (other in OPTIONS) {
+                if (other.id == option.id) continue
+                val otherCn = ComponentName(pkg, other.aliasClassName)
+                val curState = pm.getComponentEnabledSetting(otherCn)
+                if (curState != PackageManager.COMPONENT_ENABLED_STATE_DISABLED) {
+                    pm.setComponentEnabledSetting(
+                        otherCn,
+                        PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                        PackageManager.DONT_KILL_APP
+                    )
+                }
             }
             true
         }.getOrDefault(false)
@@ -228,6 +242,34 @@ object AppIconManager {
             ShizukuSettings.setPendingIconApply(false)
         }
         return ok
+    }
+
+    /**
+     * Updates the Activity's Recents TaskDescription label & icon so Standard Shizuku displays
+     * "Shizuku" with the classic icon in Android Recents, and Xtra mode displays "Shizuku Xtra"
+     * with the active theme-matched icon.
+     */
+    fun syncTaskDescription(activity: android.app.Activity) {
+        runCatching {
+            val isStd = moe.shizuku.manager.app.AppExperienceController.isEffectiveStandardMode()
+            val label = if (isStd) "Shizuku" else activity.getString(R.string.app_name)
+            val iconOpt = if (isStd) STANDARD_OPTION else getCurrentOption(activity)
+            val iconRes = iconOpt.previewRes
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                val td = android.app.ActivityManager.TaskDescription.Builder()
+                    .setLabel(label)
+                    .setIcon(iconRes)
+                    .build()
+                activity.setTaskDescription(td)
+            } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                @Suppress("DEPRECATION")
+                activity.setTaskDescription(android.app.ActivityManager.TaskDescription(label, iconRes))
+            } else {
+                val bmp = BitmapFactory.decodeResource(activity.resources, iconRes)
+                @Suppress("DEPRECATION")
+                activity.setTaskDescription(android.app.ActivityManager.TaskDescription(label, bmp))
+            }
+        }
     }
 
     /**

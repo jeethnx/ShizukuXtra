@@ -786,6 +786,40 @@
         </service>
 
         <service
+            android:name=".lab.ShizukuCornerCatService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-enabled Secret Lab Easter egg overlay displaying the Shizuku cat peeking from screen corners." />
+        </service>
+
+        <service
+            android:name=".lab.GhostCallScreeningService"
+            android:exported="true"
+            android:permission="android.permission.BIND_SCREENING_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.CallScreeningService" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".lab.XrayGestureTriggerService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-enabled hardware and gesture trigger service for Full-Page Screen X-Ray." />
+        </service>
+
+        <activity
+            android:name=".lab.XrayResultOverlayActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:label="Full-Page Screen X-Ray" />
+
+        <service
             android:name=".tiles.ShizukuStartTileService"
             android:exported="true"
             android:icon="@drawable/ic_qs_shizuku_24"

@@ -81,10 +81,9 @@ class ShizukuApplication : Application() {
                 if (startedCount == 0 && !activity.isChangingConfigurations) {
                     moe.shizuku.manager.app.AppExperienceController.onAppBackgrounded()
                     AppLogSentinel.setAppInForeground(appContext, false)
-                    appScope.launch {
-                        runCatching {
-                            moe.shizuku.manager.settings.AppIconManager.applyPendingIconIfNeeded(appContext)
-                        }
+                    // Run synchronously (only touches 2 changed aliases) so Samsung One UI never drops the swap
+                    runCatching {
+                        moe.shizuku.manager.settings.AppIconManager.applyPendingIconIfNeeded(appContext)
                     }
                 }
             }
@@ -108,6 +107,25 @@ class ShizukuApplication : Application() {
                 runCatching { moe.shizuku.manager.protection.ThreatFeedSyncWorker.syncSchedule(appContext) }
                 if (!ShizukuSettings.isStandardMode()) {
                     runCatching { moe.shizuku.manager.authority.AuthorityEngine.runBootPreScanIfEnabled(appContext) }
+                    runCatching {
+                        if (moe.shizuku.manager.lab.XrayGestureTriggerService.getEnabledTriggers().isNotEmpty()) {
+                            moe.shizuku.manager.lab.XrayGestureTriggerService.syncService(appContext)
+                        }
+                    }
+                    runCatching {
+                        if (moe.shizuku.manager.lab.ShizukuCornerCatService.isEnabled() &&
+                            android.provider.Settings.canDrawOverlays(appContext)
+                        ) {
+                            moe.shizuku.manager.lab.ShizukuCornerCatService.start(appContext, peekImmediately = false)
+                        }
+                    }
+                    runCatching {
+                        if (moe.shizuku.manager.plugins.clipboard.ClipboardGuardianEngine.isGuardianEnabled() &&
+                            moe.shizuku.manager.plugins.clipboard.ClipboardGuardianEngine.isPluginInstalled()
+                        ) {
+                            moe.shizuku.manager.plugins.clipboard.ClipboardGuardianService.start(appContext)
+                        }
+                    }
                 }
             }
         } else {
@@ -168,6 +186,14 @@ class ShizukuApplication : Application() {
                         if (ShizukuSettings.getAutoTrimRamOnConnect()) {
                             moe.shizuku.manager.utils.ShizukuShell.exec("pm trim-caches 4G 2>/dev/null; am send-trim-memory --user 0 RUNNING_LOW 2>/dev/null", timeoutMs = 15_000L)
                         }
+                        if (!ShizukuSettings.isStandardMode()) {
+                            if (moe.shizuku.manager.lab.GhostModeEngine.isGhostModeEnabled()) {
+                                runCatching { moe.shizuku.manager.lab.GhostModeEngine.setGhostMode(appContext, true) }
+                            }
+                            if (moe.shizuku.manager.lab.XrayGestureTriggerService.getEnabledTriggers().isNotEmpty()) {
+                                runCatching { moe.shizuku.manager.lab.XrayGestureTriggerService.syncService(appContext) }
+                            }
+                        }
                         if (ShizukuSettings.getRunConnectAutomations()) {
                             AutomationEngine.runOnConnectAutomations(appContext)
                         }
@@ -211,6 +237,15 @@ class ShizukuApplication : Application() {
 
         CrashWatchdog.install(this)
         init(this)
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_UI_HIDDEN) {
+            runCatching {
+                moe.shizuku.manager.settings.AppIconManager.applyPendingIconIfNeeded(applicationContext)
+            }
+        }
     }
 
 }

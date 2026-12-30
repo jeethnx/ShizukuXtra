@@ -100,8 +100,7 @@ object ShizukuPackageInstaller {
      * - When disabled: disables the system handler so Android reverts to the stock package installer.
      */
     fun isPluginInstalled(context: Context): Boolean {
-        val prefInstalled = ShizukuSettings.getPreferences()?.getBoolean(PREF_PLUGIN_INSTALLED, false) ?: false
-        return prefInstalled || findInstalledNativePluginPkg(context) != null || isDefaultAndroidInstallerEnabled(context)
+        return ShizukuSettings.getPreferences()?.getBoolean(PREF_PLUGIN_INSTALLED, false) ?: false
     }
 
     fun setPluginInstalled(installed: Boolean) {

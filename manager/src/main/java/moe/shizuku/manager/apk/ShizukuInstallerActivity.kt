@@ -50,8 +50,6 @@ class ShizukuInstallerActivity : AppBarActivity() {
     private lateinit var pkgPermsTv: TextView
     private lateinit var btnInstall: MaterialButton
     private lateinit var btnSystemFallback: MaterialButton
-    private lateinit var btnPluginInstall: MaterialButton
-    private lateinit var pluginStatusTv: TextView
 
     private var optReplace = true
     private var optAutoGrant = ShizukuSettings.getApkInstallAutoGrant()
@@ -234,56 +232,6 @@ class ShizukuInstallerActivity : AppBarActivity() {
         optCard.addView(optCol)
         stack.addView(optCard)
 
-        // 4. Native Standalone Installer Plugin Card
-        val pluginCard = makeCard(surfaceLow)
-        val pluginCol = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-        }
-        val pluginHeader = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        pluginHeader.addView(ImageView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(12) }
-            setImageResource(R.drawable.ic_plugin_shizuku_installer)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-        })
-        val pTextCol = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        pTextCol.addView(TextView(this).apply {
-            text = "Native Shizuku Installer Plugin"
-            textSize = 14f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(onSurface)
-        })
-        pluginStatusTv = TextView(this).apply {
-            textSize = 11.5f
-            setTextColor(onSurfaceVar)
-        }
-        pTextCol.addView(pluginStatusTv)
-        pluginHeader.addView(pTextCol)
-        pluginCol.addView(pluginHeader)
-
-        val pluginBtns = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(10)
-            }
-        }
-        btnPluginInstall = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonTonalStyle).apply {
-            isAllCaps = false
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        pluginBtns.addView(btnPluginInstall)
-        pluginCol.addView(pluginBtns)
-        pluginCard.addView(pluginCol)
-        stack.addView(pluginCard)
-
-        refreshPluginState()
-
         scroll.addView(stack)
         AppFontHelper.applyToView(this, scroll)
         setContentView(scroll)
@@ -292,35 +240,6 @@ class ShizukuInstallerActivity : AppBarActivity() {
         val incoming = intent?.data
         if (incoming != null) {
             loadIncomingUri(incoming)
-        }
-    }
-
-    private fun refreshPluginState() {
-        val installedPkg = ShizukuPackageInstaller.findInstalledNativePluginPkg(this)
-        if (installedPkg != null) {
-            pluginStatusTv.text = "Installed · Native standalone Android & Shizuku package installer active"
-            btnPluginInstall.text = "Reinstall / Update Plugin"
-            btnPluginInstall.setOnClickListener { installCompanionPlugin() }
-        } else {
-            pluginStatusTv.text = "Install the lightweight native package installer plugin with split-APK support"
-            btnPluginInstall.text = "Install Native Plugin"
-            btnPluginInstall.setOnClickListener { installCompanionPlugin() }
-        }
-    }
-
-    private fun installCompanionPlugin() {
-        progressBar.visibility = View.VISIBLE
-        btnPluginInstall.isEnabled = false
-        lifecycleScope.launch {
-            val (_, msg) = ShizukuPackageInstaller.downloadAndInstallNativePlugin(applicationContext) { step ->
-                runOnUiThread { statusTv.text = step }
-            }
-            if (isFinishing || isDestroyed) return@launch
-            progressBar.visibility = View.GONE
-            btnPluginInstall.isEnabled = true
-            statusTv.text = msg
-            Toast.makeText(this@ShizukuInstallerActivity, msg, Toast.LENGTH_LONG).show()
-            refreshPluginState()
         }
     }
 

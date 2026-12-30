@@ -302,7 +302,7 @@
 
         <SwitchPreferenceCompat
             android:key="auto_match_icon_theme"
-            android:defaultValue="false"
+            android:defaultValue="true"
             android:title="Auto-Match Icon with Theme"
             android:summary="Automatically switch the launcher icon whenever you change the app color theme" />
 

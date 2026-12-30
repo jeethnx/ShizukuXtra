@@ -421,7 +421,7 @@ public class ShizukuSettings {
     }
 
     public static boolean isAutoMatchIconThemeEnabled() {
-        return getPreferences().getBoolean(Keys.KEY_AUTO_MATCH_ICON_THEME, false);
+        return getPreferences().getBoolean(Keys.KEY_AUTO_MATCH_ICON_THEME, true);
     }
 
     public static void setAutoMatchIconThemeEnabled(boolean enabled) {

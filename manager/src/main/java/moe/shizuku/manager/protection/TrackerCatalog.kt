@@ -27,10 +27,36 @@ object TrackerCatalog {
         val title: String,
         val subtitle: String,
         val mode: String, // "hostname" or "opportunistic"
-        val hostname: String
+        val hostname: String,
+        val isCustom: Boolean = false
     )
 
+    data class DnsResolveResult(
+        val ok: Boolean,
+        val normalizedHost: String,
+        val resolvedName: String,
+        val resolvedIp: String,
+        val dotPort853Reachable: Boolean,
+        val error: String = ""
+    )
+
+    private const val PREF_CUSTOM_DNS_JSON = "custom_dns_presets_json"
+
     val DNS_PRESETS: List<DnsPreset> = listOf(
+        DnsPreset(
+            id = "google_public",
+            title = "Google Public DNS",
+            subtitle = "Fast global encrypted DoT by Google (dns.google)",
+            mode = "hostname",
+            hostname = "dns.google"
+        ),
+        DnsPreset(
+            id = "google_dns64",
+            title = "Google Public DNS64",
+            subtitle = "Google IPv6 / NAT64 encrypted DoT (dns64.dns.google)",
+            mode = "hostname",
+            hostname = "dns64.dns.google"
+        ),
         DnsPreset(
             id = "adguard",
             title = "AdGuard DNS",
@@ -482,13 +508,208 @@ object TrackerCatalog {
             h.contains("blaha")
     }
 
+    fun getCustomDnsPresets(): List<DnsPreset> {
+        val raw = moe.shizuku.manager.ShizukuSettings.getPreferences()
+            ?.getString(PREF_CUSTOM_DNS_JSON, null)
+            .orEmpty()
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            val arr = org.json.JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val id = o.optString("id").trim()
+                    val title = o.optString("title").trim()
+                    val host = o.optString("hostname").trim()
+                    if (id.isNotEmpty() && host.isNotEmpty()) {
+                        add(
+                            DnsPreset(
+                                id = id,
+                                title = title.ifEmpty { deriveFriendlyDnsName(host, null, null) },
+                                subtitle = "Custom Private DNS ($host)",
+                                mode = "hostname",
+                                hostname = host,
+                                isCustom = true
+                            )
+                        )
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun saveCustomDnsPresets(list: List<DnsPreset>) {
+        val arr = org.json.JSONArray()
+        list.forEach { p ->
+            arr.put(
+                org.json.JSONObject()
+                    .put("id", p.id)
+                    .put("title", p.title)
+                    .put("hostname", p.hostname)
+            )
+        }
+        moe.shizuku.manager.ShizukuSettings.getPreferences()
+            ?.edit()
+            ?.putString(PREF_CUSTOM_DNS_JSON, arr.toString())
+            ?.apply()
+    }
+
+    fun getAllDnsPresets(): List<DnsPreset> {
+        val builtIn = DNS_PRESETS
+        val custom = getCustomDnsPresets()
+        if (custom.isEmpty()) return builtIn
+        val autoIdx = builtIn.indexOfFirst { it.mode == "opportunistic" }
+        return if (autoIdx >= 0) {
+            builtIn.subList(0, autoIdx) + custom + builtIn.subList(autoIdx, builtIn.size)
+        } else {
+            builtIn + custom
+        }
+    }
+
+    fun normalizeDnsHostname(raw: String): String {
+        return raw.trim()
+            .removePrefix("tls://")
+            .removePrefix("https://")
+            .removePrefix("http://")
+            .substringBefore('/')
+            .substringBefore(':')
+            .trim()
+            .trimEnd('.')
+            .lowercase(java.util.Locale.ROOT)
+    }
+
+    fun isValidDnsHostname(host: String): Boolean {
+        if (host.length !in 3..253 || !host.contains('.')) return false
+        val regex = Regex("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$")
+        return regex.matches(host)
+    }
+
+    fun addCustomDnsPreset(title: String, rawHostname: String): DnsPreset {
+        val host = normalizeDnsHostname(rawHostname)
+        val cleanTitle = title.trim().ifEmpty { deriveFriendlyDnsName(host, null, null) }
+        val existing = getCustomDnsPresets().toMutableList()
+        val matchIdx = existing.indexOfFirst { it.hostname.equals(host, ignoreCase = true) }
+        val preset = if (matchIdx >= 0) {
+            existing[matchIdx].copy(title = cleanTitle, subtitle = "Custom Private DNS ($host)")
+                .also { existing[matchIdx] = it }
+        } else {
+            val id = "custom_${(host.hashCode() and 0x7FFFFFFF).toString(16)}"
+            DnsPreset(
+                id = id,
+                title = cleanTitle,
+                subtitle = "Custom Private DNS ($host)",
+                mode = "hostname",
+                hostname = host,
+                isCustom = true
+            ).also { existing.add(it) }
+        }
+        saveCustomDnsPresets(existing)
+        return preset
+    }
+
+    fun removeCustomDnsPreset(id: String) {
+        val updated = getCustomDnsPresets().filterNot { it.id == id }
+        saveCustomDnsPresets(updated)
+    }
+
+    /**
+     * Resolves a custom DoT hostname via DNS + optional TLS port 853 certificate inspection to
+     * automatically derive a human-readable DNS provider/server name.
+     */
+    suspend fun resolveDnsHostname(rawHostname: String): DnsResolveResult =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val host = normalizeDnsHostname(rawHostname)
+            if (!isValidDnsHostname(host)) {
+                return@withContext DnsResolveResult(
+                    ok = false,
+                    normalizedHost = host,
+                    resolvedName = "",
+                    resolvedIp = "",
+                    dotPort853Reachable = false,
+                    error = "Enter a valid Private DNS hostname (e.g. dns.google or myid.dns.nextdns.io)"
+                )
+            }
+            val addr = runCatching {
+                java.net.InetAddress.getAllByName(host).firstOrNull()
+            }.getOrNull() ?: return@withContext DnsResolveResult(
+                ok = false,
+                normalizedHost = host,
+                resolvedName = "",
+                resolvedIp = "",
+                dotPort853Reachable = false,
+                error = "Could not resolve domain \"$host\". Check spelling or your internet connection."
+            )
+
+            val ipStr = addr.hostAddress.orEmpty()
+            val ptrName = runCatching {
+                addr.canonicalHostName?.takeIf { it.isNotBlank() && it != ipStr }
+            }.getOrNull()
+
+            var certOrgOrCn: String? = null
+            var dotOk = false
+            runCatching {
+                val factory = javax.net.ssl.SSLSocketFactory.getDefault() as javax.net.ssl.SSLSocketFactory
+                val sock = java.net.Socket()
+                sock.connect(java.net.InetSocketAddress(addr, 853), 2600)
+                (factory.createSocket(sock, host, 853, true) as javax.net.ssl.SSLSocket).use { ssl ->
+                    ssl.soTimeout = 2600
+                    ssl.startHandshake()
+                    dotOk = true
+                    val cert = ssl.session.peerCertificates.firstOrNull() as? java.security.cert.X509Certificate
+                    val subj = cert?.subjectX500Principal?.name.orEmpty()
+                    val orgMatch = Regex("(?:^|,)\\s*O=([^,]+)").find(subj)?.groupValues?.getOrNull(1)?.trim()
+                    val cnMatch = Regex("(?:^|,)\\s*CN=([^,]+)").find(subj)?.groupValues?.getOrNull(1)?.trim()
+                    certOrgOrCn = orgMatch?.takeIf { it.length in 2..36 } ?: cnMatch
+                }
+            }
+
+            val friendly = deriveFriendlyDnsName(host, certOrgOrCn, ptrName)
+            DnsResolveResult(
+                ok = true,
+                normalizedHost = host,
+                resolvedName = friendly,
+                resolvedIp = ipStr,
+                dotPort853Reachable = dotOk
+            )
+        }
+
+    private fun deriveFriendlyDnsName(host: String, certOrgOrCn: String?, ptrName: String?): String {
+        val h = host.lowercase(java.util.Locale.ROOT)
+        return when {
+            h == "dns.google" || h == "dns.google.com" -> "Google Public DNS"
+            h == "dns64.dns.google" -> "Google Public DNS64"
+            h.endsWith(".dns.nextdns.io") -> "NextDNS (${h.removeSuffix(".dns.nextdns.io")})"
+            h == "dns.nextdns.io" -> "NextDNS"
+            h.endsWith(".freedns.controld.com") -> "Control D (${h.removeSuffix(".freedns.controld.com")})"
+            h.endsWith(".dns.controld.com") -> "Control D (${h.removeSuffix(".dns.controld.com")})"
+            h.endsWith(".adguard-dns.com") -> "AdGuard DNS (${h.removeSuffix(".adguard-dns.com")})"
+            h.endsWith(".cloudflare-dns.com") || h == "one.one.one.one" -> "Cloudflare DNS"
+            h.endsWith(".quad9.net") -> "Quad9 DNS"
+            h.endsWith(".mullvad.net") -> "Mullvad DNS (${h.substringBefore('.')})"
+            h.endsWith(".rethinkdns.com") -> "RethinkDNS (${h.substringBefore('.')})"
+            h.endsWith(".opendns.com") -> "OpenDNS"
+            h.endsWith(".cleanbrowsing.org") -> "CleanBrowsing DNS"
+            h.endsWith(".dnsforge.de") -> "dnsforge.de (${h.substringBefore('.')})"
+            !certOrgOrCn.isNullOrBlank() && !certOrgOrCn.startsWith("*.") && !certOrgOrCn.contains('.') ->
+                "$certOrgOrCn DNS"
+            else -> {
+                val base = (ptrName?.takeIf { !it.contains("amazonaws") && !it.contains("googleusercontent") } ?: h)
+                val parts = base.split('.').filter { it.isNotBlank() && it !in setOf("dns", "dot", "doh", "www", "com", "net", "org", "io", "de", "gr", "uk", "eu", "co") }
+                val core = parts.lastOrNull() ?: h.substringBefore('.')
+                val nice = core.replaceFirstChar { it.uppercaseChar() }
+                "$nice DNS"
+            }
+        }
+    }
+
     fun getPreferredBlockingPreset(): DnsPreset {
+        val all = getAllDnsPresets()
         val savedId = moe.shizuku.manager.ShizukuSettings.getPreferredDnsPresetId()
         if (savedId.isNotEmpty()) {
-            DNS_PRESETS.firstOrNull { it.id == savedId && it.mode == "hostname" && it.hostname.isNotBlank() }
+            all.firstOrNull { it.id == savedId && it.mode == "hostname" && it.hostname.isNotBlank() }
                 ?.let { return it }
         }
-        return DNS_PRESETS.first()
+        return DNS_PRESETS.firstOrNull { it.id == "adguard" } ?: all.first()
     }
 
     fun getAutomaticPreset(): DnsPreset =

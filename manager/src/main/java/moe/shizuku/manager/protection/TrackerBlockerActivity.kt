@@ -486,11 +486,12 @@ class TrackerBlockerActivity : AppBarActivity() {
     }
 
     private fun showBlockingDnsDialog() {
-        val labels = TrackerCatalog.DNS_PRESETS.map { "${it.title}\n${it.subtitle}" }.toTypedArray()
+        val allPresets = TrackerCatalog.getAllDnsPresets()
+        val labels = allPresets.map { "${it.title}\n${it.subtitle}" }.toTypedArray()
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.protection_mod_dns_title)
             .setItems(labels) { _, which ->
-                val preset = TrackerCatalog.DNS_PRESETS[which]
+                val preset = allPresets[which]
                 progressBar.visibility = View.VISIBLE
                 lifecycleScope.launch {
                     val res = DeviceProtectionEngine.setPrivateDns(preset)

@@ -1,21 +1,26 @@
 package moe.shizuku.manager.lab
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
-import android.text.InputType
+import android.provider.Settings
 import android.view.MenuItem
 import android.view.View
-import android.widget.ArrayAdapter
-import android.widget.CheckBox
-import android.widget.EditText
-import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.graphics.ColorUtils
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.chip.ChipGroup
+import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import kotlinx.coroutines.launch
@@ -25,30 +30,26 @@ import moe.shizuku.manager.utils.ShizukuShell
 
 class ShizukuSecretLabActivity : AppBarActivity() {
 
-    private lateinit var displayInfo: TextView
-    private lateinit var cloakedInfo: TextView
-    private lateinit var dozeInfo: TextView
+    private lateinit var heroEnginePill: TextView
+    private lateinit var metricGhostVal: TextView
+    private lateinit var metricXrayVal: TextView
+    private lateinit var metricCatVal: TextView
 
-    private lateinit var swFreeform: MaterialSwitch
-    private lateinit var swResizable: MaterialSwitch
-    private lateinit var swDesktop: MaterialSwitch
-    private lateinit var swDemoMode: MaterialSwitch
-    private lateinit var swWifiUnthrottle: MaterialSwitch
-    private lateinit var swMuteHeadsUp: MaterialSwitch
-    private lateinit var swStayAwake: MaterialSwitch
+    private lateinit var ghostStatus: TextView
+    private lateinit var swGhostMode: MaterialSwitch
+    private lateinit var btnGhostModeStyle: MaterialButton
 
-    private lateinit var expContainer: LinearLayout
-    private lateinit var btnLoadMore: MaterialButton
-    private lateinit var swMonochrome: MaterialSwitch
-    private lateinit var swRefreshOverlay: MaterialSwitch
-    private lateinit var swShowTouches: MaterialSwitch
-    private lateinit var swPointerHud: MaterialSwitch
-    private lateinit var swHwuiBars: MaterialSwitch
-    private lateinit var swForceDark: MaterialSwitch
+    private lateinit var cloakStatus: TextView
+    private lateinit var xrayStatus: TextView
+    private lateinit var btnXrayScope: MaterialButton
+    private lateinit var jobsStatus: TextView
+    private lateinit var swCornerCat: MaterialSwitch
 
     private var currentCloaked: Set<String> = emptySet()
-    private var bindingUi = false
-    private var expExpanded = false
+    private var bindingCatSwitch: Boolean = false
+    private var bindingGhostSwitch: Boolean = false
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,29 +57,111 @@ class ShizukuSecretLabActivity : AppBarActivity() {
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         supportActionBar?.title = getString(R.string.home_secret_lab_title)
 
-        displayInfo = findViewById(R.id.lab_display_info)
-        cloakedInfo = findViewById(R.id.lab_cloaked_info)
-        dozeInfo = findViewById(R.id.lab_doze_info)
+        heroEnginePill = findViewById(R.id.lab_hero_engine_pill)
+        metricGhostVal = findViewById(R.id.lab_metric_ghost_val)
+        metricXrayVal = findViewById(R.id.lab_metric_cloak_val)
+        metricCatVal = findViewById(R.id.lab_metric_cat_val)
 
-        swFreeform = findViewById(R.id.sw_lab_freeform)
-        swResizable = findViewById(R.id.sw_lab_resizable)
-        swDesktop = findViewById(R.id.sw_lab_desktop)
-        swDemoMode = findViewById(R.id.sw_lab_demo_mode)
-        swWifiUnthrottle = findViewById(R.id.sw_lab_wifi_unthrottle)
-        swMuteHeadsUp = findViewById(R.id.sw_lab_mute_headsup)
-        swStayAwake = findViewById(R.id.sw_lab_stay_awake)
+        ghostStatus = findViewById(R.id.lab_ghost_status)
+        swGhostMode = findViewById(R.id.sw_lab_ghost_mode)
+        btnGhostModeStyle = findViewById(R.id.btn_lab_ghost_mode_style)
 
-        expContainer = findViewById(R.id.lab_experimental_container)
-        btnLoadMore = findViewById(R.id.btn_lab_load_more)
-        swMonochrome = findViewById(R.id.sw_lab_monochrome)
-        swRefreshOverlay = findViewById(R.id.sw_lab_refresh_overlay)
-        swShowTouches = findViewById(R.id.sw_lab_show_touches)
-        swPointerHud = findViewById(R.id.sw_lab_pointer_hud)
-        swHwuiBars = findViewById(R.id.sw_lab_hwui_bars)
-        swForceDark = findViewById(R.id.sw_lab_force_dark)
+        cloakStatus = findViewById(R.id.lab_cloak_status)
+        xrayStatus = findViewById(R.id.lab_xray_status)
+        btnXrayScope = findViewById(R.id.btn_lab_xray_scope)
+        jobsStatus = findViewById(R.id.lab_jobs_status)
+        swCornerCat = findViewById(R.id.sw_lab_corner_cat)
 
+        styleMatteDeckSurfaces()
+        setupCategoryFilter()
         setupControls()
         refreshState()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        syncCatSwitchAndMetric()
+        refreshGhostTelemetry()
+        refreshXrayTriggerSummary()
+    }
+
+    private fun styleMatteDeckSurfaces() {
+        val surfaceLow = MaterialColors.getColor(
+            this,
+            com.google.android.material.R.attr.colorSurfaceContainerLow,
+            0xFF151822.toInt()
+        )
+        val surfaceHigh = MaterialColors.getColor(
+            this,
+            com.google.android.material.R.attr.colorSurfaceContainerHigh,
+            0xFF1F2433.toInt()
+        )
+
+        fun makeInsetBg(color: Int, radiusDp: Int = 16): GradientDrawable = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(radiusDp).toFloat()
+            setColor(color)
+        }
+
+        listOf(R.id.lab_metric_ghost_box, R.id.lab_metric_cloak_box, R.id.lab_metric_cat_box).forEach { id ->
+            findViewById<View>(id)?.background = makeInsetBg(surfaceHigh, 16)
+        }
+
+        listOf(
+            R.id.lab_ghost_status,
+            R.id.lab_cloak_status,
+            R.id.lab_recon_status,
+            R.id.lab_xray_status,
+            R.id.lab_jobs_status,
+            R.id.lab_cat_status
+        ).forEach { id ->
+            findViewById<View>(id)?.background = makeInsetBg(surfaceLow, 16)
+        }
+
+        applyEnginePillStyle(ShizukuShell.isAvailable())
+    }
+
+    private fun applyEnginePillStyle(running: Boolean) {
+        val primary = MaterialColors.getColor(this, androidx.appcompat.R.attr.colorPrimary, 0xFF6B7AE8.toInt())
+        val onPrimary = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnPrimary, Color.WHITE)
+        heroEnginePill.text = if (running) "UID 2000 · LIVE" else "SHIZUKU OFF"
+        if (running) {
+            heroEnginePill.setTextColor(onPrimary)
+            heroEnginePill.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 999f
+                setColor(primary)
+            }
+        } else {
+            heroEnginePill.setTextColor(primary)
+            heroEnginePill.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 999f
+                setColor(onPrimary)
+                setStroke(dp(1), ColorUtils.setAlphaComponent(primary, 180))
+            }
+        }
+    }
+
+    private fun setupCategoryFilter() {
+        val cardGhost = findViewById<View>(R.id.card_lab_ghost)
+        val cardCloak = findViewById<View>(R.id.card_lab_cloak)
+        val cardRecon = findViewById<View>(R.id.card_lab_recon)
+        val cardXray = findViewById<View>(R.id.card_lab_xray)
+        val cardJobs = findViewById<View>(R.id.card_lab_jobs)
+        val cardCat = findViewById<View>(R.id.card_lab_cat)
+
+        val chips = findViewById<ChipGroup>(R.id.lab_filter_chips)
+        chips.setOnCheckedStateChangeListener { _, checkedIds ->
+            val selected = checkedIds.firstOrNull() ?: R.id.chip_lab_all
+            val all = selected == R.id.chip_lab_all
+            cardGhost.visibility = if (all || selected == R.id.chip_lab_stealth) View.VISIBLE else View.GONE
+            cardCloak.visibility = if (all || selected == R.id.chip_lab_stealth) View.VISIBLE else View.GONE
+            cardRecon.visibility = if (all || selected == R.id.chip_lab_intel) View.VISIBLE else View.GONE
+            cardXray.visibility = if (all || selected == R.id.chip_lab_intel) View.VISIBLE else View.GONE
+            cardJobs.visibility = if (all || selected == R.id.chip_lab_system) View.VISIBLE else View.GONE
+            cardCat.visibility = if (all || selected == R.id.chip_lab_system) View.VISIBLE else View.GONE
+        }
     }
 
     private fun requireShizuku(): Boolean {
@@ -87,6 +170,406 @@ class ShizukuSecretLabActivity : AppBarActivity() {
             return false
         }
         return true
+    }
+
+    private fun setupControls() {
+        // 1. Ghost Mode (Data On · Calls Blocked)
+        updateGhostModeStyleButton()
+        swGhostMode.setOnCheckedChangeListener { _, checked ->
+            if (bindingGhostSwitch) return@setOnCheckedChangeListener
+            if (!requireShizuku()) {
+                bindingGhostSwitch = true
+                swGhostMode.isChecked = !checked
+                bindingGhostSwitch = false
+                return@setOnCheckedChangeListener
+            }
+            swGhostMode.isEnabled = false
+            lifecycleScope.launch {
+                val (ok, msg) = GhostModeEngine.setGhostMode(applicationContext, checked)
+                if (isFinishing || isDestroyed) return@launch
+                swGhostMode.isEnabled = true
+                if (!ok) {
+                    bindingGhostSwitch = true
+                    swGhostMode.isChecked = !checked
+                    bindingGhostSwitch = false
+                }
+                Toast.makeText(this@ShizukuSecretLabActivity, msg, Toast.LENGTH_LONG).show()
+                refreshGhostTelemetry()
+            }
+        }
+        btnGhostModeStyle.setOnClickListener {
+            val next = !GhostModeEngine.isRejectMode()
+            GhostModeEngine.setRejectMode(next)
+            updateGhostModeStyleButton()
+            refreshGhostTelemetry()
+            Toast.makeText(
+                this,
+                if (next) "Ghost Mode will silently reject & hang up incoming calls"
+                else "Ghost Mode will silently suppress ringer & call alerts",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        findViewById<MaterialButton>(R.id.btn_lab_ghost_log).setOnClickListener {
+            val report = GhostModeEngine.formatBlockedLogReport()
+            MaterialAlertDialogBuilder(this)
+                .setTitle("Ghost Mode Deflected Calls")
+                .setMessage(report)
+                .setPositiveButton(android.R.string.ok, null)
+                .setNeutralButton("Clear Log") { _, _ ->
+                    GhostModeEngine.clearBlockedCallLog()
+                    refreshGhostTelemetry()
+                    Toast.makeText(this, "Ghost Mode log cleared", Toast.LENGTH_SHORT).show()
+                }
+                .show()
+        }
+
+        // 2. Cloak & Stealth Operations
+        findViewById<MaterialButton>(R.id.btn_lab_icon_sculptor).setOnClickListener {
+            if (!requireShizuku()) return@setOnClickListener
+            showIconSculptorDialog()
+        }
+        findViewById<MaterialButton>(R.id.btn_lab_app_cloak).setOnClickListener {
+            if (!requireShizuku()) return@setOnClickListener
+            pickUserApp("Stealth-Cloak App (Hide from Launcher)") { name, pkg ->
+                lifecycleScope.launch {
+                    val (_, msg) = ShizukuSecretLabEngine.cloakPackage(pkg, true)
+                    Toast.makeText(this@ShizukuSecretLabActivity, "$msg ($name)", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        findViewById<MaterialButton>(R.id.btn_lab_app_uncloak).setOnClickListener {
+            if (!requireShizuku()) return@setOnClickListener
+            lifecycleScope.launch {
+                val hidden = ShizukuSecretLabEngine.listCloakedOrDisabledPackages()
+                if (isFinishing || isDestroyed) return@launch
+                if (hidden.isEmpty()) {
+                    Toast.makeText(this@ShizukuSecretLabActivity, "No cloaked apps found", Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                MaterialAlertDialogBuilder(this@ShizukuSecretLabActivity)
+                    .setTitle("Uncloak Hidden App (${hidden.size})")
+                    .setItems(hidden.toTypedArray()) { _, which ->
+                        val pkg = hidden.getOrNull(which) ?: return@setItems
+                        lifecycleScope.launch {
+                            val (_, msg) = ShizukuSecretLabEngine.cloakPackage(pkg, false)
+                            Toast.makeText(this@ShizukuSecretLabActivity, msg, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            }
+        }
+        findViewById<MaterialButton>(R.id.btn_lab_app_sensor_cloak).setOnClickListener {
+            if (!requireShizuku()) return@setOnClickListener
+            pickUserApp("Cloak or Restore App Sensors") { name, pkg ->
+                MaterialAlertDialogBuilder(this)
+                    .setTitle("Sensor Cloak: $name")
+                    .setItems(arrayOf("Cloak Camera, Mic, Clipboard & GPS", "Restore All Sensors")) { _, which ->
+                        lifecycleScope.launch {
+                            val (_, msg) = ShizukuSecretLabEngine.applyPrivacyCloakPreset(pkg, block = (which == 0))
+                            Toast.makeText(this@ShizukuSecretLabActivity, msg, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            }
+        }
+        findViewById<MaterialButton>(R.id.btn_lab_cloak_audit).setOnClickListener {
+            if (!requireShizuku()) return@setOnClickListener
+            lifecycleScope.launch {
+                showReportDialog("Stealth & Cloak Posture Audit", ShizukuSecretLabEngine.runCloakPostureAudit())
+            }
+        }
+
+        // 3. Reconnaissance & Intel Suite
+        findViewById<MaterialButton>(R.id.btn_lab_recon_sockets).setOnClickListener {
+            if (!requireShizuku()) return@setOnClickListener
+            lifecycleScope.launch {
+                showReportDialog("Live Network Sockets & Routes", ShizukuSecretLabEngine.reconNetworkSockets())
+            }
+        }
+        findViewById<MaterialButton>(R.id.btn_lab_recon_sensors).setOnClickListener {
+            if (!requireShizuku()) return@setOnClickListener
+            lifecycleScope.launch {
+                showReportDialog("Spy Sensors, Listeners & WakeLocks", ShizukuSecretLabEngine.reconSpySensorsAndListeners())
+            }
+        }
+        findViewById<MaterialButton>(R.id.btn_lab_recon_surface).setOnClickListener {
+            if (!requireShizuku()) return@setOnClickListener
+            lifecycleScope.launch {
+                showReportDialog("Exported Attack Surface & Services", ShizukuSecretLabEngine.reconExportedAttackSurface())
+            }
+        }
+        findViewById<MaterialButton>(R.id.btn_lab_recon_radio).setOnClickListener {
+            if (!requireShizuku()) return@setOnClickListener
+            lifecycleScope.launch {
+                showReportDialog("Wi-Fi & Cellular Radio Intel", ShizukuSecretLabEngine.reconRadioEnvironment())
+            }
+        }
+
+        // 4. Full-Page Screen X-Ray & 7 Hardware Gesture Triggers
+        findViewById<MaterialButton>(R.id.btn_lab_xray_triggers).setOnClickListener {
+            showXrayTriggerPickerDialog()
+        }
+        btnXrayScope.setOnClickListener {
+            val next = !XrayGestureTriggerService.isFullPageMode()
+            XrayGestureTriggerService.setFullPageMode(next)
+            refreshXrayTriggerSummary()
+            Toast.makeText(
+                this,
+                if (next) "X-Ray set to Full-Page Auto-Scroll & Stitch"
+                else "X-Ray set to Instant Visible Screen Only",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        findViewById<MaterialButton>(R.id.btn_lab_xray_text).setOnClickListener {
+            if (!requireShizuku()) return@setOnClickListener
+            val fullPage = XrayGestureTriggerService.isFullPageMode()
+            Toast.makeText(
+                this,
+                if (fullPage) "Switch to target app — scanning full page in 4s…"
+                else "Switch to target app — ripping screen text in 4s…",
+                Toast.LENGTH_LONG
+            ).show()
+            lifecycleScope.launch {
+                val xray = ShizukuSecretLabEngine.captureScreenXray(delaySeconds = 4, fullPage = fullPage)
+                if (isFinishing || isDestroyed) return@launch
+                if (xray.extractedTexts.isEmpty()) {
+                    Toast.makeText(this@ShizukuSecretLabActivity, xray.rawTreeSummary, Toast.LENGTH_LONG).show()
+                } else {
+                    startActivity(
+                        Intent(this@ShizukuSecretLabActivity, XrayResultOverlayActivity::class.java).apply {
+                            putExtra(XrayResultOverlayActivity.EXTRA_TRIGGER_LABEL, "4s Timer")
+                        }
+                    )
+                }
+            }
+        }
+        findViewById<MaterialButton>(R.id.btn_lab_xray_tree).setOnClickListener {
+            if (!requireShizuku()) return@setOnClickListener
+            val fullPage = XrayGestureTriggerService.isFullPageMode()
+            Toast.makeText(this, "Switch to target app — capturing UI Tree X-Ray in 4s…", Toast.LENGTH_LONG).show()
+            lifecycleScope.launch {
+                val xray = ShizukuSecretLabEngine.captureScreenXray(delaySeconds = 4, fullPage = fullPage)
+                if (!isFinishing && !isDestroyed) {
+                    showReportDialog("Full-Page UI Tree X-Ray", xray.rawTreeSummary)
+                }
+            }
+        }
+
+        // 5. JobScheduler Hijacker & Force-Sync
+        findViewById<MaterialButton>(R.id.btn_lab_jobs_browse).setOnClickListener {
+            if (!requireShizuku()) return@setOnClickListener
+            showJobHijackerDialog()
+        }
+        findViewById<MaterialButton>(R.id.btn_lab_jobs_dock).setOnClickListener {
+            if (!requireShizuku()) return@setOnClickListener
+            lifecycleScope.launch {
+                val (_, msg) = ShizukuSecretLabEngine.triggerDockIdleMaintenance()
+                Toast.makeText(this@ShizukuSecretLabActivity, msg, Toast.LENGTH_LONG).show()
+            }
+        }
+
+        // 6. Easter Egg: Glowing Corner-Peeking Shizuku Cat
+        syncCatSwitchAndMetric()
+        swCornerCat.setOnCheckedChangeListener { _, checked ->
+            if (bindingCatSwitch) return@setOnCheckedChangeListener
+            if (checked) {
+                if (!Settings.canDrawOverlays(this)) {
+                    bindingCatSwitch = true
+                    swCornerCat.isChecked = false
+                    bindingCatSwitch = false
+                    Toast.makeText(this, "Grant Display Over Other Apps so the Shizuku cat can peek anywhere", Toast.LENGTH_LONG).show()
+                    runCatching {
+                        startActivity(
+                            Intent(
+                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:$packageName")
+                            )
+                        )
+                    }
+                    return@setOnCheckedChangeListener
+                }
+                ShizukuCornerCatService.start(applicationContext, peekImmediately = true)
+                Toast.makeText(this, "Shizuku Cat enabled · Peeks every 5–10 min!", Toast.LENGTH_SHORT).show()
+            } else {
+                ShizukuCornerCatService.stop(applicationContext)
+                Toast.makeText(this, "Shizuku Cat tucked away", Toast.LENGTH_SHORT).show()
+            }
+            syncCatSwitchAndMetric()
+        }
+        findViewById<MaterialButton>(R.id.btn_lab_cat_peek_now).setOnClickListener {
+            if (!Settings.canDrawOverlays(this)) {
+                Toast.makeText(this, "Grant Display Over Other Apps first", Toast.LENGTH_LONG).show()
+                runCatching {
+                    startActivity(
+                        Intent(
+                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:$packageName")
+                        )
+                    )
+                }
+                return@setOnClickListener
+            }
+            ShizukuCornerCatService.peekNow(applicationContext)
+        }
+
+        // Safety Reset All
+        findViewById<MaterialButton>(R.id.btn_lab_reset_all).setOnClickListener {
+            ShizukuCornerCatService.stop(applicationContext)
+            XrayGestureTriggerService.setEnabledTriggers(applicationContext, emptySet())
+            syncCatSwitchAndMetric()
+            refreshXrayTriggerSummary()
+            if (!requireShizuku()) return@setOnClickListener
+            lifecycleScope.launch {
+                if (GhostModeEngine.isGhostModeEnabled()) {
+                    GhostModeEngine.setGhostMode(applicationContext, false)
+                }
+                val msg = ShizukuSecretLabEngine.resetAllLabOverrides()
+                Toast.makeText(this@ShizukuSecretLabActivity, "$msg · Ghost Mode & X-Ray Triggers OFF", Toast.LENGTH_LONG).show()
+                refreshState()
+            }
+        }
+    }
+
+    private fun showXrayTriggerPickerDialog() {
+        val allTypes = XrayGestureTriggerService.TriggerType.entries
+        val current = XrayGestureTriggerService.getEnabledTriggers()
+        val labels = allTypes.map { it.label }.toTypedArray()
+        val checked = allTypes.map { it in current }.toBooleanArray()
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Full-Page Screen X-Ray Triggers")
+            .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
+                checked[which] = isChecked
+            }
+            .setPositiveButton("Arm Triggers") { _, _ ->
+                val selected = allTypes.indices.filter { checked[it] }.map { allTypes[it] }.toSet()
+                if (selected.any { it.usesGetevent } && !ShizukuShell.isAvailable()) {
+                    Toast.makeText(
+                        this,
+                        "Saved triggers · Start Shizuku for button & triple-tap kernel triggers",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+                XrayGestureTriggerService.setEnabledTriggers(applicationContext, selected)
+                refreshXrayTriggerSummary()
+                Toast.makeText(
+                    this,
+                    if (selected.isEmpty()) "X-Ray triggers disarmed"
+                    else "Armed ${selected.size} trigger(s): ${selected.joinToString(", ") { it.label }}",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            .setNeutralButton("Disable All") { _, _ ->
+                XrayGestureTriggerService.setEnabledTriggers(applicationContext, emptySet())
+                refreshXrayTriggerSummary()
+                Toast.makeText(this, "All X-Ray triggers disabled", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun refreshXrayTriggerSummary() {
+        val triggers = XrayGestureTriggerService.getEnabledTriggers()
+        val fullPage = XrayGestureTriggerService.isFullPageMode()
+        btnXrayScope.text = if (fullPage) "Scope: Full Page" else "Scope: Visible Only"
+        metricXrayVal.text = if (triggers.isEmpty()) "MANUAL" else "${triggers.size} ARMED"
+
+        val scopeLabel = if (fullPage) "Full-Page Auto-Scroll & Stitch" else "Visible Screen Instant"
+        xrayStatus.text = if (triggers.isEmpty()) {
+            "Mode: $scopeLabel · No hardware triggers armed yet. Tap Set Triggers for Back Tap, Triple Tap, or Volume/Power combos."
+        } else {
+            "Mode: $scopeLabel · Armed (${triggers.size}): ${triggers.joinToString(" · ") { it.label }}"
+        }
+    }
+
+    private fun updateGhostModeStyleButton() {
+        btnGhostModeStyle.text = if (GhostModeEngine.isRejectMode()) {
+            "Mode: Silent Reject"
+        } else {
+            "Mode: Silent Suppress"
+        }
+    }
+
+    private fun syncCatSwitchAndMetric() {
+        val catOn = ShizukuCornerCatService.isEnabled() && Settings.canDrawOverlays(this)
+        bindingCatSwitch = true
+        swCornerCat.isChecked = catOn
+        bindingCatSwitch = false
+        metricCatVal.text = if (catOn) "ACTIVE" else "SLEEPING"
+    }
+
+    private fun refreshGhostTelemetry() {
+        lifecycleScope.launch {
+            val st = GhostModeEngine.inspectStatus(applicationContext)
+            if (isFinishing || isDestroyed) return@launch
+            bindingGhostSwitch = true
+            swGhostMode.isChecked = st.enabled
+            bindingGhostSwitch = false
+            metricGhostVal.text = if (st.enabled) "GHOST ON" else "OFF"
+            val modeText = if (st.rejectCalls) "Silent Reject" else "Silent Suppress"
+            ghostStatus.text = if (st.enabled) {
+                "${st.dataSummary} · Incoming Calls: BLOCKED ($modeText) · ${st.blockedCount} deflected"
+            } else {
+                "${st.dataSummary} · Standby · Toggle ON to keep data flowing while silently blocking all incoming calls."
+            }
+        }
+    }
+
+    private fun showJobHijackerDialog() {
+        Toast.makeText(this, "Inspecting deferred JobScheduler queue…", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val jobs = ShizukuSecretLabEngine.listScheduledUserJobs()
+            if (isFinishing || isDestroyed) return@launch
+            if (jobs.isEmpty()) {
+                Toast.makeText(this@ShizukuSecretLabActivity, "No pending jobs parsed", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            val labels = jobs.map { j ->
+                "${j.packageName} · #${j.jobId}\n${j.serviceName} · ${j.stateSummary}"
+            }.toTypedArray()
+            MaterialAlertDialogBuilder(this@ShizukuSecretLabActivity)
+                .setTitle("Force-Run Deferred Job (${jobs.size})")
+                .setItems(labels) { _, which ->
+                    val chosen = jobs[which]
+                    lifecycleScope.launch {
+                        val (_, msg) = ShizukuSecretLabEngine.forceRunScheduledJob(chosen.packageName, chosen.jobId)
+                        Toast.makeText(this@ShizukuSecretLabActivity, msg, Toast.LENGTH_LONG).show()
+                        refreshState()
+                    }
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
+    }
+
+    private fun showIconSculptorDialog() {
+        val pairs = ShizukuSecretLabEngine.STATUS_BAR_ICONS
+        val labels = pairs.map { it.second }.toTypedArray()
+        val checked = pairs.map { currentCloaked.contains(it.first) }.toBooleanArray()
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Hide Status Bar Icons")
+            .setMultiChoiceItems(labels, checked) { _, idx, isChecked ->
+                checked[idx] = isChecked
+            }
+            .setPositiveButton("Apply") { _, _ ->
+                val selected = pairs.indices.filter { checked[it] }.map { pairs[it].first }.toSet()
+                lifecycleScope.launch {
+                    ShizukuSecretLabEngine.setCloakedIcons(selected)
+                    Toast.makeText(this@ShizukuSecretLabActivity, "Updated ${selected.size} hidden icon(s)", Toast.LENGTH_SHORT).show()
+                    refreshState()
+                }
+            }
+            .setNeutralButton("Restore All") { _, _ ->
+                lifecycleScope.launch {
+                    ShizukuSecretLabEngine.setCloakedIcons(emptySet())
+                    Toast.makeText(this@ShizukuSecretLabActivity, "All status bar icons restored", Toast.LENGTH_SHORT).show()
+                    refreshState()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun showReportDialog(title: String, body: String) {
@@ -105,638 +588,56 @@ class ShizukuSecretLabActivity : AppBarActivity() {
                 .setTitle(title)
                 .setView(sc)
                 .setPositiveButton(android.R.string.ok, null)
+                .setNeutralButton("Copy") { _, _ -> copyToClipboard(title, body) }
                 .show()
         }
     }
 
-    private fun setupControls() {
-        findViewById<MaterialButton>(R.id.btn_lab_presets).setOnClickListener {
-            if (!requireShizuku()) return@setOnClickListener
-            showLabPresetsDialog()
-        }
-
-        // Cloak & Stealth Suite
-        findViewById<MaterialButton>(R.id.btn_lab_cloak_picker).setOnClickListener {
-            if (!requireShizuku()) return@setOnClickListener
-            showIconCloakDialog()
-        }
-
-        findViewById<MaterialButton>(R.id.btn_lab_cloak_restore).setOnClickListener {
-            if (!requireShizuku()) return@setOnClickListener
-            lifecycleScope.launch {
-                ShizukuSecretLabEngine.setCloakedIcons(emptySet())
-                Toast.makeText(this@ShizukuSecretLabActivity, "All status bar icons restored", Toast.LENGTH_SHORT).show()
-                refreshState()
-            }
-        }
-
-        findViewById<MaterialButton>(R.id.btn_lab_app_cloak).setOnClickListener {
-            if (!requireShizuku()) return@setOnClickListener
-            pickUserApp("Stealth-Cloak App (Hide from Launcher)") { name, pkg ->
-                lifecycleScope.launch {
-                    val (_, msg) = ShizukuSecretLabEngine.cloakPackage(pkg, true)
-                    Toast.makeText(this@ShizukuSecretLabActivity, "$msg ($name)", Toast.LENGTH_LONG).show()
-                }
-            }
-        }
-
-        findViewById<MaterialButton>(R.id.btn_lab_app_uncloak).setOnClickListener {
-            if (!requireShizuku()) return@setOnClickListener
-            lifecycleScope.launch {
-                val cloaked = ShizukuSecretLabEngine.listCloakedOrDisabledPackages()
-                if (isFinishing || isDestroyed) return@launch
-                if (cloaked.isEmpty()) {
-                    Toast.makeText(this@ShizukuSecretLabActivity, "No cloaked/disabled user apps found", Toast.LENGTH_SHORT).show()
-                    return@launch
-                }
-                runCatching {
-                    MaterialAlertDialogBuilder(this@ShizukuSecretLabActivity)
-                        .setTitle("Uncloak Hidden App (${cloaked.size})")
-                        .setItems(cloaked.toTypedArray()) { _, which ->
-                            val targetPkg = cloaked.getOrNull(which) ?: return@setItems
-                            lifecycleScope.launch {
-                                val (_, msg) = ShizukuSecretLabEngine.cloakPackage(targetPkg, false)
-                                if (!isFinishing && !isDestroyed) {
-                                    Toast.makeText(this@ShizukuSecretLabActivity, msg, Toast.LENGTH_LONG).show()
-                                }
-                            }
-                        }
-                        .setNegativeButton(android.R.string.cancel, null)
-                        .show()
-                }
-            }
-        }
-
-        findViewById<MaterialButton>(R.id.btn_lab_sensor_cloak).setOnClickListener {
-            if (!requireShizuku()) return@setOnClickListener
-            pickUserApp("Apply Camera/Mic/Clipboard/GPS Cloak") { name, pkg ->
-                lifecycleScope.launch {
-                    val (_, msg) = ShizukuSecretLabEngine.applyPrivacyCloakPreset(pkg)
-                    Toast.makeText(this@ShizukuSecretLabActivity, "$name: $msg", Toast.LENGTH_LONG).show()
-                }
-            }
-        }
-
-        findViewById<MaterialButton>(R.id.btn_lab_cloak_audit).setOnClickListener {
-            if (!requireShizuku()) return@setOnClickListener
-            lifecycleScope.launch {
-                showReportDialog("Stealth and Cloak Posture Audit", ShizukuSecretLabEngine.runCloakPostureAudit())
-            }
-        }
-
-        // Reconnaissance Suite
-        findViewById<MaterialButton>(R.id.btn_lab_recon_sockets).setOnClickListener {
-            if (!requireShizuku()) return@setOnClickListener
-            lifecycleScope.launch {
-                showReportDialog("Live Network Sockets and Routes", ShizukuSecretLabEngine.reconNetworkSockets())
-            }
-        }
-
-        findViewById<MaterialButton>(R.id.btn_lab_recon_spysensors).setOnClickListener {
-            if (!requireShizuku()) return@setOnClickListener
-            lifecycleScope.launch {
-                showReportDialog("Spy Sensors, Listeners and WakeLocks", ShizukuSecretLabEngine.reconSpySensorsAndListeners())
-            }
-        }
-
-        findViewById<MaterialButton>(R.id.btn_lab_recon_surface).setOnClickListener {
-            if (!requireShizuku()) return@setOnClickListener
-            lifecycleScope.launch {
-                showReportDialog("Exported Attack Surface and Services", ShizukuSecretLabEngine.reconExportedAttackSurface())
-            }
-        }
-
-        findViewById<MaterialButton>(R.id.btn_lab_recon_radio).setOnClickListener {
-            if (!requireShizuku()) return@setOnClickListener
-            lifecycleScope.launch {
-                showReportDialog("Wi-Fi and Cellular Radio Recon", ShizukuSecretLabEngine.reconRadioEnvironment())
-            }
-        }
-
-        // Playground & Visual Studio
-        findViewById<MaterialButton>(R.id.btn_lab_dpi_custom).setOnClickListener {
-            if (!requireShizuku()) return@setOnClickListener
-            showCustomDpiDialog()
-        }
-
-        findViewById<MaterialButton>(R.id.btn_lab_display_reset).setOnClickListener {
-            if (!requireShizuku()) return@setOnClickListener
-            lifecycleScope.launch {
-                ShizukuSecretLabEngine.resetDisplay()
-                Toast.makeText(this@ShizukuSecretLabActivity, "Display size and DPI reset to stock", Toast.LENGTH_SHORT).show()
-                refreshState()
-            }
-        }
-
-        findViewById<MaterialButton>(R.id.btn_lab_demo_studio).setOnClickListener {
-            if (!requireShizuku()) return@setOnClickListener
-            showCustomDemoStudioDialog()
-        }
-
-        findViewById<MaterialButton>(R.id.btn_lab_color_vision).setOnClickListener {
-            if (!requireShizuku()) return@setOnClickListener
-            showColorVisionDialog()
-        }
-
-        findViewById<MaterialButton>(R.id.btn_lab_font_scale).setOnClickListener {
-            if (!requireShizuku()) return@setOnClickListener
-            showFontScaleDialog()
-        }
-
-        findViewById<MaterialButton>(R.id.btn_lab_easter_egg).setOnClickListener {
-            if (!requireShizuku()) return@setOnClickListener
-            val items = arrayOf(
-                "Android OS Easter Egg (PlatLogo)" to "easter_egg",
-                "Hidden Radio and Phone Testing (*#*#4636#*#*)" to "radio_testing",
-                "Hidden SystemUI Demo Mode Panel" to "systemui_tuner",
-                "Android Notification History Log" to "notif_log"
-            )
-            MaterialAlertDialogBuilder(this)
-                .setTitle("Launch Hidden OS Target")
-                .setItems(items.map { it.first }.toTypedArray()) { _, which ->
-                    lifecycleScope.launch {
-                        val res = ShizukuSecretLabEngine.launchHiddenLabTarget(items[which].second)
-                        if (!res.isSuccess) {
-                            Toast.makeText(this@ShizukuSecretLabActivity, res.combined.take(100), Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                }
-                .show()
-        }
-
-        bindSwitch(swFreeform) { checked -> ShizukuSecretLabEngine.setGlobalInt("enable_freeform_support", if (checked) 1 else 0) }
-        bindSwitch(swResizable) { checked -> ShizukuSecretLabEngine.setGlobalInt("force_resizable_activities", if (checked) 1 else 0) }
-        bindSwitch(swDesktop) { checked -> ShizukuSecretLabEngine.setGlobalInt("force_desktop_mode_on_external_displays", if (checked) 1 else 0) }
-        bindSwitch(swDemoMode) { checked -> ShizukuSecretLabEngine.setGlobalInt("sysui_demo_allowed", if (checked) 1 else 0) }
-        bindSwitch(swWifiUnthrottle) { checked -> ShizukuSecretLabEngine.setGlobalInt("wifi_scan_throttle_enabled", if (checked) 0 else 1) }
-        bindSwitch(swMuteHeadsUp) { checked -> ShizukuSecretLabEngine.setGlobalInt("heads_up_notifications_enabled", if (checked) 0 else 1) }
-        bindSwitch(swStayAwake) { checked -> ShizukuSecretLabEngine.setGlobalInt("stay_on_while_plugged_in", if (checked) 7 else 0) }
-
-        bindSwitch(swMonochrome) { checked -> ShizukuSecretLabEngine.setMonochromeFocus(checked) }
-        bindSwitch(swRefreshOverlay) { checked -> ShizukuSecretLabEngine.setShowRefreshRateOverlay(checked) }
-        bindSwitch(swShowTouches) { checked -> ShizukuSecretLabEngine.setSystemInt("show_touches", if (checked) 1 else 0) }
-        bindSwitch(swPointerHud) { checked -> ShizukuSecretLabEngine.setSystemInt("pointer_location", if (checked) 1 else 0) }
-        bindSwitch(swHwuiBars) { checked -> ShizukuSecretLabEngine.setHwuiProfileBars(checked) }
-        bindSwitch(swForceDark) { checked -> ShizukuSecretLabEngine.setForceDarkOverride(checked) }
-
-        btnLoadMore.setOnClickListener {
-            expExpanded = !expExpanded
-            expContainer.visibility = if (expExpanded) View.VISIBLE else View.GONE
-            btnLoadMore.text = if (expExpanded) "Hide Experimental Lab Tools" else "Load More Experimental Lab Tools"
-        }
-
-        findViewById<MaterialButton>(R.id.btn_lab_aot_compile).setOnClickListener {
-            if (!requireShizuku()) return@setOnClickListener
-            showAotCompileDialog()
-        }
-
-        findViewById<MaterialButton>(R.id.btn_lab_dexopt).setOnClickListener {
-            if (!requireShizuku()) return@setOnClickListener
-            Toast.makeText(this, "Running ART bg-dexopt-job (may take a moment)…", Toast.LENGTH_SHORT).show()
-            lifecycleScope.launch {
-                val res = ShizukuSecretLabEngine.runBackgroundDexopt()
-                Toast.makeText(
-                    this@ShizukuSecretLabActivity,
-                    if (res.isSuccess) "ART dexopt completed cleanly" else res.combined.take(100),
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-        }
-
-        findViewById<MaterialButton>(R.id.btn_lab_doze_force).setOnClickListener {
-            if (!requireShizuku()) return@setOnClickListener
-            lifecycleScope.launch {
-                ShizukuSecretLabEngine.setDeepDoze(true)
-                Toast.makeText(this@ShizukuSecretLabActivity, "Forced Deep Doze idle state", Toast.LENGTH_SHORT).show()
-                refreshState()
-            }
-        }
-
-        findViewById<MaterialButton>(R.id.btn_lab_doze_wake).setOnClickListener {
-            if (!requireShizuku()) return@setOnClickListener
-            lifecycleScope.launch {
-                ShizukuSecretLabEngine.setDeepDoze(false)
-                Toast.makeText(this@ShizukuSecretLabActivity, "Deep Doze unforced (normal scheduling)", Toast.LENGTH_SHORT).show()
-                refreshState()
-            }
-        }
-
-        findViewById<MaterialButton>(R.id.btn_lab_battery_spoof).setOnClickListener {
-            if (!requireShizuku()) return@setOnClickListener
-            showBatterySandboxDialog()
-        }
-
-        findViewById<MaterialButton>(R.id.btn_lab_battery_reset).setOnClickListener {
-            if (!requireShizuku()) return@setOnClickListener
-            lifecycleScope.launch {
-                ShizukuSecretLabEngine.resetBatterySpoof()
-                Toast.makeText(this@ShizukuSecretLabActivity, "Real hardware battery telemetry restored", Toast.LENGTH_SHORT).show()
-            }
-        }
-
-        findViewById<MaterialButton>(R.id.btn_lab_screencap).setOnClickListener {
-            if (!requireShizuku()) return@setOnClickListener
-            lifecycleScope.launch {
-                val (ok, msg) = ShizukuSecretLabEngine.captureLosslessScreenshot()
-                Toast.makeText(
-                    this@ShizukuSecretLabActivity,
-                    if (ok) "Saved lossless PNG:\n$msg" else "Capture failed: $msg",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-        }
-
-        findViewById<MaterialButton>(R.id.btn_lab_screenrecord).setOnClickListener {
-            if (!requireShizuku()) return@setOnClickListener
-            Toast.makeText(this, "Recording 8s diagnostic video clip…", Toast.LENGTH_SHORT).show()
-            lifecycleScope.launch {
-                val (ok, msg) = ShizukuSecretLabEngine.recordDiagnosticClip(8)
-                Toast.makeText(
-                    this@ShizukuSecretLabActivity,
-                    if (ok) "Saved clip:\n$msg" else "Record failed: $msg",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-        }
-
-        findViewById<MaterialButton>(R.id.btn_lab_ram_reclaim).setOnClickListener {
-            if (!requireShizuku()) return@setOnClickListener
-            lifecycleScope.launch {
-                val (_, msg) = ShizukuSecretLabEngine.reclaimRamAndCaches()
-                Toast.makeText(this@ShizukuSecretLabActivity, msg, Toast.LENGTH_LONG).show()
-            }
-        }
-
-        findViewById<MaterialButton>(R.id.btn_lab_demo_bar_on).setOnClickListener {
-            if (!requireShizuku()) return@setOnClickListener
-            lifecycleScope.launch {
-                ShizukuSecretLabEngine.setCleanDemoModeStatusBar(true)
-                Toast.makeText(this@ShizukuSecretLabActivity, "Demo Bar active (12:00 / 100% / 5G)", Toast.LENGTH_SHORT).show()
-            }
-        }
-
-        findViewById<MaterialButton>(R.id.btn_lab_demo_bar_off).setOnClickListener {
-            if (!requireShizuku()) return@setOnClickListener
-            lifecycleScope.launch {
-                ShizukuSecretLabEngine.setCleanDemoModeStatusBar(false)
-                Toast.makeText(this@ShizukuSecretLabActivity, "Exited Demo Bar", Toast.LENGTH_SHORT).show()
-            }
-        }
-
-        findViewById<MaterialButton>(R.id.btn_lab_batch_art).setOnClickListener {
-            if (!requireShizuku()) return@setOnClickListener
-            val modes = arrayOf("speed-profile (Fast and Balanced)", "speed (Maximum Runtime Speed)", "everything (Full AOT)")
-            val modeKeys = arrayOf("speed-profile", "speed", "everything")
-            MaterialAlertDialogBuilder(this)
-                .setTitle("Batch ART and Zygote Optimizer")
-                .setItems(modes) { _, which ->
-                    Toast.makeText(this, "Running batch ART (${modeKeys[which]})…", Toast.LENGTH_LONG).show()
-                    lifecycleScope.launch {
-                        val (_, msg) = ShizukuSecretLabEngine.batchCompileTopApps(modeKeys[which])
-                        Toast.makeText(this@ShizukuSecretLabActivity, msg, Toast.LENGTH_LONG).show()
-                    }
-                }
-                .show()
-        }
-
-        findViewById<MaterialButton>(R.id.btn_lab_mock_location).setOnClickListener {
-            if (!requireShizuku()) return@setOnClickListener
-            pickUserApp("Grant Mock Location AppOp") { name, pkg ->
-                lifecycleScope.launch {
-                    val res = ShizukuSecretLabEngine.grantMockLocation(pkg)
-                    Toast.makeText(
-                        this@ShizukuSecretLabActivity,
-                        if (res.isSuccess) "Granted mock_location to $name" else res.combined.take(90),
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
-            }
-        }
-
-        findViewById<MaterialButton>(R.id.btn_lab_standby_override).setOnClickListener {
-            if (!requireShizuku()) return@setOnClickListener
-            pickUserApp("Select App for Standby Bucket") { name, pkg ->
-                val buckets = arrayOf("active", "working_set", "frequent", "rare", "restricted")
-                MaterialAlertDialogBuilder(this)
-                    .setTitle("Bucket for $name")
-                    .setItems(buckets) { _, which ->
-                        lifecycleScope.launch {
-                            val res = ShizukuSecretLabEngine.setStandbyBucket(pkg, buckets[which])
-                            Toast.makeText(
-                                this@ShizukuSecretLabActivity,
-                                if (res.isSuccess) "$name -> ${buckets[which]}" else res.combined.take(90),
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    }
-                    .show()
-            }
-        }
-
-        findViewById<MaterialButton>(R.id.btn_lab_telemetry).setOnClickListener {
-            if (!requireShizuku()) return@setOnClickListener
-            lifecycleScope.launch {
-                val report = ShizukuSecretLabEngine.getThermalAndBinderTelemetry()
-                showReportDialog("Kernel, SELinux and Thermal Telemetry", report)
-            }
-        }
-
-        findViewById<MaterialButton>(R.id.btn_lab_reset_all).setOnClickListener {
-            if (!requireShizuku()) return@setOnClickListener
-            MaterialAlertDialogBuilder(this)
-                .setTitle("Reset All Secret Lab Overrides?")
-                .setMessage("Restores stock display DPI/size, battery readings, Deep Doze, color filters, font scale, GPU HUD, Demo Mode and UI toggles.")
-                .setPositiveButton("Reset All") { _, _ ->
-                    lifecycleScope.launch {
-                        val msg = ShizukuSecretLabEngine.resetAllLabOverrides()
-                        Toast.makeText(this@ShizukuSecretLabActivity, msg, Toast.LENGTH_LONG).show()
-                        refreshState()
-                    }
-                }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
-        }
-    }
-
-    private fun showCustomDemoStudioDialog() {
-        val dp = resources.displayMetrics.density
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding((20 * dp).toInt(), (10 * dp).toInt(), (20 * dp).toInt(), 0)
-        }
-        val clockEt = EditText(this).apply {
-            hint = "Clock HHMM (e.g. 0941 or 1337)"
-            inputType = InputType.TYPE_CLASS_NUMBER
-            setText("0941")
-        }
-        val batEt = EditText(this).apply {
-            hint = "Battery % (0–100)"
-            inputType = InputType.TYPE_CLASS_NUMBER
-            setText("100")
-        }
-        val nets = arrayOf("5g", "lte", "4g", "3g", "hide")
-        val netSpin = Spinner(this).apply {
-            adapter = ArrayAdapter(this@ShizukuSecretLabActivity, android.R.layout.simple_spinner_dropdown_item, nets)
-        }
-        val plugCb = CheckBox(this).apply { text = "Show charging lightning icon" }
-        val hideNotifCb = CheckBox(this).apply {
-            text = "Hide all status bar notifications"
-            isChecked = true
-        }
-        box.addView(clockEt)
-        box.addView(batEt)
-        box.addView(netSpin)
-        box.addView(plugCb)
-        box.addView(hideNotifCb)
-
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Custom Demo Mode Studio")
-            .setView(box)
-            .setPositiveButton("Activate") { _, _ ->
-                lifecycleScope.launch {
-                    ShizukuSecretLabEngine.applyCustomDemoMode(
-                        hhmm = clockEt.text.toString().trim().ifBlank { "1200" },
-                        batteryPct = batEt.text.toString().toIntOrNull() ?: 100,
-                        plugged = plugCb.isChecked,
-                        networkType = nets[netSpin.selectedItemPosition],
-                        hideNotifications = hideNotifCb.isChecked
-                    )
-                    Toast.makeText(this@ShizukuSecretLabActivity, "Custom Demo Bar applied", Toast.LENGTH_SHORT).show()
-                }
-            }
-            .setNeutralButton("Exit Demo Mode") { _, _ ->
-                lifecycleScope.launch {
-                    ShizukuSecretLabEngine.setCleanDemoModeStatusBar(false)
-                    Toast.makeText(this@ShizukuSecretLabActivity, "Exited Demo Mode", Toast.LENGTH_SHORT).show()
-                }
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
-    private fun showColorVisionDialog() {
-        val items = arrayOf(
-            "Normal (Off)" to -1,
-            "Monochrome / E-Ink Grayscale" to 0,
-            "Protanomaly (Red-Weak Filter)" to 11,
-            "Deuteranomaly (Green-Weak Filter)" to 12,
-            "Tritanomaly (Blue-Yellow Filter)" to 13,
-            "Full Color Inversion (Negative)" to 99
-        )
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Display Color Filter / Daltonizer")
-            .setItems(items.map { it.first }.toTypedArray()) { _, which ->
-                lifecycleScope.launch {
-                    ShizukuSecretLabEngine.setColorVisionMode(items[which].second)
-                    Toast.makeText(this@ShizukuSecretLabActivity, "Applied: ${items[which].first}", Toast.LENGTH_SHORT).show()
-                    refreshState()
-                }
-            }
-            .show()
-    }
-
-    private fun showFontScaleDialog() {
-        val items = arrayOf(
-            "0.85x (Ultra Compact)" to 0.85f,
-            "0.92x (Compact)" to 0.92f,
-            "1.00x (Android Stock)" to 1.0f,
-            "1.12x (Comfortable Large)" to 1.12f,
-            "1.25x (Extra Large)" to 1.25f,
-            "1.35x (Max Reading)" to 1.35f
-        )
-        MaterialAlertDialogBuilder(this)
-            .setTitle("System Font Scale")
-            .setItems(items.map { it.first }.toTypedArray()) { _, which ->
-                lifecycleScope.launch {
-                    ShizukuSecretLabEngine.setFontScale(items[which].second)
-                    Toast.makeText(this@ShizukuSecretLabActivity, "Font Scale -> ${items[which].second}x", Toast.LENGTH_SHORT).show()
-                    refreshState()
-                }
-            }
-            .show()
+    private fun copyToClipboard(label: String, text: String) {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        cm?.setPrimaryClip(ClipData.newPlainText(label, text))
+        Toast.makeText(this, "Copied to clipboard", Toast.LENGTH_SHORT).show()
     }
 
     private fun pickUserApp(title: String, onPicked: (String, String) -> Unit) {
         val pm = packageManager
-        val userApps = runCatching { pm.getInstalledApplications(0) }.getOrDefault(emptyList())
-            .filter { (it.flags and ApplicationInfo.FLAG_SYSTEM) == 0 }
+        val apps = pm.getInstalledApplications(0)
+            .filter { (it.flags and ApplicationInfo.FLAG_SYSTEM) == 0 && it.packageName != packageName }
             .map { pm.getApplicationLabel(it).toString() to it.packageName }
             .sortedBy { it.first.lowercase() }
-        if (userApps.isEmpty()) return
-        val labels = userApps.map { "${it.first}\n${it.second}" }.toTypedArray()
+        if (apps.isEmpty()) {
+            Toast.makeText(this, "No user apps found", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val labels = apps.map { "${it.first}\n${it.second}" }.toTypedArray()
         MaterialAlertDialogBuilder(this)
             .setTitle(title)
             .setItems(labels) { _, which ->
-                onPicked(userApps[which].first, userApps[which].second)
-            }
-            .show()
-    }
-
-    private fun bindSwitch(sw: MaterialSwitch, action: suspend (Boolean) -> moe.shizuku.manager.utils.ShellResult) {
-        sw.setOnCheckedChangeListener { _, isChecked ->
-            if (bindingUi) return@setOnCheckedChangeListener
-            if (!requireShizuku()) {
-                bindingUi = true
-                sw.isChecked = !isChecked
-                bindingUi = false
-                return@setOnCheckedChangeListener
-            }
-            lifecycleScope.launch {
-                val res = action(isChecked)
-                if (!res.isSuccess) {
-                    bindingUi = true
-                    sw.isChecked = !isChecked
-                    bindingUi = false
-                    Toast.makeText(this@ShizukuSecretLabActivity, "Failed: ${res.combined.take(80)}", Toast.LENGTH_LONG).show()
-                }
-            }
-        }
-    }
-
-    private fun showLabPresetsDialog() {
-        val presets = ShizukuSecretLabEngine.LAB_PRESETS
-        val labels = presets.map { "${it.title}\n${it.subtitle}" }.toTypedArray()
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Secret Lab Profiles")
-            .setItems(labels) { _, which ->
-                val chosen = presets[which]
-                lifecycleScope.launch {
-                    val msg = ShizukuSecretLabEngine.applyPreset(chosen.id)
-                    Toast.makeText(this@ShizukuSecretLabActivity, msg, Toast.LENGTH_LONG).show()
-                    refreshState()
-                }
+                val chosen = apps[which]
+                onPicked(chosen.first, chosen.second)
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
 
     private fun refreshState() {
-        if (!ShizukuShell.isAvailable()) {
-            displayInfo.text = getString(R.string.tool_requires_shizuku)
+        val running = ShizukuShell.isAvailable()
+        applyEnginePillStyle(running)
+        refreshGhostTelemetry()
+        refreshXrayTriggerSummary()
+        syncCatSwitchAndMetric()
+
+        if (!running) {
+            cloakStatus.text = "Start Shizuku to unlock live Secret Lab telemetry and Binder overrides."
             return
         }
         lifecycleScope.launch {
             val snap = ShizukuSecretLabEngine.inspectState()
             if (isFinishing || isDestroyed) return@launch
-            displayInfo.text = "${snap.sizeInfo}\n${snap.densityInfo} · Font ${snap.fontScale}x"
             currentCloaked = snap.cloakedIcons
-            cloakedInfo.text = if (currentCloaked.isEmpty()) {
-                "No status bar icons cloaked · Hide icons, stealth-cloak apps, or run stealth audit."
-            } else {
-                "Cloaked Icons (${currentCloaked.size}): ${currentCloaked.sorted().joinToString(", ")}"
-            }
-            dozeInfo.text = "Deep Doze State: ${snap.dozeState}"
-
-            bindingUi = true
-            swFreeform.isChecked = snap.freeformEnabled
-            swResizable.isChecked = snap.forceResizable
-            swDesktop.isChecked = snap.desktopMode
-            swDemoMode.isChecked = snap.demoModeAllowed
-            swWifiUnthrottle.isChecked = snap.wifiThrottleDisabled
-            swMuteHeadsUp.isChecked = snap.headsUpMuted
-            swStayAwake.isChecked = snap.stayAwakePlugged
-            swMonochrome.isChecked = snap.monochromeEnabled
-            swRefreshOverlay.isChecked = snap.showRefreshRate
-            swShowTouches.isChecked = snap.showTouches
-            swPointerHud.isChecked = snap.pointerLocation
-            swHwuiBars.isChecked = snap.hwuiProfileBars
-            swForceDark.isChecked = snap.forceDarkOverride
-            bindingUi = false
+            cloakStatus.text = "Hidden status bar icons: ${snap.cloakedIcons.size} · Stealth cloak & sensor AppOps ready"
+            jobsStatus.text = "System JobScheduler queue: ${snap.pendingJobCount} tracked job(s)"
         }
-    }
-
-    private fun showCustomDpiDialog() {
-        val input = EditText(this).apply {
-            hint = "DPI (safe range: 320–640)"
-            inputType = InputType.TYPE_CLASS_NUMBER
-            setBackgroundResource(R.drawable.bg_capsule_input)
-            setPadding(44, 28, 44, 28)
-        }
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(48, 24, 48, 0)
-            addView(input)
-        }
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Override Display Density (DPI)")
-            .setMessage("Higher DPI = larger UI, Lower DPI = sharper/more compact UI. Tap 'Reset Display' anytime to revert.")
-            .setView(box)
-            .setPositiveButton("Apply DPI") { _, _ ->
-                val dpi = input.text.toString().toIntOrNull()
-                if (dpi == null || dpi !in 220..720) {
-                    Toast.makeText(this, "Enter a safe DPI between 220 and 720", Toast.LENGTH_SHORT).show()
-                    return@setPositiveButton
-                }
-                lifecycleScope.launch {
-                    ShizukuSecretLabEngine.setDensity(dpi)
-                    refreshState()
-                }
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
-    private fun showIconCloakDialog() {
-        val pairs = ShizukuSecretLabEngine.STATUS_BAR_ICONS
-        val labels = pairs.map { it.second }.toTypedArray()
-        val checked = BooleanArray(pairs.size) { idx -> pairs[idx].first in currentCloaked }
-
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Cloak Status Bar Icons")
-            .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
-                checked[which] = isChecked
-            }
-            .setPositiveButton("Apply") { _, _ ->
-                val selected = buildSet {
-                    pairs.forEachIndexed { idx, pair -> if (checked[idx]) add(pair.first) }
-                }
-                lifecycleScope.launch {
-                    ShizukuSecretLabEngine.setCloakedIcons(selected)
-                    Toast.makeText(this@ShizukuSecretLabActivity, "Updated ${selected.size} cloaked status bar icons", Toast.LENGTH_SHORT).show()
-                    refreshState()
-                }
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
-    private fun showAotCompileDialog() {
-        pickUserApp("ART AOT Speed-Compile App") { name, pkg ->
-            Toast.makeText(this, "Compiling $name with ART -m speed…", Toast.LENGTH_SHORT).show()
-            lifecycleScope.launch {
-                val res = ShizukuSecretLabEngine.compilePackageSpeed(pkg, "speed")
-                Toast.makeText(
-                    this@ShizukuSecretLabActivity,
-                    if (res.isSuccess) "AOT compiled $name cleanly!" else "Compile failed: ${res.combined.take(90)}",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-        }
-    }
-
-    private fun showBatterySandboxDialog() {
-        val options = arrayOf(
-            "Simulate 15% Low Battery",
-            "Simulate 50% Battery",
-            "Simulate 100% Full Battery",
-            "Simulate Unplugged (On Battery)",
-            "Reset to Real Hardware Battery"
-        )
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Battery Telemetry Sandbox")
-            .setItems(options) { _, which ->
-                lifecycleScope.launch {
-                    when (which) {
-                        0 -> ShizukuSecretLabEngine.spoofBatteryLevel(15)
-                        1 -> ShizukuSecretLabEngine.spoofBatteryLevel(50)
-                        2 -> ShizukuSecretLabEngine.spoofBatteryLevel(100)
-                        3 -> ShizukuSecretLabEngine.spoofBatteryUnplug()
-                        4 -> ShizukuSecretLabEngine.resetBatterySpoof()
-                    }
-                    Toast.makeText(this@ShizukuSecretLabActivity, "Applied: ${options[which]}", Toast.LENGTH_SHORT).show()
-                }
-            }
-            .show()
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {

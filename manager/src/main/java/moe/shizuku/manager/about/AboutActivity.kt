@@ -399,7 +399,7 @@ class AboutActivity : AppActivity() {
             versionName
         }
 
-        toolbar.title = if (isStandard) "About Shizuku" else "About"
+        toolbar.title = "About"
         appNameTv.text = if (isStandard) "Shizuku" else "Shizuku Xtra"
         versionBadgeTv.text = "v$displayVersion"
 

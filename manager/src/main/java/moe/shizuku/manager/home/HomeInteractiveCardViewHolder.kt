@@ -43,7 +43,6 @@ import moe.shizuku.manager.authority.AuthorityEngine
 import moe.shizuku.manager.automation.AutomationActivity
 import moe.shizuku.manager.automation.AutomationEngine
 import moe.shizuku.manager.certs.CertInspectorEngine
-import moe.shizuku.manager.cloner.AppSpaceActivity
 import moe.shizuku.manager.cloner.AppSpaceEngine
 import moe.shizuku.manager.databinding.HomeInteractiveCardBinding
 import moe.shizuku.manager.databinding.HomeItemContainerBinding
@@ -562,12 +561,13 @@ class HomeInteractiveCardViewHolder(
         binding.cardSecondaryBtn.setOnClickListener {
             val host = ctx as? Activity
             if (host != null && (host.isFinishing || host.isDestroyed)) return@setOnClickListener
-            val labels = TrackerCatalog.DNS_PRESETS.map { "${it.title}\n${it.subtitle}" }.toTypedArray()
+            val allPresets = TrackerCatalog.getAllDnsPresets()
+            val labels = allPresets.map { "${it.title}\n${it.subtitle}" }.toTypedArray()
             runCatching {
                 MaterialAlertDialogBuilder(ctx)
                     .setTitle("Select Private DNS")
                     .setItems(labels) { _, which ->
-                        val chosen = TrackerCatalog.DNS_PRESETS.getOrNull(which) ?: return@setItems
+                        val chosen = allPresets.getOrNull(which) ?: return@setItems
                         scope.launch {
                             DeviceProtectionEngine.setPrivateDns(chosen)
                             if (data === bound) {
@@ -766,13 +766,14 @@ class HomeInteractiveCardViewHolder(
         fun applySleepUi(sleeping: Boolean) {
             binding.text2.text = when {
                 sleeping -> if (clonedCount == 0) {
-                    "XtraSpace Container is asleep · Tap zzz to wake"
+                    "XtraSpace Container is asleep · Tap Wake or zzz"
                 } else {
-                    "$clonedCount app${if (clonedCount == 1) "" else "s"} · Asleep (0 MB RAM · tap zzz to wake)"
+                    "$clonedCount app${if (clonedCount == 1) "" else "s"} · Asleep (0 MB RAM · tap Wake)"
                 }
                 clonedCount == 0 -> ctx.getString(R.string.home_duplicate_space_desc)
                 else -> "$clonedCount app${if (clonedCount == 1) "" else "s"} in XtraSpace Container$slotInfo"
             }
+            binding.cardPrimaryBtn.text = if (sleeping) "Wake" else "Snooze"
             if (sleeping) {
                 binding.cardSleepIndicator.visibility = View.VISIBLE
                 startSleepZzzAnimation()
@@ -798,9 +799,24 @@ class HomeInteractiveCardViewHolder(
         binding.cardPrimaryBtn.isEnabled = true
         binding.cardPrimaryBtn.icon = null
         binding.cardPrimaryBtn.iconPadding = 0
-        binding.cardPrimaryBtn.text = "Open Xtra Space"
         binding.cardPrimaryBtn.setOnClickListener {
-            ctx.startActivity(Intent(ctx, AppSpaceActivity::class.java))
+            val currentlySleeping = AppSpaceEngine.isCachedSpaceSleeping()
+            if (currentlySleeping) {
+                val msg = moe.shizuku.manager.cloner.container.XtraContainerManager.wakeContainerSpace()
+                Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+                if (data === bound) applySleepUi(false)
+            } else {
+                binding.cardPrimaryBtn.isEnabled = false
+                binding.cardPrimaryBtn.text = "Snoozing…"
+                scope.launch {
+                    val msg = moe.shizuku.manager.cloner.container.XtraContainerManager.sleepContainerSpace(ctx.applicationContext)
+                    if (data === bound) {
+                        binding.cardPrimaryBtn.isEnabled = true
+                        applySleepUi(true)
+                    }
+                    Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+                }
+            }
         }
 
         applySleepUi(AppSpaceEngine.isCachedSpaceSleeping())
@@ -2656,7 +2672,7 @@ class HomeInteractiveCardViewHolder(
         binding.cardPrimaryBtn.visibility = View.VISIBLE
         binding.cardSecondaryBtn.visibility = View.VISIBLE
         (binding.cardSecondaryBtn.layoutParams as? ViewGroup.MarginLayoutParams)?.marginStart = (8 * dp).toInt()
-        binding.cardPrimaryBtn.text = "Open Installer"
+        binding.cardPrimaryBtn.text = "Install APK"
         binding.cardSecondaryBtn.text = if (isDefault) "Default: ON" else "Set Default"
 
         binding.cardPrimaryBtn.setOnClickListener {
@@ -2691,11 +2707,39 @@ class HomeInteractiveCardViewHolder(
         binding.cardPrimaryBtn.visibility = View.VISIBLE
         binding.cardSecondaryBtn.visibility = View.VISIBLE
         (binding.cardSecondaryBtn.layoutParams as? ViewGroup.MarginLayoutParams)?.marginStart = (8 * dp).toInt()
-        binding.cardPrimaryBtn.text = "Open Interceptor"
+        binding.cardPrimaryBtn.text = "Change Browser"
         binding.cardSecondaryBtn.text = if (enabled) "Intercept: ON" else "Enable"
 
         binding.cardPrimaryBtn.setOnClickListener {
-            ctx.startActivity(Intent(ctx, moe.shizuku.manager.plugins.linkinterceptor.LinkInterceptorActivity::class.java))
+            val host = ctx as? Activity
+            if (host != null && (host.isFinishing || host.isDestroyed)) return@setOnClickListener
+            val browsers = moe.shizuku.manager.plugins.linkinterceptor.LinkInterceptorEngine.getInstalledBrowsers(ctx)
+            val currentPkg = moe.shizuku.manager.plugins.linkinterceptor.LinkInterceptorEngine.getTargetBrowser()
+            val labels = mutableListOf<String>()
+            val pkgs = mutableListOf<String>()
+            val askMark = if (currentPkg.isBlank() || currentPkg == moe.shizuku.manager.plugins.linkinterceptor.LinkInterceptorEngine.TARGET_BROWSER_ASK) " ✓" else ""
+            labels.add("Ask Every Time$askMark")
+            pkgs.add(moe.shizuku.manager.plugins.linkinterceptor.LinkInterceptorEngine.TARGET_BROWSER_ASK)
+            browsers.forEach { b ->
+                val mark = if (b.packageName == currentPkg) " ✓" else ""
+                labels.add("${b.label}$mark")
+                pkgs.add(b.packageName)
+            }
+            runCatching {
+                MaterialAlertDialogBuilder(ctx)
+                    .setTitle("Forward Cleaned Links To")
+                    .setItems(labels.toTypedArray()) { _, which ->
+                        val chosenPkg = pkgs.getOrNull(which) ?: return@setItems
+                        val chosenName = labels.getOrNull(which)?.removeSuffix(" ✓") ?: chosenPkg
+                        moe.shizuku.manager.plugins.linkinterceptor.LinkInterceptorEngine.setTargetBrowser(chosenPkg)
+                        Toast.makeText(ctx, "Target browser -> $chosenName", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNeutralButton("OS Default Apps") { _, _ ->
+                        moe.shizuku.manager.plugins.linkinterceptor.LinkInterceptorEngine.openDefaultBrowserSettings(ctx)
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            }
         }
         binding.cardSecondaryBtn.setOnClickListener {
             val next = !moe.shizuku.manager.plugins.linkinterceptor.LinkInterceptorEngine.isInterceptorEnabled(ctx)
@@ -2725,11 +2769,18 @@ class HomeInteractiveCardViewHolder(
         binding.cardPrimaryBtn.visibility = View.VISIBLE
         binding.cardSecondaryBtn.visibility = View.VISIBLE
         (binding.cardSecondaryBtn.layoutParams as? ViewGroup.MarginLayoutParams)?.marginStart = (8 * dp).toInt()
-        binding.cardPrimaryBtn.text = "Open Guardian"
+        binding.cardPrimaryBtn.text = if (active) "Guard: ON" else "Start Guard"
         binding.cardSecondaryBtn.text = "Wipe Now"
 
         binding.cardPrimaryBtn.setOnClickListener {
-            ctx.startActivity(Intent(ctx, moe.shizuku.manager.plugins.clipboard.ClipboardGuardianActivity::class.java))
+            if (active) {
+                moe.shizuku.manager.plugins.clipboard.ClipboardGuardianService.stop(ctx.applicationContext)
+                Toast.makeText(ctx, "Clipboard Guardian paused", Toast.LENGTH_SHORT).show()
+            } else {
+                moe.shizuku.manager.plugins.clipboard.ClipboardGuardianService.start(ctx.applicationContext)
+                Toast.makeText(ctx, "Clipboard Guardian active", Toast.LENGTH_SHORT).show()
+            }
+            bindClipboardGuardianQuick()
         }
         binding.cardSecondaryBtn.setOnClickListener {
             moe.shizuku.manager.plugins.clipboard.ClipboardGuardianEngine.wipeClipboardNow(ctx.applicationContext)

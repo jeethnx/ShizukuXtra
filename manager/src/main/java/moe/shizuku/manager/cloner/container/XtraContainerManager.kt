@@ -809,8 +809,8 @@ object XtraContainerManager {
                                     input.copyTo(output, bufferSize = 32 * 1024)
                                 }
                             }
-                            out.setReadable(true, false)
-                            out.setExecutable(true, false)
+                            out.setReadable(true, true)
+                            out.setExecutable(true, true)
                         }
                     }
                 }

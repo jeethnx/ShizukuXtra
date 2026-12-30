@@ -458,11 +458,13 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
             true
         }
 
-        // Charcoal & Dark Pastel Accent customization — instant hot-reload (+ optional icon auto-match)
+        // Charcoal & Dark Pastel Accent customization — instant hot-reload (+ automatic icon sync)
         findPreference<ListPreference>(KEY_ACCENT_PALETTE)?.setOnPreferenceChangeListener { _, newValue ->
             val palette = newValue as? String
             if (ShizukuSettings.isAutoMatchIconThemeEnabled()) {
                 AppIconManager.syncIconToAccentPalette(context.applicationContext, palette)
+                refreshAppIconPreferenceSummary()
+                activity?.let { AppIconManager.syncTaskDescription(it) }
             }
             view?.post { activity?.recreate() }
             true
@@ -1053,7 +1055,7 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
         // About entry — tapping opens AboutActivity (5-tapping the About header card switches Standard <-> Xtra)
         val openAboutPref = findPreference<Preference>("action_open_about")
         val isStdInit = moe.shizuku.manager.app.AppExperienceController.isEffectiveStandardMode()
-        openAboutPref?.title = if (isStdInit) "About Shizuku" else "About"
+        openAboutPref?.title = "About"
         openAboutPref?.summary = if (isStdInit) {
             "App info, service status and official links"
         } else {
@@ -1111,31 +1113,251 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
             true
         }
 
-        findPreference<ListPreference>(KEY_PREFERRED_DNS_PRESET_ID)?.apply {
-            val dnsPresets = moe.shizuku.manager.protection.TrackerCatalog.DNS_PRESETS
-                .filter { it.mode == "hostname" && it.hostname.isNotBlank() }
-            entries = dnsPresets.map { "${it.title} (${it.hostname})" }.toTypedArray()
-            entryValues = dnsPresets.map { it.id }.toTypedArray()
-            val savedId = ShizukuSettings.getPreferredDnsPresetId()
-                .takeIf { id -> dnsPresets.any { it.id == id } }
-                ?: dnsPresets.first().id
-            value = savedId
-            summaryProvider = SummaryProvider<ListPreference> { pref ->
-                val chosen = dnsPresets.firstOrNull { it.id == pref.value }
-                if (chosen != null) "${chosen.title} · ${chosen.hostname}" else pref.entry ?: "Not set"
-            }
-            setOnPreferenceChangeListener { _, newValue ->
-                val id = newValue as? String ?: return@setOnPreferenceChangeListener false
-                ShizukuSettings.setPreferredDnsPresetId(id)
-                val chosen = dnsPresets.firstOrNull { it.id == id }
-                if (chosen != null) {
-                    Toast.makeText(
-                        context,
-                        "Preferred DNS profile: ${chosen.title}",
-                        Toast.LENGTH_SHORT
-                    ).show()
+        findPreference<ListPreference>(KEY_PREFERRED_DNS_PRESET_ID)?.let { dnsPref ->
+            val addCustomSentinel = "__add_custom_dns__"
+            val removeCustomSentinel = "__remove_custom_dns__"
+
+            fun refreshDnsPreferenceEntries(selectId: String? = null) {
+                val dnsPresets = moe.shizuku.manager.protection.TrackerCatalog.getAllDnsPresets()
+                    .filter { it.mode == "hostname" && it.hostname.isNotBlank() }
+                val hasCustom = dnsPresets.any { it.isCustom }
+
+                val entryLabels = dnsPresets.map { p ->
+                    if (p.isCustom) "${p.title} · Custom (${p.hostname})" else "${p.title} (${p.hostname})"
+                }.toMutableList()
+                val entryIds = dnsPresets.map { it.id }.toMutableList()
+
+                entryLabels.add("+ Add Custom DNS…")
+                entryIds.add(addCustomSentinel)
+                if (hasCustom) {
+                    entryLabels.add("Manage / Remove Custom DNS…")
+                    entryIds.add(removeCustomSentinel)
                 }
-                true
+
+                dnsPref.entries = entryLabels.toTypedArray()
+                dnsPref.entryValues = entryIds.toTypedArray()
+
+                val savedId = (selectId ?: ShizukuSettings.getPreferredDnsPresetId())
+                    .takeIf { id -> dnsPresets.any { it.id == id } }
+                    ?: dnsPresets.firstOrNull { it.id == "adguard" }?.id
+                    ?: dnsPresets.first().id
+                dnsPref.value = savedId
+                dnsPref.summaryProvider = SummaryProvider<ListPreference> { pref ->
+                    val liveList = moe.shizuku.manager.protection.TrackerCatalog.getAllDnsPresets()
+                    val chosen = liveList.firstOrNull { it.id == pref.value }
+                    if (chosen != null) "${chosen.title} · ${chosen.hostname}" else pref.entry ?: "Not set"
+                }
+            }
+
+            fun showAddCustomDnsDialog() {
+                val ctx = context ?: return
+                val dp = ctx.resources.displayMetrics.density
+                fun d(v: Int) = (v * dp).toInt()
+
+                val wrap = android.widget.LinearLayout(ctx).apply {
+                    orientation = android.widget.LinearLayout.VERTICAL
+                    setPadding(d(22), d(12), d(22), d(6))
+                }
+
+                val hostTil = com.google.android.material.textfield.TextInputLayout(
+                    ctx,
+                    null,
+                    com.google.android.material.R.attr.textInputOutlinedStyle
+                ).apply {
+                    hint = "Private DNS Hostname (DoT)"
+                    helperText = "e.g. dns.google, myid.dns.nextdns.io, or your own DoT domain"
+                    setBoxCornerRadii(d(16).toFloat(), d(16).toFloat(), d(16).toFloat(), d(16).toFloat())
+                }
+                val hostInput = com.google.android.material.textfield.TextInputEditText(hostTil.context).apply {
+                    inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+                    isSingleLine = true
+                }
+                hostTil.addView(hostInput)
+                wrap.addView(hostTil)
+
+                val autoRow = android.widget.LinearLayout(ctx).apply {
+                    orientation = android.widget.LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    setPadding(d(2), d(14), d(2), d(6))
+                }
+                val autoTextCol = android.widget.LinearLayout(ctx).apply {
+                    orientation = android.widget.LinearLayout.VERTICAL
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        0,
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                        1f
+                    ).apply { marginEnd = d(12) }
+                }
+                autoTextCol.addView(android.widget.TextView(ctx).apply {
+                    text = "Auto-resolve DNS name"
+                    textSize = 14f
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                })
+                autoTextCol.addView(android.widget.TextView(ctx).apply {
+                    text = "Resolves the domain & TLS cert to detect its name automatically"
+                    textSize = 11.5f
+                    alpha = 0.72f
+                })
+                val autoSwitch = com.google.android.material.materialswitch.MaterialSwitch(ctx).apply {
+                    isChecked = true
+                }
+                autoRow.addView(autoTextCol)
+                autoRow.addView(autoSwitch)
+                wrap.addView(autoRow)
+
+                val nameTil = com.google.android.material.textfield.TextInputLayout(
+                    ctx,
+                    null,
+                    com.google.android.material.R.attr.textInputOutlinedStyle
+                ).apply {
+                    hint = "Custom DNS Name"
+                    helperText = "Shown in Preferred DNS profile & Quick DNS pickers"
+                    setBoxCornerRadii(d(16).toFloat(), d(16).toFloat(), d(16).toFloat(), d(16).toFloat())
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = d(8) }
+                    visibility = View.GONE
+                }
+                val nameInput = com.google.android.material.textfield.TextInputEditText(nameTil.context).apply {
+                    inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS
+                    isSingleLine = true
+                }
+                nameTil.addView(nameInput)
+                wrap.addView(nameTil)
+
+                val statusTv = android.widget.TextView(ctx).apply {
+                    textSize = 12f
+                    setPadding(d(4), d(10), d(4), d(2))
+                    visibility = View.GONE
+                }
+                wrap.addView(statusTv)
+
+                autoSwitch.setOnCheckedChangeListener { _, checked ->
+                    nameTil.visibility = if (checked) View.GONE else View.VISIBLE
+                    if (!checked) {
+                        nameInput.requestFocus()
+                    }
+                }
+
+                val dlg = com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+                    .setTitle("Add Custom Private DNS")
+                    .setView(android.widget.ScrollView(ctx).apply { addView(wrap) })
+                    .setPositiveButton("Resolve & Add", null)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .create()
+
+                dlg.setOnShowListener {
+                    moe.shizuku.manager.app.AppFontHelper.applyToView(ctx, dlg.window?.decorView)
+                    val posBtn = dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
+                    autoSwitch.setOnCheckedChangeListener { _, checked ->
+                        nameTil.visibility = if (checked) View.GONE else View.VISIBLE
+                        posBtn.text = if (checked) "Resolve & Add" else "Add DNS"
+                        if (!checked) nameInput.requestFocus()
+                    }
+                    posBtn.setOnClickListener {
+                        val rawHost = hostInput.text?.toString().orEmpty()
+                        val cleanHost = moe.shizuku.manager.protection.TrackerCatalog.normalizeDnsHostname(rawHost)
+                        if (!moe.shizuku.manager.protection.TrackerCatalog.isValidDnsHostname(cleanHost)) {
+                            hostTil.error = "Enter a valid domain (e.g. dns.example.com)"
+                            return@setOnClickListener
+                        }
+                        hostTil.error = null
+
+                        if (!autoSwitch.isChecked) {
+                            val manualName = nameInput.text?.toString()?.trim().orEmpty()
+                            if (manualName.isEmpty()) {
+                                nameTil.error = "Enter a name or enable Auto-resolve"
+                                return@setOnClickListener
+                            }
+                            nameTil.error = null
+                            val added = moe.shizuku.manager.protection.TrackerCatalog.addCustomDnsPreset(manualName, cleanHost)
+                            ShizukuSettings.setPreferredDnsPresetId(added.id)
+                            refreshDnsPreferenceEntries(added.id)
+                            dlg.dismiss()
+                            Toast.makeText(ctx, "Added & selected: ${added.title} (${added.hostname})", Toast.LENGTH_LONG).show()
+                        } else {
+                            posBtn.isEnabled = false
+                            statusTv.visibility = View.VISIBLE
+                            statusTv.text = "Resolving $cleanHost & inspecting TLS (port 853)…"
+                            lifecycleScope.launch {
+                                val res = moe.shizuku.manager.protection.TrackerCatalog.resolveDnsHostname(cleanHost)
+                                if (!isAdded) return@launch
+                                posBtn.isEnabled = true
+                                if (!res.ok) {
+                                    statusTv.text = res.error
+                                    hostTil.error = res.error
+                                } else {
+                                    val added = moe.shizuku.manager.protection.TrackerCatalog.addCustomDnsPreset(
+                                        res.resolvedName,
+                                        res.normalizedHost
+                                    )
+                                    ShizukuSettings.setPreferredDnsPresetId(added.id)
+                                    refreshDnsPreferenceEntries(added.id)
+                                    dlg.dismiss()
+                                    val dotNote = if (res.dotPort853Reachable) "DoT verified" else "IP ${res.resolvedIp}"
+                                    Toast.makeText(
+                                        ctx,
+                                        "Resolved & added: ${added.title} ($dotNote)",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            }
+                        }
+                    }
+                }
+                dlg.show()
+            }
+
+            fun showRemoveCustomDnsDialog() {
+                val ctx = context ?: return
+                val customs = moe.shizuku.manager.protection.TrackerCatalog.getCustomDnsPresets()
+                if (customs.isEmpty()) {
+                    Toast.makeText(ctx, "No custom DNS profiles saved", Toast.LENGTH_SHORT).show()
+                    return
+                }
+                val labels = customs.map { "${it.title} (${it.hostname})" }.toTypedArray()
+                com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+                    .setTitle("Remove Custom DNS Profile")
+                    .setItems(labels) { _, which ->
+                        val target = customs.getOrNull(which) ?: return@setItems
+                        moe.shizuku.manager.protection.TrackerCatalog.removeCustomDnsPreset(target.id)
+                        if (ShizukuSettings.getPreferredDnsPresetId() == target.id) {
+                            ShizukuSettings.setPreferredDnsPresetId("adguard")
+                        }
+                        refreshDnsPreferenceEntries()
+                        Toast.makeText(ctx, "Removed ${target.title}", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            }
+
+            refreshDnsPreferenceEntries()
+            dnsPref.setOnPreferenceChangeListener { _, newValue ->
+                val id = newValue as? String ?: return@setOnPreferenceChangeListener false
+                when (id) {
+                    addCustomSentinel -> {
+                        showAddCustomDnsDialog()
+                        false
+                    }
+                    removeCustomSentinel -> {
+                        showRemoveCustomDnsDialog()
+                        false
+                    }
+                    else -> {
+                        ShizukuSettings.setPreferredDnsPresetId(id)
+                        val chosen = moe.shizuku.manager.protection.TrackerCatalog.getAllDnsPresets()
+                            .firstOrNull { it.id == id }
+                        if (chosen != null) {
+                            Toast.makeText(
+                                context,
+                                "Preferred DNS profile: ${chosen.title}",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                        true
+                    }
+                }
             }
         }
 
@@ -1777,7 +1999,7 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
         )
 
         findPreference<Preference>("action_open_about")?.apply {
-            title = if (isStandardMode) "About Shizuku" else "About"
+            title = "About"
             summary = if (isStandardMode) {
                 "App info, service status and official links"
             } else {

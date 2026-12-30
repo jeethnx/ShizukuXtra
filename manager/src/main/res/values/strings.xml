@@ -697,7 +697,7 @@
     <string name="home_activity_launcher_title">Activity Launcher</string>
     <string name="home_activity_launcher_desc">Browse every app activity (exported and hidden), launch directly via Shizuku, custom intents and home shortcuts</string>
     <string name="home_secret_lab_title">Shizuku Xtra Secret Lab</string>
-    <string name="home_secret_lab_desc">Display DPI tuner, Status Bar icon cloaker, ART AOT compiler, Freeform, Doze sandbox</string>
+    <string name="home_secret_lab_desc">Cloak, Recon, GPS Teleport, Morse Haptic Synth, Screen X-Ray Text Ripper, RRO Overlays, Job Hijacker &amp; Nits Lab</string>
 
     <!-- Privacy, Universal Device Info and Privileged Shell Menu -->
     <string name="home_antifeatures_title">Privacy</string>

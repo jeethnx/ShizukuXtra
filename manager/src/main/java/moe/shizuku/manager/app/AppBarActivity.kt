@@ -50,10 +50,12 @@ abstract class AppBarActivity : AppActivity() {
         super.setContentView(getLayoutId())
 
         setSupportActionBar(toolbar)
+        moe.shizuku.manager.settings.AppIconManager.syncTaskDescription(this)
     }
 
     override fun onResume() {
         super.onResume()
+        moe.shizuku.manager.settings.AppIconManager.syncTaskDescription(this)
         if (moe.shizuku.manager.ShizukuSettings.getKeepScreenOnInApp()) {
             window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         } else {

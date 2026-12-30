@@ -501,9 +501,10 @@ object AppExperienceController {
         }
         val buttonLabel = if (targetIsStandard) "Switch to Standard" else "Switch to Xtra"
 
-        MaterialAlertDialogBuilder(activity)
+        val dlg = MaterialAlertDialogBuilder(activity)
             .setTitle(title)
             .setMessage(message)
+            .setCancelable(false)
             .setPositiveButton(buttonLabel) { _, _ ->
                 ShizukuSettings.setExperienceMode(
                     if (targetIsStandard) ShizukuSettings.MODE_STANDARD else ShizukuSettings.MODE_XTRA
@@ -516,9 +517,9 @@ object AppExperienceController {
                 )
                 Toast.makeText(
                     activity,
-                    if (targetIsStandard) "Switched to Standard Shizuku · classic icon queued"
-                    else "Switched to Shizuku Xtra · Xtra icon queued",
-                    Toast.LENGTH_LONG
+                    if (targetIsStandard) "Switched to Standard Shizuku"
+                    else "Switched to Shizuku Xtra",
+                    Toast.LENGTH_SHORT
                 ).show()
                 onSwitched(targetIsStandard)
                 // Hard-reset the task stack and boot fresh into the selected mode so pressing
@@ -537,7 +538,10 @@ object AppExperienceController {
                 activity.finishAffinity()
             }
             .setNegativeButton(android.R.string.cancel, null)
-            .show()
+            .create()
+        dlg.setCancelable(false)
+        dlg.setCanceledOnTouchOutside(false)
+        dlg.show()
     }
 
     /**

@@ -140,6 +140,9 @@ class ClipboardGuardianService : Service() {
             }
         }
 
+        // Auto-save every copied clip into the encrypted date/time Clipboard History log
+        ClipboardGuardianEngine.recordClipboardCopy(applicationContext, workingText, category)
+
         // Save non-sensitive clip to encrypted local Quick-Vault
         if (!category.isSensitive) {
             ClipboardGuardianEngine.saveToVault(workingText, category)
@@ -170,6 +173,11 @@ class ClipboardGuardianService : Service() {
                 ClipboardGuardianEngine.wipeClipboardNow(applicationContext)
                 ClipboardGuardianEngine.recordWipe(wasSensitive = category.isSensitive)
                 updateNotification("Auto-wiped ${category.label} cleanly")
+                runCatching {
+                    sendBroadcast(
+                        Intent(ClipboardGuardianEngine.ACTION_HISTORY_UPDATED).setPackage(packageName)
+                    )
+                }
             }
         }
     }

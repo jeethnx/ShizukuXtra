@@ -41,10 +41,12 @@ object ClipboardGuardianEngine {
     private const val PREF_AUTO_SCRUB_URLS = "clipboard_guardian_auto_scrub_urls"
     private const val PREF_VAULT_ENABLED = "clipboard_guardian_vault_enabled"
     private const val PREF_VAULT_ENC_DATA = "clipboard_guardian_vault_enc"
+    private const val PREF_HISTORY_ENC_DATA = "clipboard_guardian_history_enc"
     private const val PREF_STAT_WIPED = "clipboard_guardian_stat_wiped"
     private const val PREF_STAT_SECRETS = "clipboard_guardian_stat_secrets"
     private const val PREF_STAT_SCRUBBED = "clipboard_guardian_stat_scrubbed"
     private const val KEYSTORE_ALIAS = "shizuku_xtra_clipboard_vault_aes"
+    const val ACTION_HISTORY_UPDATED = "moe.shizuku.manager.clipboard.ACTION_HISTORY_UPDATED"
 
     val WIPE_DELAY_OPTIONS: List<Pair<Int, String>> = listOf(
         0 to "Off",
@@ -499,5 +501,91 @@ object ClipboardGuardianEngine {
         }
         val enc = encryptVaultJson(arr.toString())
         ShizukuSettings.getPreferences()?.edit()?.putString(PREF_VAULT_ENC_DATA, enc)?.apply()
+    }
+
+    // --- Auto-Fetched / Auto-Saved Clipboard History Log (Encrypted, Date & Time Stamped) ---
+
+    fun getHistoryEntries(): List<VaultEntry> {
+        val raw = ShizukuSettings.getPreferences()?.getString(PREF_HISTORY_ENC_DATA, null) ?: return emptyList()
+        val jsonStr = decryptVaultJson(raw) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(jsonStr)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val cat = runCatching { ClipCategory.valueOf(o.optString("cat")) }.getOrDefault(ClipCategory.TEXT)
+                    add(
+                        VaultEntry(
+                            id = o.optLong("id"),
+                            timestampMs = o.optLong("ts"),
+                            text = o.optString("text"),
+                            category = cat
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun recordClipboardCopy(context: Context?, text: String, category: ClipCategory) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty() || trimmed.length > 6000) return
+        val existing = getHistoryEntries()
+        val top = existing.firstOrNull()
+        val now = System.currentTimeMillis()
+        // Avoid duplicate spam if the exact same top entry was just logged within 3 seconds
+        if (top != null && top.text == trimmed && (now - top.timestampMs) < 3000L) return
+        val filtered = existing.filterNot { it.text == trimmed }
+        val entry = VaultEntry(
+            id = now,
+            timestampMs = now,
+            text = trimmed,
+            category = category
+        )
+        persistHistory((listOf(entry) + filtered).take(50))
+        context?.let {
+            runCatching {
+                it.sendBroadcast(
+                    android.content.Intent(ACTION_HISTORY_UPDATED).setPackage(it.packageName)
+                )
+            }
+        }
+    }
+
+    fun autoFetchCurrentClipboard(context: Context): Boolean {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return false
+        val clip = runCatching { cm.primaryClip }.getOrNull() ?: return false
+        if (clip.itemCount <= 0) return false
+        val text = runCatching { clip.getItemAt(0)?.coerceToText(context)?.toString().orEmpty() }.getOrDefault("")
+        if (text.isBlank()) return false
+        val cat = classifyClip(text, clip.description)
+        val existingTop = getHistoryEntries().firstOrNull()
+        if (existingTop != null && existingTop.text == text.trim()) return false
+        recordClipboardCopy(context, text, cat)
+        return true
+    }
+
+    fun deleteHistoryEntry(id: Long) {
+        val updated = getHistoryEntries().filterNot { it.id == id }
+        persistHistory(updated)
+    }
+
+    fun clearHistoryLog() {
+        ShizukuSettings.getPreferences()?.edit()?.remove(PREF_HISTORY_ENC_DATA)?.apply()
+    }
+
+    private fun persistHistory(entries: List<VaultEntry>) {
+        val arr = JSONArray()
+        entries.forEach { e ->
+            arr.put(
+                JSONObject()
+                    .put("id", e.id)
+                    .put("ts", e.timestampMs)
+                    .put("text", e.text)
+                    .put("cat", e.category.name)
+            )
+        }
+        val enc = encryptVaultJson(arr.toString())
+        ShizukuSettings.getPreferences()?.edit()?.putString(PREF_HISTORY_ENC_DATA, enc)?.apply()
     }
 }

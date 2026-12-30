@@ -1,21 +1,29 @@
 package moe.shizuku.manager.plugins.clipboard
 
+import android.content.BroadcastReceiver
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.Editable
+import android.text.TextUtils
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -26,6 +34,7 @@ import com.google.android.material.card.MaterialCardView
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.color.MaterialColors
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -55,6 +64,16 @@ class ClipboardGuardianActivity : AppBarActivity() {
     private lateinit var appListContainer: LinearLayout
     private lateinit var appAccessSubtitleTv: TextView
     private lateinit var vaultContainer: LinearLayout
+    private lateinit var historyStripRow: LinearLayout
+    private lateinit var historyCountPill: TextView
+
+    private val historyUpdateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            renderHistoryStrip()
+            renderVaultList()
+            refreshHeroAndPreview()
+        }
+    }
 
     private var revealSensitive = false
     private var appSearchQuery = ""
@@ -114,21 +133,42 @@ class ClipboardGuardianActivity : AppBarActivity() {
         setContentView(scroll)
 
         buildHeroCard()
+        buildClipboardHistoryStripCard()
         buildRulesCard()
         buildAppOpsLockCard()
         buildVaultCard()
 
         refreshHeroAndPreview()
+        renderHistoryStrip()
         renderVaultList()
         loadAppsClipboardAccess()
 
-        // Live countdown ticker while screen is open
+        // Live countdown ticker + auto-fetch clipboard while screen is open
         lifecycleScope.launch {
             while (isActive) {
+                if (ClipboardGuardianEngine.autoFetchCurrentClipboard(this@ClipboardGuardianActivity)) {
+                    renderHistoryStrip()
+                }
                 refreshHeroAndPreview()
                 delay(1000L)
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val filter = IntentFilter(ClipboardGuardianEngine.ACTION_HISTORY_UPDATED)
+        ContextCompat.registerReceiver(
+            this,
+            historyUpdateReceiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+    }
+
+    override fun onStop() {
+        super.onStop()
+        runCatching { unregisterReceiver(historyUpdateReceiver) }
     }
 
     override fun onResume() {
@@ -137,7 +177,9 @@ class ClipboardGuardianActivity : AppBarActivity() {
             finish()
             return
         }
+        ClipboardGuardianEngine.autoFetchCurrentClipboard(this)
         refreshHeroAndPreview()
+        renderHistoryStrip()
         loadAppsClipboardAccess()
     }
 
@@ -145,7 +187,9 @@ class ClipboardGuardianActivity : AppBarActivity() {
         super.onWindowFocusChanged(hasFocus)
         // Android 10+ grants clipboard read access once activity window has focus
         if (hasFocus) {
+            ClipboardGuardianEngine.autoFetchCurrentClipboard(this)
             refreshHeroAndPreview()
+            renderHistoryStrip()
             renderVaultList()
         }
     }
@@ -330,6 +374,7 @@ class ClipboardGuardianActivity : AppBarActivity() {
                 revealSensitive = !revealSensitive
                 text = if (revealSensitive) "Mask" else "Reveal"
                 refreshHeroAndPreview()
+                renderHistoryStrip()
             }
         }
         btnRow.addView(revealBtn)
@@ -338,6 +383,286 @@ class ClipboardGuardianActivity : AppBarActivity() {
 
         card.addView(col)
         rootCol.addView(card)
+    }
+
+    private fun buildClipboardHistoryStripCard() {
+        val card = makeCard(26)
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(16), 0, dp(16))
+        }
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), 0, dp(12), 0)
+        }
+        val titleCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val titleLine = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        titleLine.addView(TextView(this).apply {
+            text = "Clipboard History"
+            textSize = 15.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(onSurface)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(8) }
+        })
+        historyCountPill = makePill("0 SAVED", "tonal")
+        titleLine.addView(historyCountPill)
+        titleCol.addView(titleLine)
+
+        titleCol.addView(TextView(this).apply {
+            text = "Auto-fetches & saves copies · Tap to copy · Hold for date & time"
+            textSize = 11.5f
+            setTextColor(onSurfaceVar)
+            setPadding(0, dp(3), 0, 0)
+        })
+        header.addView(titleCol)
+
+        header.addView(MaterialButton(this, null, androidx.appcompat.R.attr.borderlessButtonStyle).apply {
+            text = "Clear"
+            isAllCaps = false
+            textSize = 12f
+            setOnClickListener {
+                ClipboardGuardianEngine.clearHistoryLog()
+                renderHistoryStrip()
+                Toast.makeText(this@ClipboardGuardianActivity, "Clipboard history cleared", Toast.LENGTH_SHORT).show()
+            }
+        })
+        col.addView(header)
+
+        val hScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+            setPadding(dp(16), dp(12), dp(16), dp(2))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        historyStripRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        hScroll.addView(historyStripRow)
+        col.addView(hScroll)
+
+        card.addView(col)
+        rootCol.addView(card)
+    }
+
+    private fun renderHistoryStrip() {
+        if (!::historyStripRow.isInitialized) return
+        historyStripRow.removeAllViews()
+        val entries = ClipboardGuardianEngine.getHistoryEntries()
+        applyThemedPill(
+            historyCountPill,
+            "${entries.size} SAVED",
+            if (entries.isNotEmpty()) "active" else "tonal"
+        )
+
+        if (entries.isEmpty()) {
+            val emptyCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), dp(14), dp(16), dp(14))
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(18).toFloat()
+                    setColor(surfaceLow)
+                }
+                layoutParams = LinearLayout.LayoutParams(dp(260), ViewGroup.LayoutParams.WRAP_CONTENT)
+            }
+            emptyCard.addView(TextView(this).apply {
+                text = "No clipboard copies logged yet"
+                textSize = 13f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(onSurface)
+            })
+            emptyCard.addView(TextView(this).apply {
+                text = "Copy anything anywhere — it auto-saves here for 1-tap copy & hold-to-inspect timestamps."
+                textSize = 11.5f
+                setTextColor(onSurfaceVar)
+                setPadding(0, dp(4), 0, 0)
+            })
+            historyStripRow.addView(emptyCard)
+            return
+        }
+
+        val timeFmt = SimpleDateFormat("HH:mm", Locale.getDefault())
+        val dateFmt = SimpleDateFormat("dd MMM", Locale.getDefault())
+        val fullDateTimeFmt = SimpleDateFormat("EEEE, dd MMM yyyy · HH:mm:ss", Locale.getDefault())
+
+        entries.forEachIndexed { index, entry ->
+            val tile = MaterialCardView(this).apply {
+                radius = dp(20).toFloat()
+                cardElevation = 0f
+                strokeWidth = dp(1)
+                strokeColor = ColorUtils.setAlphaComponent(primaryColor, if (index == 0) 140 else 45)
+                setCardBackgroundColor(surfaceLow)
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(dp(184), dp(122)).apply {
+                    marginEnd = dp(10)
+                }
+                setOnClickListener { view ->
+                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    ClipboardGuardianEngine.copyToClipboard(
+                        this@ClipboardGuardianActivity,
+                        entry.text,
+                        markSensitive = entry.category.isSensitive
+                    )
+                    refreshHeroAndPreview()
+                    Toast.makeText(
+                        this@ClipboardGuardianActivity,
+                        "Copied to clipboard",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+                setOnLongClickListener { view ->
+                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    val stamp = fullDateTimeFmt.format(Date(entry.timestampMs))
+                    val dialogBody = LinearLayout(this@ClipboardGuardianActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(22), dp(12), dp(22), dp(4))
+                    }
+                    dialogBody.addView(TextView(this@ClipboardGuardianActivity).apply {
+                        text = "Logged: $stamp\nLength: ${entry.text.length} chars · Type: ${entry.category.label}"
+                        textSize = 12f
+                        typeface = Typeface.DEFAULT_BOLD
+                        setTextColor(primaryLight)
+                        setPadding(0, 0, 0, dp(10))
+                    })
+                    val textScroll = ScrollView(this@ClipboardGuardianActivity).apply {
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        )
+                    }
+                    textScroll.addView(TextView(this@ClipboardGuardianActivity).apply {
+                        text = entry.text
+                        textSize = 13.5f
+                        setTextColor(onSurface)
+                        setTextIsSelectable(true)
+                        setPadding(dp(12), dp(10), dp(12), dp(10))
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.RECTANGLE
+                            cornerRadius = dp(14).toFloat()
+                            setColor(surfaceHigh)
+                        }
+                    })
+                    dialogBody.addView(textScroll)
+
+                    MaterialAlertDialogBuilder(this@ClipboardGuardianActivity)
+                        .setTitle("Clipboard Log Entry")
+                        .setView(dialogBody)
+                        .setPositiveButton("Copy") { _, _ ->
+                            ClipboardGuardianEngine.copyToClipboard(
+                                this@ClipboardGuardianActivity,
+                                entry.text,
+                                markSensitive = entry.category.isSensitive
+                            )
+                            refreshHeroAndPreview()
+                            Toast.makeText(
+                                this@ClipboardGuardianActivity,
+                                "Copied to clipboard",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                        .setNeutralButton("Delete") { _, _ ->
+                            ClipboardGuardianEngine.deleteHistoryEntry(entry.id)
+                            renderHistoryStrip()
+                            Toast.makeText(
+                                this@ClipboardGuardianActivity,
+                                "Removed from history",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                        .setNegativeButton("Close", null)
+                        .show()
+                    true
+                }
+            }
+
+            val tileCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            }
+
+            val topMeta = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val catBadge = TextView(this).apply {
+                text = entry.category.label.uppercase(Locale.ROOT)
+                textSize = 9.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(if (entry.category.isSensitive) primaryColor else onPrimaryColor)
+                setPadding(dp(7), dp(2), dp(7), dp(2))
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 999f
+                    if (entry.category.isSensitive) {
+                        setColor(onPrimaryColor)
+                        setStroke(dp(1), ColorUtils.setAlphaComponent(primaryColor, 170))
+                    } else {
+                        setColor(primaryColor)
+                    }
+                }
+            }
+            topMeta.addView(catBadge)
+            topMeta.addView(View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+            })
+            topMeta.addView(TextView(this).apply {
+                text = timeFmt.format(Date(entry.timestampMs))
+                textSize = 10.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(onSurfaceVar)
+            })
+            tileCol.addView(topMeta)
+
+            val previewStr = if (entry.category.isSensitive && !revealSensitive) {
+                ClipboardGuardianEngine.maskPreview(entry.text, entry.category)
+            } else {
+                entry.text.replace('\n', ' ').trim()
+            }
+            tileCol.addView(TextView(this).apply {
+                text = previewStr
+                textSize = 12.5f
+                setTextColor(onSurface)
+                maxLines = 3
+                ellipsize = TextUtils.TruncateAt.END
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    0,
+                    1f
+                ).apply { topMargin = dp(6) }
+            })
+
+            tileCol.addView(TextView(this).apply {
+                text = "${dateFmt.format(Date(entry.timestampMs))} · Tap copy · Hold log"
+                textSize = 10f
+                setTextColor(onSurfaceVar)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(0, dp(4), 0, 0)
+            })
+
+            tile.addView(tileCol)
+            historyStripRow.addView(tile)
+        }
     }
 
     private fun buildRulesCard() {
