@@ -49,6 +49,10 @@ object HealthMonitorEngine {
     const val ID_APP_LOG_SENTINEL = "app_log_sentinel"
     const val ID_BACKGROUND_WORKERS = "background_workers"
     const val ID_APP_STABILITY = "app_stability"
+    const val ID_PLUGINS_AND_ALIASES = "plugins_and_aliases"
+    const val ID_GHOST_MODE_AND_LABS = "ghost_mode_and_labs"
+    const val ID_XTRASPACE_CONTAINER = "xtraspace_container"
+    const val ID_THEME_AND_ICON_SYNC = "theme_and_icon_sync"
 
     enum class HealthState(val label: String) {
         HEALTHY("Optimal"),
@@ -679,6 +683,183 @@ object HealthMonitorEngine {
             )
         )
 
+        val isStandardMode = moe.shizuku.manager.app.AppExperienceController.isEffectiveStandardMode()
+        if (!isStandardMode) {
+            // 13. Plugins & System Handlers (Installer, Link Interceptor, Clipboard Guardian)
+            val installerInstalled = moe.shizuku.manager.apk.ShizukuPackageInstaller.isPluginInstalled(context)
+            val installerDefaultAliasOn = moe.shizuku.manager.apk.ShizukuPackageInstaller.isDefaultAndroidInstallerEnabled(context)
+            val linkInstalled = moe.shizuku.manager.plugins.linkinterceptor.LinkInterceptorEngine.isPluginInstalled(context)
+            val linkAliasOn = moe.shizuku.manager.plugins.linkinterceptor.LinkInterceptorEngine.isInterceptorEnabled(context)
+            val clipInstalled = moe.shizuku.manager.plugins.clipboard.ClipboardGuardianEngine.isPluginInstalled()
+            val clipExpected = clipInstalled && moe.shizuku.manager.plugins.clipboard.ClipboardGuardianEngine.isGuardianEnabled()
+            val clipRunning = moe.shizuku.manager.plugins.clipboard.ClipboardGuardianService.isRunning
+
+            val clipDrift = clipExpected && !clipRunning
+            val orphanInstallerAlias = !installerInstalled && installerDefaultAliasOn
+            val orphanLinkAlias = !linkInstalled && linkAliasOn
+            val installedPluginCount = listOf(
+                installerInstalled,
+                linkInstalled,
+                clipInstalled,
+                moe.shizuku.manager.cloner.container.XtraContainerManager.isPluginInstalled(context)
+            ).count { it }
+
+            checks.add(
+                when {
+                    clipDrift || orphanInstallerAlias || orphanLinkAlias -> ModuleHealthCheck(
+                        id = ID_PLUGINS_AND_ALIASES,
+                        group = DomainGroup.RUNTIME_AND_MAINTENANCE,
+                        title = "Plugins and OS Handlers",
+                        state = HealthState.DEGRADED,
+                        metricBadge = "Drift",
+                        detail = when {
+                            clipDrift -> "Clipboard Guardian is enabled, but foreground monitor stopped"
+                            orphanInstallerAlias -> "Shizuku Installer handler alias active while plugin is uninstalled"
+                            else -> "Link Interceptor handler alias active while plugin is uninstalled"
+                        },
+                        canAutoFix = true,
+                        fixActionLabel = "Sync Plugins"
+                    )
+                    else -> ModuleHealthCheck(
+                        id = ID_PLUGINS_AND_ALIASES,
+                        group = DomainGroup.RUNTIME_AND_MAINTENANCE,
+                        title = "Plugins and OS Handlers",
+                        state = HealthState.HEALTHY,
+                        metricBadge = "$installedPluginCount Installed",
+                        detail = "Installed plugins, Clipboard Guardian, and OS intent handlers synchronized",
+                        canAutoFix = false
+                    )
+                }
+            )
+
+            // 14. Secret Lab Services (Ghost Mode Call Screening, Full-Page X-Ray Triggers & Corner Cat)
+            val ghostOn = moe.shizuku.manager.lab.GhostModeEngine.isGhostModeEnabled()
+            val ghostRoleOk = if (ghostOn && shizukuRunning) {
+                moe.shizuku.manager.lab.GhostModeEngine.inspectStatus(context).roleBound
+            } else true
+            val xrayTriggers = moe.shizuku.manager.lab.XrayGestureTriggerService.getEnabledTriggers()
+            val xrayDrift = xrayTriggers.isNotEmpty() && !moe.shizuku.manager.lab.XrayGestureTriggerService.isRunning
+            val catEnabled = moe.shizuku.manager.lab.ShizukuCornerCatService.isEnabled() &&
+                android.provider.Settings.canDrawOverlays(context)
+            val catDrift = catEnabled && !moe.shizuku.manager.lab.ShizukuCornerCatService.isRunning
+
+            checks.add(
+                when {
+                    (ghostOn && shizukuRunning && !ghostRoleOk) || xrayDrift || catDrift -> ModuleHealthCheck(
+                        id = ID_GHOST_MODE_AND_LABS,
+                        group = DomainGroup.NETWORK_AND_SECURITY,
+                        title = "Secret Lab and Ghost Mode",
+                        state = HealthState.DEGRADED,
+                        metricBadge = "Service Drift",
+                        detail = when {
+                            ghostOn && shizukuRunning && !ghostRoleOk -> "Ghost Mode ON, but Telecom CALL_SCREENING role was reclaimed by dialer"
+                            xrayDrift -> "${xrayTriggers.size} Screen X-Ray hardware trigger(s) armed, but listener service stopped"
+                            else -> "Corner-Peek Shizuku Cat enabled, but overlay service stopped"
+                        },
+                        canAutoFix = true,
+                        fixActionLabel = "Heal Labs"
+                    )
+                    else -> {
+                        val activeParts = buildList {
+                            if (ghostOn) add("Ghost ON")
+                            if (xrayTriggers.isNotEmpty()) add("${xrayTriggers.size} X-Ray")
+                            if (catEnabled) add("Cat ON")
+                        }
+                        ModuleHealthCheck(
+                            id = ID_GHOST_MODE_AND_LABS,
+                            group = DomainGroup.NETWORK_AND_SECURITY,
+                            title = "Secret Lab and Ghost Mode",
+                            state = HealthState.HEALTHY,
+                            metricBadge = if (activeParts.isEmpty()) "Standby" else activeParts.joinToString(" · "),
+                            detail = "Ghost Mode Telecom role, Screen X-Ray gesture listener, and overlay services healthy",
+                            canAutoFix = false
+                        )
+                    }
+                }
+            )
+
+            // 15. XtraSpace Container Runtime & Stale Temp Staging
+            val xtraInstalled = moe.shizuku.manager.cloner.container.XtraContainerManager.isPluginInstalled(context)
+            val stagedApkDir = File(context.cacheDir, "shizuku_installer_stage")
+            val stagedMb = dirSizeBytes(stagedApkDir) / (1024.0 * 1024.0)
+            val containerStats = if (xtraInstalled) {
+                moe.shizuku.manager.cloner.container.XtraContainerManager.collectResourceStats(context)
+            } else null
+            val containerAppsCount = if (xtraInstalled) {
+                moe.shizuku.manager.cloner.container.XtraContainerManager.listContainerApps(context).size
+            } else 0
+            val containerBloated = stagedMb > 18.0
+            checks.add(
+                when {
+                    containerBloated -> ModuleHealthCheck(
+                        id = ID_XTRASPACE_CONTAINER,
+                        group = DomainGroup.RUNTIME_AND_MAINTENANCE,
+                        title = "XtraSpace and Staging Hygiene",
+                        state = HealthState.DEGRADED,
+                        metricBadge = String.format(Locale.US, "%.1f MB", stagedMb),
+                        detail = String.format(Locale.US, "%.1f MB leftover staged APK/X-Ray temp files ready to reclaim", stagedMb),
+                        canAutoFix = true,
+                        fixActionLabel = "Trim"
+                    )
+                    xtraInstalled -> ModuleHealthCheck(
+                        id = ID_XTRASPACE_CONTAINER,
+                        group = DomainGroup.RUNTIME_AND_MAINTENANCE,
+                        title = "XtraSpace and Staging Hygiene",
+                        state = HealthState.HEALTHY,
+                        metricBadge = "$containerAppsCount App${if (containerAppsCount == 1) "" else "s"}",
+                        detail = "Container healthy · ${containerStats?.activeSlotCount ?: 0} active slot(s) · ${(containerStats?.activeSlotRamKb ?: 0) / 1024} MB RAM",
+                        canAutoFix = false
+                    )
+                    else -> ModuleHealthCheck(
+                        id = ID_XTRASPACE_CONTAINER,
+                        group = DomainGroup.RUNTIME_AND_MAINTENANCE,
+                        title = "XtraSpace and Staging Hygiene",
+                        state = HealthState.HEALTHY,
+                        metricBadge = "Clean",
+                        detail = "No leftover installer staging or container temp residue",
+                        canAutoFix = false
+                    )
+                }
+            )
+
+            // 16. Theme & Launcher Icon Auto-Match Sync
+            val autoMatchOn = ShizukuSettings.isAutoMatchIconThemeEnabled()
+            val expectedIcon = moe.shizuku.manager.settings.AppIconManager.getOptionForAccentPalette(
+                ShizukuSettings.getAccentPalette(),
+                context
+            )
+            val savedIconId = ShizukuSettings.getAppIconId()
+            val pendingSwap = ShizukuSettings.isPendingIconApply()
+            val staleCustom = autoMatchOn &&
+                moe.shizuku.manager.cloner.ShortcutIconStudio.loadCustomNativeIconBitmap(context) != null
+            val iconDrift = (autoMatchOn && (savedIconId != expectedIcon.id || staleCustom)) || pendingSwap
+            checks.add(
+                if (iconDrift) {
+                    ModuleHealthCheck(
+                        id = ID_THEME_AND_ICON_SYNC,
+                        group = DomainGroup.RUNTIME_AND_MAINTENANCE,
+                        title = "Theme and Launcher Icon Sync",
+                        state = HealthState.DEGRADED,
+                        metricBadge = if (pendingSwap) "Pending" else "Out of Sync",
+                        detail = if (staleCustom) "Stale custom icon overriding Auto-Match (${expectedIcon.displayName})"
+                        else "Launcher icon alias awaiting sync to ${expectedIcon.displayName}",
+                        canAutoFix = true,
+                        fixActionLabel = "Sync Icon"
+                    )
+                } else {
+                    ModuleHealthCheck(
+                        id = ID_THEME_AND_ICON_SYNC,
+                        group = DomainGroup.RUNTIME_AND_MAINTENANCE,
+                        title = "Theme and Launcher Icon Sync",
+                        state = HealthState.HEALTHY,
+                        metricBadge = if (autoMatchOn) "Auto-Match" else "Custom",
+                        detail = "App icon, Settings preview, and About branding synchronized (${expectedIcon.displayName})",
+                        canAutoFix = false
+                    )
+                }
+            )
+        }
+
         val healthyCount = checks.count { it.state == HealthState.HEALTHY }
         val degradedCount = checks.count { it.state == HealthState.DEGRADED }
         val score = (((healthyCount * 100) + (degradedCount * 58)) / checks.size).coerceIn(0, 100)
@@ -785,6 +966,33 @@ object HealthMonitorEngine {
                         freed / (1024.0 * 1024.0),
                         repaired
                     )
+                }
+                ID_PLUGINS_AND_ALIASES, ID_GHOST_MODE_AND_LABS -> {
+                    delegatedCounter = true
+                    val (audit, _) = AppGuardianEngine.runSmartAutoFix(context)
+                    audit.headline
+                }
+                ID_XTRASPACE_CONTAINER -> {
+                    val trimmed = moe.shizuku.manager.cloner.container.XtraContainerManager.trimAllContainerCaches(context)
+                    val staged = cleanCache(File(context.cacheDir, "shizuku_installer_stage"))
+                    if (ShizukuShell.isAvailable()) {
+                        ShizukuShell.exec("rm -f /data/local/tmp/shz_xray_*.xml 2>/dev/null", timeoutMs = 4_000L)
+                    }
+                    String.format(
+                        Locale.US,
+                        "Reclaimed %.1f MB from container caches and temp staging",
+                        (trimmed + staged) / (1024.0 * 1024.0)
+                    )
+                }
+                ID_THEME_AND_ICON_SYNC -> {
+                    if (ShizukuSettings.isAutoMatchIconThemeEnabled()) {
+                        moe.shizuku.manager.settings.AppIconManager.syncIconToAccentPalette(
+                            context.applicationContext,
+                            ShizukuSettings.getAccentPalette()
+                        )
+                    }
+                    moe.shizuku.manager.settings.AppIconManager.applyPendingIconIfNeeded(context.applicationContext)
+                    "Reconciled Auto-Match theme and flushed launcher icon alias"
                 }
                 else -> "Unknown module"
             }

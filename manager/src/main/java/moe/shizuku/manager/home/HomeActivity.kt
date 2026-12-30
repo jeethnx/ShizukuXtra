@@ -9,7 +9,6 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
-import android.os.Process
 import android.text.Editable
 import android.text.TextWatcher
 import android.text.method.LinkMovementMethod
@@ -2589,14 +2588,20 @@ abstract class HomeActivity : AppBarActivity() {
             "<b><a href=\"https://github.com/RikkaApps/Shizuku\">RikkaApps/Shizuku</a></b>"
         ).toHtml()
         runCatching {
-            binding.icon.setImageBitmap(
-                AppIconCache.getOrLoadBitmap(
-                    this,
-                    applicationInfo,
-                    Process.myUid() / 100000,
-                    resources.getDimensionPixelOffset(R.dimen.default_app_icon_size)
-                )
-            )
+            val iconSize = resources.getDimensionPixelOffset(R.dimen.default_app_icon_size)
+                .coerceAtLeast((56 * resources.displayMetrics.density).toInt())
+            val activeBmp = moe.shizuku.manager.settings.AppIconManager
+                .loadActiveDisplayIconBitmap(this, iconSize * 2)
+            if (activeBmp != null) {
+                binding.icon.setImageBitmap(activeBmp)
+            } else {
+                val opt = if (isStd) {
+                    moe.shizuku.manager.settings.AppIconManager.STANDARD_OPTION
+                } else {
+                    moe.shizuku.manager.settings.AppIconManager.getCurrentOption(this)
+                }
+                binding.icon.setImageResource(opt.previewRes)
+            }
         }
         val rawVer = runCatching {
             packageManager.getPackageInfo(packageName, 0).versionName

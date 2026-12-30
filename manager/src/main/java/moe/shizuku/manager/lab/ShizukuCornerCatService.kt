@@ -1,8 +1,5 @@
 package moe.shizuku.manager.lab
 
-import android.animation.Animator
-import android.animation.AnimatorListenerAdapter
-import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
@@ -42,7 +39,6 @@ import android.view.View
 import android.view.WindowManager
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
-import android.view.animation.LinearInterpolator
 import android.view.animation.OvershootInterpolator
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -413,7 +409,7 @@ class ShizukuCornerCatService : Service() {
         private val onFinished: () -> Unit
     ) : View(context) {
 
-        // Timeline (ms): snappy boot-style peek -> blink 1 -> blink 2 -> meow -> final blink -> 1.0s pause -> slide away
+        // Timeline (ms): snappy boot-style peek -> blink 1 -> blink 2 -> meow -> final blink -> 1.0s pause -> crisp pop-back down into corner
         private val ENTER_START = 0f
         private val ENTER_END = 400f
         private val BLINK1_START = 450f
@@ -424,16 +420,16 @@ class ShizukuCornerCatService : Service() {
         private val MEOW_END = 1350f
         private val BLINK3_START = 1430f
         private val BLINK3_END = 1590f
-        // Exactly 1 second (1000ms) pause after the final blink finishes
+        // Exactly 1 second (1000ms) pause after the final blink finishes, then 440ms solid sink into corner
         private val EXIT_START = 2590f
-        private val EXIT_END = 2940f
+        private val EXIT_END = 3030f
 
         private val PET_HOLD_MS = 1050f
-        private val PET_EXIT_MS = 340f
+        private val PET_EXIT_MS = 440f
 
         private val overshoot = OvershootInterpolator(1.35f)
         private val decelerate = DecelerateInterpolator(1.6f)
-        private val accelerate = AccelerateInterpolator(1.5f)
+        private val accelerate = AccelerateInterpolator(1.45f)
 
         private val catPath = Path()
         private val ovalRect = RectF()
@@ -461,13 +457,47 @@ class ShizukuCornerCatService : Service() {
             color = Color.BLACK
         }
 
-        private var timelineAnimator: ValueAnimator? = null
-        private var petAnimator: ValueAnimator? = null
+        // Driven strictly by Choreographer (postOnAnimation) + wall-clock SystemClock.uptimeMillis()
+        // so Samsung / Android animator_duration_scale (0.5x or 0x) can NEVER cut off the exit animation!
+        private var animRunning = false
+        private var startUptimeMs = 0L
+        private var petStartUptimeMs = 0L
         private var elapsedMs = 0f
         private var hasPlayedMeow = false
         private var isPetted = false
         private var petElapsedMs = 0f
         private var finishedNotified = false
+
+        private val frameTicker: Runnable = object : Runnable {
+            override fun run() {
+                if (!animRunning) return
+                val now = SystemClock.uptimeMillis()
+                if (isPetted) {
+                    val totalPetMs = PET_HOLD_MS + PET_EXIT_MS
+                    petElapsedMs = (now - petStartUptimeMs).toFloat().coerceAtMost(totalPetMs)
+                    invalidate()
+                    if (petElapsedMs >= totalPetMs) {
+                        animRunning = false
+                        postOnAnimation { notifyFinishedOnce() }
+                    } else {
+                        postOnAnimation(this)
+                    }
+                } else {
+                    elapsedMs = (now - startUptimeMs).toFloat().coerceAtMost(EXIT_END)
+                    if (!hasPlayedMeow && elapsedMs >= MEOW_START) {
+                        hasPlayedMeow = true
+                        onMeow()
+                    }
+                    invalidate()
+                    if (elapsedMs >= EXIT_END) {
+                        animRunning = false
+                        postOnAnimation { notifyFinishedOnce() }
+                    } else {
+                        postOnAnimation(this)
+                    }
+                }
+            }
+        }
 
         init {
             // Software layer guarantees crisp BlurMaskFilter glow across all Android GPUs
@@ -498,37 +528,19 @@ class ShizukuCornerCatService : Service() {
         fun startPeekAnimation() {
             cancelAnimations()
             elapsedMs = 0f
+            petElapsedMs = 0f
             hasPlayedMeow = false
             isPetted = false
             finishedNotified = false
-
-            val startUptime = SystemClock.uptimeMillis()
-            timelineAnimator = ValueAnimator.ofFloat(0f, EXIT_END).apply {
-                duration = EXIT_END.toLong()
-                interpolator = LinearInterpolator()
-                addUpdateListener {
-                    if (isPetted) return@addUpdateListener
-                    elapsedMs = (SystemClock.uptimeMillis() - startUptime).toFloat().coerceAtMost(EXIT_END)
-                    if (!hasPlayedMeow && elapsedMs >= MEOW_START) {
-                        hasPlayedMeow = true
-                        onMeow()
-                    }
-                    invalidate()
-                }
-                addListener(object : AnimatorListenerAdapter() {
-                    override fun onAnimationEnd(animation: Animator) {
-                        if (!isPetted) notifyFinishedOnce()
-                    }
-                })
-                start()
-            }
+            startUptimeMs = SystemClock.uptimeMillis()
+            animRunning = true
+            invalidate()
+            postOnAnimation(frameTicker)
         }
 
         fun cancelAnimations() {
-            timelineAnimator?.cancel()
-            timelineAnimator = null
-            petAnimator?.cancel()
-            petAnimator = null
+            animRunning = false
+            removeCallbacks(frameTicker)
         }
 
         private fun notifyFinishedOnce() {
@@ -559,27 +571,15 @@ class ShizukuCornerCatService : Service() {
         private fun triggerPetReaction() {
             if (isPetted) return
             isPetted = true
-            timelineAnimator?.cancel()
-            timelineAnimator = null
+            petElapsedMs = 0f
+            petStartUptimeMs = SystemClock.uptimeMillis()
             performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
             onPetted()
-
-            val totalPetMs = PET_HOLD_MS + PET_EXIT_MS
-            val startUptime = SystemClock.uptimeMillis()
-            petAnimator = ValueAnimator.ofFloat(0f, totalPetMs).apply {
-                duration = totalPetMs.toLong()
-                interpolator = LinearInterpolator()
-                addUpdateListener {
-                    petElapsedMs = (SystemClock.uptimeMillis() - startUptime).toFloat().coerceAtMost(totalPetMs)
-                    invalidate()
-                }
-                addListener(object : AnimatorListenerAdapter() {
-                    override fun onAnimationEnd(animation: Animator) {
-                        notifyFinishedOnce()
-                    }
-                })
-                start()
+            if (!animRunning) {
+                animRunning = true
+                postOnAnimation(frameTicker)
             }
+            invalidate()
         }
 
         private fun progress(start: Float, end: Float): Float {
@@ -595,6 +595,23 @@ class ShizukuCornerCatService : Service() {
             return 1f - 0.92f * closeAmt
         }
 
+        /**
+         * Crisp pop-back-down curve: tiny upward anticipation pop (0..0.18),
+         * then smooth solid plunge straight back down into the corner (0.18..1.0).
+         */
+        private fun computeSinkBackOffset(exitP: Float): Pair<Float, Float> {
+            if (exitP <= 0f) return 0f to 0f
+            return if (exitP < 0.18f) {
+                val p = exitP / 0.18f
+                val lift = sin(p * Math.PI).toFloat()
+                (1.4f * lift) to (-2.8f * lift)
+            } else {
+                val p = ((exitP - 0.18f) / 0.82f).coerceIn(0f, 1f)
+                val ease = accelerate.getInterpolation(p)
+                (-38f * ease) to (96f * ease)
+            }
+        }
+
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val w = width.toFloat()
@@ -603,31 +620,28 @@ class ShizukuCornerCatService : Service() {
 
             val unitScale = min(w, h) / 100f
 
-            // Compute slide-in / idle / pet-nuzzle / slide-out transforms
+            // Compute slide-in / idle / pet-nuzzle / solid pop-back-down transforms
             val catTx: Float
             val catTy: Float
             val catScale: Float
             val headTilt: Float
-            val alphaFactor: Float
             val meowWave: Float
 
             if (isPetted) {
                 val exitP = ((petElapsedMs - PET_HOLD_MS) / PET_EXIT_MS).coerceIn(0f, 1f)
-                val exitEase = accelerate.getInterpolation(exitP)
+                val (sinkX, sinkY) = computeSinkBackOffset(exitP)
                 val purrNuzzle = sin((petElapsedMs / 240f) * PI).toFloat() * (1f - exitP)
-                catTx = exitEase * (-28f)
-                catTy = exitEase * 76f + purrNuzzle * 1.4f
-                catScale = (1f + 0.055f * sin((petElapsedMs / PET_HOLD_MS).coerceIn(0f, 1f) * PI).toFloat()) * (1f - 0.14f * exitEase)
+                catTx = sinkX
+                catTy = sinkY + purrNuzzle * 1.4f
+                catScale = (1f + 0.055f * sin((petElapsedMs / PET_HOLD_MS).coerceIn(0f, 1f) * PI).toFloat()) * (1f - 0.16f * exitP)
                 headTilt = purrNuzzle * 2.8f
-                // Keep fully solid so the cat physically slides back into the corner instead of vanishing
-                alphaFactor = 1f
                 meowWave = 0f
             } else {
                 val enterRaw = progress(ENTER_START, ENTER_END)
                 val enterSlide = decelerate.getInterpolation(enterRaw)
                 val enterEase = overshoot.getInterpolation(enterRaw)
                 val exitRaw = progress(EXIT_START, EXIT_END)
-                val exitEase = accelerate.getInterpolation(exitRaw)
+                val (sinkX, sinkY) = computeSinkBackOffset(exitRaw)
 
                 val meowP = progress(MEOW_START, MEOW_END)
                 meowWave = if (meowP in 0f..1f && elapsedMs >= MEOW_START && elapsedMs <= MEOW_END) {
@@ -638,15 +652,13 @@ class ShizukuCornerCatService : Service() {
                     -1.2f * meowWave + 0.5f * sin((elapsedMs / 480f) * PI).toFloat()
                 } else 0f
 
-                catTx = (1f - enterSlide) * (-28f) + exitEase * (-28f)
-                catTy = (1f - enterSlide) * 76f + exitEase * 76f + headBobY
-                catScale = (0.86f + 0.14f * enterEase) * (1f - 0.14f * exitEase)
+                catTx = (1f - enterSlide) * (-34f) + sinkX
+                catTy = (1f - enterSlide) * 90f + sinkY + headBobY
+                catScale = (0.84f + 0.16f * enterEase) * (1f - 0.16f * exitRaw)
                 headTilt = -1.8f * meowWave
-                // Stay fully solid as it slides back down into the corner (no fade-out vanish)
-                alphaFactor = 1f
             }
 
-            if (alphaFactor <= 0.01f) return
+            val alphaFactor = 1f
 
             canvas.withSave {
                 // Mirror cleanly for whichever of the 4 corners was randomly selected

@@ -99,6 +99,10 @@ class ShizukuApplication : Application() {
         if (!ShizukuSettings.isEmergencyKillSwitchActive()) {
             if (ShizukuSettings.getWatchdog()) WatchdogService.start(context)
             moe.shizuku.manager.authority.AuthorityEngine.markBootScanPending()
+            // Flush any queued launcher icon swap on cold start so Samsung One UI never leaves it pending
+            runCatching {
+                moe.shizuku.manager.settings.AppIconManager.applyPendingIconIfNeeded(appContext)
+            }
             // Defer WorkManager DB sync & boot pre-scan off the main thread for fast, cool cold start
             appScope.launch {
                 runCatching { HealthCheckWorker.syncSchedule(appContext) }

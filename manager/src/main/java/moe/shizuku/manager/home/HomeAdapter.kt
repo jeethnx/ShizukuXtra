@@ -36,7 +36,6 @@ import moe.shizuku.manager.kernel.KernelTunerActivity
 import moe.shizuku.manager.lab.ShizukuSecretLabActivity
 import moe.shizuku.manager.management.AppsViewModel
 import moe.shizuku.manager.notifications.NotificationControlActivity
-import moe.shizuku.manager.overlaystudio.OverlayStudioActivity
 import moe.shizuku.manager.permissions.PermissionManagerActivity
 import moe.shizuku.manager.policy.DevicePolicyActivity
 import moe.shizuku.manager.profiles.SystemProfilesActivity
@@ -175,7 +174,6 @@ class HomeAdapter(
         private const val ID_CRASH_FORENSICS = 48L
         private const val ID_RADIO_LAB = 49L
         private const val ID_GHOST_SWEEPER = 50L
-        private const val ID_OVERLAY_STUDIO = 51L
         private const val ID_CERT_LAB = 52L
         private const val ID_SYSTEM_SCORE = 53L
         private const val ID_ACTIVITY_LAUNCHER = 54L
@@ -244,8 +242,7 @@ class HomeAdapter(
             ID_ACTIVITY_LAUNCHER to "activity launcher start non-exported shortcut component intent shizuku plugin",
             ID_APP_PERMISSIONS to "permissions revoke grant appops powers camera mic location sms contacts overlay clipboard",
             ID_GHOST_SWEEPER to "orphan uninstalled leftover residue clean",
-            ID_OVERLAY_STUDIO to "material you theme rro color hex monet",
-            ID_SECRET_LAB to "monochrome focus demo lab",
+            ID_SECRET_LAB to "ghost mode screen xray triggers cloak recon jobs cat",
             ID_IPC_INSPECTOR to "binder services transactions",
             ID_SHIZUKU_BRIDGE to "watchdog keepalive tiles quick",
             ID_SCRIPT_AUTOMATION to "shell macros tasker cron",
@@ -1065,21 +1062,6 @@ class HomeAdapter(
                             activityClass = InputControlActivity::class.java
                         ),
                         ID_INPUT_CONTROL,
-                        SECTION_EXP_TOOLS
-                    )
-                )
-                list.add(
-                    entry(
-                        interactiveCreator,
-                        HomeInteractiveCardData(
-                            kind = InteractiveCardKind.OVERLAY_STUDIO_QUICK,
-                            iconRes = R.drawable.ic_overlay_studio_24,
-                            titleRes = R.string.home_overlay_studio_title,
-                            summaryRes = R.string.home_overlay_studio_desc,
-                            isRunning = toolsReady,
-                            activityClass = OverlayStudioActivity::class.java
-                        ),
-                        ID_OVERLAY_STUDIO,
                         SECTION_EXP_TOOLS
                     )
                 )

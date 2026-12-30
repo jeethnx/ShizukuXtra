@@ -455,6 +455,21 @@ object EmergencyKillSwitchEngine {
             steps.add("Stopped WatchdogService")
         }.onFailure { warnings.add("Watchdog stop: ${it.message}") }
 
+        // Cleanly halt all Secret Lab & plugin foreground services and release Telecom Ghost Mode
+        runCatching {
+            if (moe.shizuku.manager.lab.GhostModeEngine.isGhostModeEnabled() && ShizukuShell.isBinderAliveRaw()) {
+                moe.shizuku.manager.lab.GhostModeEngine.setGhostMode(appCtx, false)
+                steps.add("Disengaged Ghost Mode Call Screening")
+            }
+        }.onFailure { warnings.add("Ghost Mode disengage: ${it.message}") }
+
+        runCatching {
+            moe.shizuku.manager.lab.XrayGestureTriggerService.stop(appCtx)
+            moe.shizuku.manager.lab.ShizukuCornerCatService.stop(appCtx)
+            moe.shizuku.manager.plugins.clipboard.ClipboardGuardianService.stop(appCtx)
+            steps.add("Stopped X-Ray triggers, Corner Cat, and Clipboard Guardian")
+        }.onFailure { warnings.add("Plugin/Lab service stop: ${it.message}") }
+
         steps.add(stopDaemonSafely())
 
         DiagnosticsLogStore.record(TAG, "Kill Switch ENGAGED (${steps.size} subsystems halted)")

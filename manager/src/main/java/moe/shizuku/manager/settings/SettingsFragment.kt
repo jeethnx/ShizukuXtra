@@ -1518,6 +1518,9 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
                 leadingView = studioIconWrap
             ) {
                 moe.shizuku.manager.cloner.ShortcutIconStudio.showNativeAppIconStudioDialog(act) {
+                    // Manual custom Icon Studio icon takes priority over Auto-Match
+                    ShizukuSettings.setAutoMatchIconThemeEnabled(false)
+                    autoMatchPref?.isChecked = false
                     refreshAppIconPreferenceSummary()
                 }
             }
@@ -1556,8 +1559,19 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
         val pref = appIconPreference ?: return
         val ctx = context ?: return
         val isStd = moe.shizuku.manager.app.AppExperienceController.isEffectiveStandardMode()
-        val current = if (isStd) AppIconManager.STANDARD_OPTION else AppIconManager.getCurrentOption(ctx)
-        val customBmp = if (isStd) null else moe.shizuku.manager.cloner.ShortcutIconStudio.loadCustomNativeIconBitmap(ctx)
+        val autoMatch = !isStd && ShizukuSettings.isAutoMatchIconThemeEnabled()
+        val current = when {
+            isStd -> AppIconManager.STANDARD_OPTION
+            autoMatch -> AppIconManager.getOptionForAccentPalette(ShizukuSettings.getAccentPalette(), ctx)
+            else -> AppIconManager.getCurrentOption(ctx)
+        }
+        // When Auto-Match Icon with Theme is ON, strictly show the exact theme-matched icon
+        // and never allow a stale Icon Studio bitmap to override it.
+        val customBmp = if (isStd || autoMatch) {
+            null
+        } else {
+            moe.shizuku.manager.cloner.ShortcutIconStudio.loadCustomNativeIconBitmap(ctx)
+        }
         val label = if (customBmp != null) "${current.displayName} · Icon Studio" else current.displayName
         pref.updatePreview(current.previewRes, label, customBmp)
     }
@@ -2204,6 +2218,19 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
         preferenceScreen.sharedPreferences?.registerOnSharedPreferenceChangeListener(this)
         ShizukuStateMachine.addListener(stateListener)
         findPreference<TwoStatePreference>(KEY_SU_BRIDGE_ENABLED)?.isChecked = ShizukuSettings.isSuBridgeEnabled()
+        context?.let { ctx ->
+            if (!moe.shizuku.manager.app.AppExperienceController.isEffectiveStandardMode() &&
+                ShizukuSettings.isAutoMatchIconThemeEnabled()
+            ) {
+                val expected = AppIconManager.getOptionForAccentPalette(ShizukuSettings.getAccentPalette(), ctx)
+                val savedId = ShizukuSettings.getAppIconId()
+                val hasCustom = moe.shizuku.manager.cloner.ShortcutIconStudio.loadCustomNativeIconBitmap(ctx) != null
+                if (savedId != expected.id || hasCustom) {
+                    AppIconManager.syncIconToAccentPalette(ctx.applicationContext, ShizukuSettings.getAccentPalette())
+                }
+            }
+            refreshAppIconPreferenceSummary()
+        }
         applyExperimentalSettingsState()
     }
 

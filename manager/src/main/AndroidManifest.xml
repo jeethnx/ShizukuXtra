@@ -666,9 +666,6 @@
             android:name=".ghostsweeper.GhostSweeperActivity"
             android:label="@string/home_ghost_sweeper_title" />
         <activity
-            android:name=".overlaystudio.OverlayStudioActivity"
-            android:label="@string/home_overlay_studio_title" />
-        <activity
             android:name=".health.HealthMonitorActivity"
             android:label="@string/home_health_title" />
         <activity

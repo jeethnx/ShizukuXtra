@@ -57,7 +57,6 @@ import moe.shizuku.manager.health.HealthCheckWorker
 import moe.shizuku.manager.health.HealthMonitorActivity
 import moe.shizuku.manager.health.HealthMonitorEngine
 import moe.shizuku.manager.lab.ShizukuSecretLabEngine
-import moe.shizuku.manager.overlaystudio.OverlayStudioEngine
 import moe.shizuku.manager.policy.DevicePolicyEngine
 import moe.shizuku.manager.protection.DeviceProtectionEngine
 import moe.shizuku.manager.protection.ThreatIntelRepository
@@ -98,7 +97,6 @@ enum class InteractiveCardKind {
     SERVICE_WATCHDOG_QUICK,
     RADIO_LAB_QUICK,
     GHOST_SWEEPER_QUICK,
-    OVERLAY_STUDIO_QUICK,
     SYSTEM_SCORE_QUICK,
     DEVICE_INFO_QUICK,
     DEBLOATER_QUICK,
@@ -349,7 +347,6 @@ class HomeInteractiveCardViewHolder(
             InteractiveCardKind.SERVICE_WATCHDOG_QUICK -> bindServiceWatchdogQuick()
             InteractiveCardKind.RADIO_LAB_QUICK -> bindRadioLabQuick()
             InteractiveCardKind.GHOST_SWEEPER_QUICK -> bindGhostSweeperQuick()
-            InteractiveCardKind.OVERLAY_STUDIO_QUICK -> bindOverlayStudioQuick()
             InteractiveCardKind.SYSTEM_SCORE_QUICK -> bindSystemScoreQuick()
             InteractiveCardKind.DEVICE_INFO_QUICK -> bindDeviceInfoQuick()
             InteractiveCardKind.DEBLOATER_QUICK -> bindDebloaterQuick()
@@ -2029,43 +2026,6 @@ class HomeInteractiveCardViewHolder(
                     binding.cardSecondaryBtn.isEnabled = true
                     binding.cardSecondaryBtn.text = "Sweep Now"
                     binding.text2.text = msg
-                }
-                Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
-            }
-        }
-    }
-
-    private fun bindOverlayStudioQuick() {
-        val ctx = itemView.context
-        val bound = data ?: return
-        val nightOn = cachedDarkMode ?: ((ctx.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES)
-        binding.cardSwitch.visibility = View.VISIBLE
-        setSwitchCheckedSilently(nightOn) { _, isChecked ->
-            cachedDarkMode = isChecked
-            binding.cardSwitch.isEnabled = false
-            scope.launch {
-                val res = ShizukuShell.exec("cmd uimode night ${if (isChecked) "yes" else "no"}")
-                if (data === bound) binding.cardSwitch.isEnabled = true
-                Toast.makeText(
-                    ctx,
-                    if (res.isSuccess) "System Dark Mode ${if (isChecked) "ON" else "OFF"}" else "Night mode command failed",
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-        }
-
-        binding.cardActionRow.visibility = View.VISIBLE
-        binding.cardSecondaryBtn.visibility = View.VISIBLE
-        (binding.cardSecondaryBtn.layoutParams as? ViewGroup.MarginLayoutParams)?.marginStart = 0
-        binding.cardSecondaryBtn.setText(R.string.home_btn_reset_theme)
-        binding.cardSecondaryBtn.setOnClickListener {
-            binding.cardSecondaryBtn.isEnabled = false
-            binding.cardSecondaryBtn.setText(R.string.home_btn_working)
-            scope.launch {
-                val (_, msg) = OverlayStudioEngine.resetWallpaperTheme()
-                if (data === bound) {
-                    binding.cardSecondaryBtn.isEnabled = true
-                    binding.cardSecondaryBtn.setText(R.string.home_btn_reset_theme)
                 }
                 Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
             }

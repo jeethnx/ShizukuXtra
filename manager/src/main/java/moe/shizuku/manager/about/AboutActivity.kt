@@ -406,12 +406,11 @@ class AboutActivity : AppActivity() {
         val historyCard = findViewById<View>(R.id.about_build_history_card)
         historyCard?.visibility = if (isStandard) View.GONE else View.VISIBLE
 
-        val currentIcon = if (isStandard) AppIconManager.STANDARD_OPTION else AppIconManager.getCurrentOption(this)
-        val shape = AppIconManager.IconPreviewShape.fromId(ShizukuSettings.getIconPreviewShape())
-        val shapedBmp = AppIconManager.renderShapedPreviewBitmap(this, currentIcon.previewRes, shape, 288)
-        if (shapedBmp != null) {
-            appIconView.setImageBitmap(shapedBmp)
+        val activeBmp = AppIconManager.loadActiveDisplayIconBitmap(this, 288)
+        if (activeBmp != null) {
+            appIconView.setImageBitmap(activeBmp)
         } else {
+            val currentIcon = if (isStandard) AppIconManager.STANDARD_OPTION else AppIconManager.getCurrentOption(this)
             appIconView.setImageResource(currentIcon.previewRes)
         }
     }

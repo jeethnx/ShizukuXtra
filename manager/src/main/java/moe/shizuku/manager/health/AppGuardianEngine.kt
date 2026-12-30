@@ -59,11 +59,14 @@ object AppGuardianEngine {
         REPAIR_TERMINAL_TOOLKIT(25, "Repair Terminal PTY Shims and Privileged CLI Bridge"),
         CLEAR_ORPHANED_PROXY(30, "Clear Orphaned Loopback Proxy and Flush Resolver"),
         SYNC_BACKGROUND_SERVICES(35, "Restart Watchdog and Re-Sync Scheduled Workers"),
+        SYNC_PLUGINS_AND_LAB_SERVICES(38, "Heal Ghost Mode, X-Ray Triggers, Plugins and Corner Cat"),
         ESCALATE_PRIVILEGES(40, "Maximize Shell Permissions, Doze and LMK Priority"),
         HARDEN_WADB(45, "Harden Wireless ADB Persistence and Zero-Expiry"),
         REPAIR_FIREWALL(50, "Reconcile and Re-Enforce Native Firewall Rules"),
         RESTORE_PRIVATE_DNS(60, "Restore Encrypted DoT DNS Shield"),
         SYNC_THREAT_FEEDS(70, "Refresh Stale Threat-Intel Feeds"),
+        SYNC_THEME_AND_LAUNCHER_ICON(80, "Reconcile Auto-Match Theme and Launcher Icon Alias"),
+        OPTIMIZE_CONTAINER_AND_TEMP(82, "Clean X-Ray Temp Dumps and Trim Container Caches"),
         BASIC_MAINTENANCE_SWEEP(85, "Clean Caches, Evict Icon Buffers and Reclaim Heap"),
         RESET_STUCK_OVERRIDES(90, "Reset Stuck Display / Debug UI Overrides"),
         RESOLVE_CRASH_RECORDS(100, "Resolve Remediated App Faults and Log Alerts")
@@ -285,6 +288,10 @@ object AppGuardianEngine {
         val threatCheck = checkById[HealthMonitorEngine.ID_THREAT_INTEL]
         val workerCheck = checkById[HealthMonitorEngine.ID_BACKGROUND_WORKERS]
         val memCheck = checkById[HealthMonitorEngine.ID_APP_STABILITY]
+        val pluginsCheck = checkById[HealthMonitorEngine.ID_PLUGINS_AND_ALIASES]
+        val labCheck = checkById[HealthMonitorEngine.ID_GHOST_MODE_AND_LABS]
+        val containerCheck = checkById[HealthMonitorEngine.ID_XTRASPACE_CONTAINER]
+        val iconCheck = checkById[HealthMonitorEngine.ID_THEME_AND_ICON_SYNC]
 
         val unresolvedCrashes = crashes.records.filter { !it.resolved }
         val categories = unresolvedCrashes.map { it.category }.toSet()
@@ -331,6 +338,26 @@ object AppGuardianEngine {
         if (workerCheck?.state != HealthMonitorEngine.HealthState.HEALTHY) {
             optimalGaps.add("Background Watchdog or scheduled workers out of sync")
             actions.add(ActionId.SYNC_BACKGROUND_SERVICES)
+        }
+
+        // 5b. Plugins, Ghost Mode, Screen X-Ray Triggers & Corner Cat
+        if (pluginsCheck != null && pluginsCheck.state != HealthMonitorEngine.HealthState.HEALTHY) {
+            findings.add("Plugins / OS handler drift: ${pluginsCheck.detail}")
+            actions.add(ActionId.SYNC_PLUGINS_AND_LAB_SERVICES)
+        }
+        if (labCheck != null && labCheck.state != HealthMonitorEngine.HealthState.HEALTHY) {
+            findings.add("Secret Lab / Ghost Mode drift: ${labCheck.detail}")
+            actions.add(ActionId.SYNC_PLUGINS_AND_LAB_SERVICES)
+        }
+
+        // 5c. XtraSpace Container & Staging Hygiene + Theme/Icon Auto-Match Sync
+        if (containerCheck != null && containerCheck.state != HealthMonitorEngine.HealthState.HEALTHY) {
+            optimalGaps.add("Container / staging residue: ${containerCheck.detail}")
+            actions.add(ActionId.OPTIMIZE_CONTAINER_AND_TEMP)
+        }
+        if (iconCheck != null && iconCheck.state != HealthMonitorEngine.HealthState.HEALTHY) {
+            optimalGaps.add("Theme/icon sync: ${iconCheck.detail}")
+            actions.add(ActionId.SYNC_THEME_AND_LAUNCHER_ICON)
         }
 
         // 6. Authority & privilege ceiling
@@ -579,6 +606,84 @@ object AppGuardianEngine {
                     )
                 }
 
+                ActionId.SYNC_PLUGINS_AND_LAB_SERVICES -> {
+                    val healed = mutableListOf<String>()
+                    // 1. Re-bind Ghost Mode Telecom Call Screening role if enabled
+                    if (moe.shizuku.manager.lab.GhostModeEngine.isGhostModeEnabled() && ShizukuShell.isAvailable()) {
+                        val (ok, _) = moe.shizuku.manager.lab.GhostModeEngine.setGhostMode(context, true)
+                        if (ok) healed.add("Ghost Mode role")
+                    }
+                    // 2. Re-arm Screen X-Ray hardware triggers if configured
+                    if (moe.shizuku.manager.lab.XrayGestureTriggerService.getEnabledTriggers().isNotEmpty() &&
+                        !moe.shizuku.manager.lab.XrayGestureTriggerService.isRunning
+                    ) {
+                        moe.shizuku.manager.lab.XrayGestureTriggerService.syncService(context)
+                        healed.add("X-Ray triggers")
+                    }
+                    // 3. Re-start Corner Cat overlay if enabled & permitted
+                    if (moe.shizuku.manager.lab.ShizukuCornerCatService.isEnabled() &&
+                        android.provider.Settings.canDrawOverlays(context) &&
+                        !moe.shizuku.manager.lab.ShizukuCornerCatService.isRunning
+                    ) {
+                        moe.shizuku.manager.lab.ShizukuCornerCatService.start(context, peekImmediately = false)
+                        healed.add("Corner Cat")
+                    }
+                    // 4. Re-start Clipboard Guardian if enabled & installed
+                    if (moe.shizuku.manager.plugins.clipboard.ClipboardGuardianEngine.isPluginInstalled() &&
+                        moe.shizuku.manager.plugins.clipboard.ClipboardGuardianEngine.isGuardianEnabled() &&
+                        !moe.shizuku.manager.plugins.clipboard.ClipboardGuardianService.isRunning
+                    ) {
+                        moe.shizuku.manager.plugins.clipboard.ClipboardGuardianService.start(context)
+                        healed.add("Clipboard Guardian")
+                    }
+                    // 5. Disable orphaned OS handler aliases if their plugin was uninstalled
+                    if (!moe.shizuku.manager.apk.ShizukuPackageInstaller.isPluginInstalled(context) &&
+                        moe.shizuku.manager.apk.ShizukuPackageInstaller.isDefaultAndroidInstallerEnabled(context)
+                    ) {
+                        moe.shizuku.manager.apk.ShizukuPackageInstaller.setDefaultAndroidInstaller(context, false)
+                        healed.add("Installer alias")
+                    }
+                    if (!moe.shizuku.manager.plugins.linkinterceptor.LinkInterceptorEngine.isPluginInstalled(context) &&
+                        moe.shizuku.manager.plugins.linkinterceptor.LinkInterceptorEngine.isInterceptorEnabled(context)
+                    ) {
+                        moe.shizuku.manager.plugins.linkinterceptor.LinkInterceptorEngine.setInterceptorEnabled(context, false)
+                        healed.add("Link Interceptor alias")
+                    }
+                    ActionOutcome(
+                        action,
+                        true,
+                        if (healed.isEmpty()) "Verified Ghost Mode, X-Ray Triggers, Plugins and Corner Cat"
+                        else "Healed: ${healed.joinToString(", ")}"
+                    )
+                }
+
+                ActionId.SYNC_THEME_AND_LAUNCHER_ICON -> {
+                    if (!moe.shizuku.manager.app.AppExperienceController.isEffectiveStandardMode() &&
+                        ShizukuSettings.isAutoMatchIconThemeEnabled()
+                    ) {
+                        moe.shizuku.manager.settings.AppIconManager.syncIconToAccentPalette(
+                            context.applicationContext,
+                            ShizukuSettings.getAccentPalette()
+                        )
+                    }
+                    moe.shizuku.manager.settings.AppIconManager.applyPendingIconIfNeeded(context.applicationContext)
+                    ActionOutcome(action, true, "Synchronized launcher icon alias and Auto-Match theme preview")
+                }
+
+                ActionId.OPTIMIZE_CONTAINER_AND_TEMP -> {
+                    val trimmed = moe.shizuku.manager.cloner.container.XtraContainerManager.trimAllContainerCaches(context)
+                    val staged = cleanDirectory(File(context.cacheDir, "shizuku_installer_stage"))
+                    if (ShizukuShell.isAvailable()) {
+                        ShizukuShell.exec("rm -f /data/local/tmp/shz_xray_*.xml 2>/dev/null", timeoutMs = 4_000L)
+                    }
+                    val mb = (trimmed + staged) / (1024.0 * 1024.0)
+                    ActionOutcome(
+                        action,
+                        true,
+                        String.format(Locale.US, "Cleaned X-Ray temp dumps and reclaimed %.1f MB container/staging cache", mb)
+                    )
+                }
+
                 ActionId.ESCALATE_PRIVILEGES -> {
                     if (!ShizukuShell.isAvailable()) {
                         ActionOutcome(action, false, "Skipped — Shizuku offline")
@@ -644,7 +749,7 @@ object AppGuardianEngine {
                     AppIconCache.clear()
                     if (ShizukuShell.isAvailable()) {
                         ShizukuShell.exec(
-                            "rm -rf '${ShellToolkitEngine.TMP_DIR}'/* 2>/dev/null; " +
+                            "rm -rf '${ShellToolkitEngine.TMP_DIR}'/* /data/local/tmp/shz_xray_*.xml 2>/dev/null; " +
                                 "pm trim-caches 4G 2>/dev/null; " +
                                 "am send-trim-memory --user 0 RUNNING_LOW 2>/dev/null",
                             timeoutMs = 10_000L

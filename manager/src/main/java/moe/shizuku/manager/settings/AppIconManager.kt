@@ -128,9 +128,36 @@ object AppIconManager {
     fun getOptionById(id: String?): IconOption =
         OPTIONS.firstOrNull { it.id == id } ?: OPTIONS.first()
 
-    fun getOptionForAccentPalette(palette: String?): IconOption {
+    fun getOptionForAccentPalette(palette: String?, context: Context? = null): IconOption {
+        if (palette == "system" && context != null) {
+            val dynamicColor = runCatching {
+                moe.shizuku.manager.app.ThemeHelper.getBootEmblemColors(context).getOrElse(0) { 0 }
+            }.getOrDefault(0)
+            if (dynamicColor != 0) {
+                return getNearestOptionForColor(dynamicColor)
+            }
+        }
         val key = if (palette.isNullOrBlank() || palette == "default" || palette == "system") "shizuku" else palette
         return OPTIONS.firstOrNull { it.accentPaletteKey == key } ?: OPTIONS.first()
+    }
+
+    /**
+     * Finds the built-in launcher icon whose accent color is perceptually closest
+     * to the given ARGB color (used to match Android/One UI dynamic system palettes).
+     */
+    private fun getNearestOptionForColor(color: Int): IconOption {
+        val tr = Color.red(color)
+        val tg = Color.green(color)
+        val tb = Color.blue(color)
+        val candidates = OPTIONS.filter { it.id != STANDARD_OPTION.id }
+        return candidates.minByOrNull { opt ->
+            val c = runCatching { Color.parseColor(opt.accentHex) }.getOrDefault(0xFF4253B4.toInt())
+            val dr = Color.red(c) - tr
+            val dg = Color.green(c) - tg
+            val db = Color.blue(c) - tb
+            // Weighted Euclidean RGB distance (approximates human perceptual color matching)
+            2 * dr * dr + 4 * dg * dg + 3 * db * db
+        } ?: OPTIONS.first()
     }
 
     /**
@@ -147,7 +174,7 @@ object AppIconManager {
             STANDARD_OPTION
         } else {
             val targetId = if (ShizukuSettings.isAutoMatchIconThemeEnabled()) {
-                getOptionForAccentPalette(ShizukuSettings.getAccentPalette()).id
+                getOptionForAccentPalette(ShizukuSettings.getAccentPalette(), context).id
             } else {
                 ShizukuSettings.getLastXtraIconId()
             }
@@ -159,16 +186,24 @@ object AppIconManager {
 
     /**
      * Switches the launcher icon to match the given app accent palette if Auto-match is enabled.
+     * Clears any stale custom Icon Studio bitmap so both the Settings preview and launcher icon
+     * strictly reflect the active theme color.
      */
     fun syncIconToAccentPalette(context: Context, palette: String?): IconOption? {
         if (!ShizukuSettings.isAutoMatchIconThemeEnabled()) return null
         if (ShizukuSettings.isStandardMode()) return STANDARD_OPTION
-        val target = getOptionForAccentPalette(palette)
+        runCatching {
+            moe.shizuku.manager.cloner.ShortcutIconStudio.clearCustomNativeIcon(context)
+        }
+        val target = getOptionForAccentPalette(palette, context)
         applyIcon(context, target)
         return target
     }
 
     fun getCurrentOption(context: Context): IconOption {
+        if (!ShizukuSettings.isStandardMode() && ShizukuSettings.isAutoMatchIconThemeEnabled()) {
+            return getOptionForAccentPalette(ShizukuSettings.getAccentPalette(), context)
+        }
         val savedId = ShizukuSettings.getAppIconId()
         if (ShizukuSettings.isPendingIconApply()) {
             return getOptionById(savedId)
@@ -209,10 +244,15 @@ object AppIconManager {
         if (!ShizukuSettings.isPendingIconApply()) return false
         val targetId = if (ShizukuSettings.isStandardMode()) {
             STANDARD_OPTION.id
+        } else if (ShizukuSettings.isAutoMatchIconThemeEnabled()) {
+            getOptionForAccentPalette(ShizukuSettings.getAccentPalette(), context).id
         } else {
             ShizukuSettings.getAppIconId()
         }
         val option = getOptionById(targetId)
+        if (ShizukuSettings.getAppIconId() != option.id) {
+            ShizukuSettings.setAppIconId(option.id)
+        }
         val ok = runCatching {
             val pm = context.packageManager
             val pkg = context.packageName
@@ -242,6 +282,32 @@ object AppIconManager {
             ShizukuSettings.setPendingIconApply(false)
         }
         return ok
+    }
+
+    /**
+     * Resolves the exact active display icon bitmap matching Settings, 3-dots About dialog,
+     * AboutActivity, and Recents: respects Standard mode, Auto-Match Theme Color, Icon Studio
+     * custom bitmaps, and the chosen IconPreviewShape.
+     */
+    fun loadActiveDisplayIconBitmap(context: Context, sizePx: Int = 256): Bitmap? {
+        val isStd = moe.shizuku.manager.app.AppExperienceController.isEffectiveStandardMode()
+        val shape = IconPreviewShape.fromId(ShizukuSettings.getIconPreviewShape())
+        if (isStd) {
+            return renderShapedPreviewBitmap(context, STANDARD_OPTION.previewRes, shape, sizePx)
+        }
+        val autoMatch = ShizukuSettings.isAutoMatchIconThemeEnabled()
+        if (!autoMatch) {
+            val custom = runCatching {
+                moe.shizuku.manager.cloner.ShortcutIconStudio.loadCustomNativeIconBitmap(context)
+            }.getOrNull()
+            if (custom != null) return custom
+        }
+        val opt = if (autoMatch) {
+            getOptionForAccentPalette(ShizukuSettings.getAccentPalette(), context)
+        } else {
+            getCurrentOption(context)
+        }
+        return renderShapedPreviewBitmap(context, opt.previewRes, shape, sizePx)
     }
 
     /**
@@ -504,7 +570,7 @@ object AppIconManager {
         var activeCategory = Category.ALL
         var activeShape = IconPreviewShape.fromId(ShizukuSettings.getIconPreviewShape())
         var autoMatch = ShizukuSettings.isAutoMatchIconThemeEnabled()
-        val matchedThemeOption = getOptionForAccentPalette(ShizukuSettings.getAccentPalette())
+        val matchedThemeOption = getOptionForAccentPalette(ShizukuSettings.getAccentPalette(), activity)
 
         val primaryColor = MaterialColors.getColor(
             activity,

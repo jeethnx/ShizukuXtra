@@ -899,14 +899,11 @@
     <string name="home_radio_lab_desc" translatable="false">Deep RF spectrum extractor: Wi-Fi 6E/7 + hidden SSIDs, Cellular towers and frequencies, Bluetooth/BLE peers, NFC, UWB, GNSS satellites and hardware capabilities</string>
     <string name="home_ghost_sweeper_title" translatable="false">Ghost Sweeper</string>
     <string name="home_ghost_sweeper_desc" translatable="false">Detect uninstalled kept-data ghost packages, orphaned Android/data and OBB directories, and hibernated leftovers</string>
-    <string name="home_overlay_studio_title" translatable="false">Overlay Studio</string>
-    <string name="home_overlay_studio_desc" translatable="false">Inject custom Material You hex color seeds live and manage system RRO theme overlays without root</string>
 
     <!-- Home Inline Buttons for New Modules -->
     <string name="home_btn_check_mitm" translatable="false">Check MITM</string>
     <string name="home_btn_audit_hooks" translatable="false">Audit Hooks</string>
     <string name="home_btn_sweep_scan" translatable="false">Scan Ghosts</string>
-    <string name="home_btn_reset_theme" translatable="false">Reset Theme</string>
     <string name="home_system_score_title" translatable="false">System Score</string>
     <string name="home_system_score_desc" translatable="false">One-tap 7-domain security and posture score with sanitized Markdown/JSON report export</string>
     <string name="home_btn_scan_score" translatable="false">Scan Score</string>
