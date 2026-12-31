@@ -41,6 +41,7 @@ class ShizukuSecretLabActivity : AppBarActivity() {
 
     private lateinit var cloakStatus: TextView
     private lateinit var xrayStatus: TextView
+    private lateinit var btnXrayA11y: MaterialButton
     private lateinit var btnXrayScope: MaterialButton
     private lateinit var jobsStatus: TextView
     private lateinit var swCornerCat: MaterialSwitch
@@ -68,6 +69,7 @@ class ShizukuSecretLabActivity : AppBarActivity() {
 
         cloakStatus = findViewById(R.id.lab_cloak_status)
         xrayStatus = findViewById(R.id.lab_xray_status)
+        btnXrayA11y = findViewById(R.id.btn_lab_xray_a11y)
         btnXrayScope = findViewById(R.id.btn_lab_xray_scope)
         jobsStatus = findViewById(R.id.lab_jobs_status)
         swCornerCat = findViewById(R.id.sw_lab_corner_cat)
@@ -311,48 +313,63 @@ class ShizukuSecretLabActivity : AppBarActivity() {
         findViewById<MaterialButton>(R.id.btn_lab_xray_triggers).setOnClickListener {
             showXrayTriggerPickerDialog()
         }
+        btnXrayA11y.setOnClickListener {
+            if (XrayAccessibilityService.isEnabled(applicationContext)) {
+                XrayAccessibilityService.openAccessibilitySettings(this)
+                return@setOnClickListener
+            }
+            if (ShizukuShell.isAvailable()) {
+                lifecycleScope.launch {
+                    val (ok, msg) = XrayAccessibilityService.enableViaShizuku(applicationContext)
+                    Toast.makeText(this@ShizukuSecretLabActivity, msg, Toast.LENGTH_LONG).show()
+                    if (!ok) XrayAccessibilityService.openAccessibilitySettings(this@ShizukuSecretLabActivity)
+                    refreshXrayTriggerSummary()
+                }
+            } else {
+                Toast.makeText(this, "Enable \"Shizuku Screen X-Ray\" in Accessibility Settings", Toast.LENGTH_LONG).show()
+                XrayAccessibilityService.openAccessibilitySettings(this)
+            }
+        }
         btnXrayScope.setOnClickListener {
-            val next = !XrayGestureTriggerService.isFullPageMode()
-            XrayGestureTriggerService.setFullPageMode(next)
+            val next = XrayGestureTriggerService.getCaptureMode().next()
+            XrayGestureTriggerService.setCaptureMode(next)
             refreshXrayTriggerSummary()
             Toast.makeText(
                 this,
-                if (next) "X-Ray set to Full-Page Auto-Scroll & Stitch"
-                else "X-Ray set to Instant Visible Screen Only",
+                "X-Ray Mode: ${next.label}",
                 Toast.LENGTH_SHORT
             ).show()
         }
         findViewById<MaterialButton>(R.id.btn_lab_xray_text).setOnClickListener {
-            if (!requireShizuku()) return@setOnClickListener
-            val fullPage = XrayGestureTriggerService.isFullPageMode()
+            if (!XrayAccessibilityService.isEnabled(applicationContext) && !requireShizuku()) return@setOnClickListener
+            val mode = XrayGestureTriggerService.getCaptureMode()
             Toast.makeText(
                 this,
-                if (fullPage) "Switch to target app — scanning full page in 4s…"
-                else "Switch to target app — ripping screen text in 4s…",
+                "Switch to target app — ${mode.shortLabel} capture in 4s…",
                 Toast.LENGTH_LONG
             ).show()
             lifecycleScope.launch {
-                val xray = ShizukuSecretLabEngine.captureScreenXray(delaySeconds = 4, fullPage = fullPage)
+                val xray = ShizukuSecretLabEngine.captureScreenXrayWithMode(delaySeconds = 4, mode = mode)
                 if (isFinishing || isDestroyed) return@launch
                 if (xray.extractedTexts.isEmpty()) {
                     Toast.makeText(this@ShizukuSecretLabActivity, xray.rawTreeSummary, Toast.LENGTH_LONG).show()
                 } else {
                     startActivity(
                         Intent(this@ShizukuSecretLabActivity, XrayResultOverlayActivity::class.java).apply {
-                            putExtra(XrayResultOverlayActivity.EXTRA_TRIGGER_LABEL, "4s Timer")
+                            putExtra(XrayResultOverlayActivity.EXTRA_TRIGGER_LABEL, "4s Timer · ${mode.shortLabel}")
                         }
                     )
                 }
             }
         }
         findViewById<MaterialButton>(R.id.btn_lab_xray_tree).setOnClickListener {
-            if (!requireShizuku()) return@setOnClickListener
-            val fullPage = XrayGestureTriggerService.isFullPageMode()
+            if (!XrayAccessibilityService.isEnabled(applicationContext) && !requireShizuku()) return@setOnClickListener
+            val mode = XrayGestureTriggerService.getCaptureMode()
             Toast.makeText(this, "Switch to target app — capturing UI Tree X-Ray in 4s…", Toast.LENGTH_LONG).show()
             lifecycleScope.launch {
-                val xray = ShizukuSecretLabEngine.captureScreenXray(delaySeconds = 4, fullPage = fullPage)
+                val xray = ShizukuSecretLabEngine.captureScreenXrayWithMode(delaySeconds = 4, mode = mode)
                 if (!isFinishing && !isDestroyed) {
-                    showReportDialog("Full-Page UI Tree X-Ray", xray.rawTreeSummary)
+                    showReportDialog("Screen X-Ray (${mode.label})", xray.rawTreeSummary)
                 }
             }
         }
@@ -472,15 +489,25 @@ class ShizukuSecretLabActivity : AppBarActivity() {
 
     private fun refreshXrayTriggerSummary() {
         val triggers = XrayGestureTriggerService.getEnabledTriggers()
-        val fullPage = XrayGestureTriggerService.isFullPageMode()
-        btnXrayScope.text = if (fullPage) "Scope: Full Page" else "Scope: Visible Only"
-        metricXrayVal.text = if (triggers.isEmpty()) "MANUAL" else "${triggers.size} ARMED"
-
-        val scopeLabel = if (fullPage) "Full-Page Auto-Scroll & Stitch" else "Visible Screen Instant"
-        xrayStatus.text = if (triggers.isEmpty()) {
-            "Mode: $scopeLabel · No hardware triggers armed yet. Tap Set Triggers for Back Tap, Triple Tap, or Volume/Power combos."
+        val mode = XrayGestureTriggerService.getCaptureMode()
+        val a11yOn = XrayAccessibilityService.isEnabled(applicationContext)
+        btnXrayA11y.text = if (a11yOn) "Fast A11y ✓" else "Fast A11y"
+        btnXrayScope.text = "Scope: ${mode.shortLabel}"
+        metricXrayVal.text = if (triggers.isEmpty()) {
+            if (a11yOn) "FAST" else mode.shortLabel
         } else {
-            "Mode: $scopeLabel · Armed (${triggers.size}): ${triggers.joinToString(" · ") { it.label }}"
+            "${triggers.size} ARMED"
+        }
+
+        val engineNote = if (a11yOn) {
+            "Engine: Fast A11y (~15ms/page + auto-return) · Web Fast-Fetch ON"
+        } else {
+            "Engine: Shizuku fallback · Web Fast-Fetch ON (tap Fast A11y for 50× speed)"
+        }
+        xrayStatus.text = if (triggers.isEmpty()) {
+            "Mode: ${mode.label}\n$engineNote"
+        } else {
+            "Mode: ${mode.label}\n$engineNote\nArmed (${triggers.size}): ${triggers.joinToString(" · ") { it.label }}"
         }
     }
 

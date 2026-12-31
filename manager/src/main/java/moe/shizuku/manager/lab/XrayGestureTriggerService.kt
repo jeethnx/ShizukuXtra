@@ -69,6 +69,7 @@ class XrayGestureTriggerService : Service(), SensorEventListener {
     companion object {
         private const val PREF_ENABLED_TRIGGERS = "secret_lab_xray_triggers"
         private const val PREF_FULL_PAGE_MODE = "secret_lab_xray_full_page"
+        private const val PREF_CAPTURE_MODE = "secret_lab_xray_capture_mode"
         private const val CHANNEL_ID = "shizuku_xray_trigger_channel"
         private const val NOTIF_ID = 49212
         const val ACTION_SYNC = "moe.shizuku.manager.lab.XRAY_TRIGGER_SYNC"
@@ -94,6 +95,23 @@ class XrayGestureTriggerService : Service(), SensorEventListener {
             } else {
                 syncService(context)
             }
+        }
+
+        fun getCaptureMode(): ShizukuSecretLabEngine.XrayCaptureMode {
+            val saved = ShizukuSettings.getPreferences()?.getString(PREF_CAPTURE_MODE, null)
+            if (saved != null) {
+                return runCatching { ShizukuSecretLabEngine.XrayCaptureMode.valueOf(saved) }
+                    .getOrDefault(ShizukuSecretLabEngine.XrayCaptureMode.AUTO_SCROLL)
+            }
+            return if (isFullPageMode()) ShizukuSecretLabEngine.XrayCaptureMode.AUTO_SCROLL
+            else ShizukuSecretLabEngine.XrayCaptureMode.VISIBLE_ONLY
+        }
+
+        fun setCaptureMode(mode: ShizukuSecretLabEngine.XrayCaptureMode) {
+            ShizukuSettings.getPreferences()?.edit()
+                ?.putString(PREF_CAPTURE_MODE, mode.name)
+                ?.putBoolean(PREF_FULL_PAGE_MODE, mode != ShizukuSecretLabEngine.XrayCaptureMode.VISIBLE_ONLY)
+                ?.apply()
         }
 
         fun isFullPageMode(): Boolean =
@@ -505,11 +523,11 @@ class XrayGestureTriggerService : Service(), SensorEventListener {
         lastTriggerAtMs = now
 
         vibrateConfirm()
-        val fullPage = isFullPageMode()
+        val mode = getCaptureMode()
         mainHandler.post {
             Toast.makeText(
                 applicationContext,
-                if (fullPage) "X-Ray (${trigger.label}) · Scanning full page…" else "X-Ray (${trigger.label}) · Capturing screen…",
+                "X-Ray (${trigger.label}) · ${mode.shortLabel} capture…",
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -518,10 +536,10 @@ class XrayGestureTriggerService : Service(), SensorEventListener {
             try {
                 // Brief 180ms settle so volume/power button HUD settles cleanly
                 kotlinx.coroutines.delay(180L)
-                val result = ShizukuSecretLabEngine.captureScreenXray(
+                val result = ShizukuSecretLabEngine.captureScreenXrayWithMode(
                     delaySeconds = 0,
-                    fullPage = fullPage,
-                    maxScrollPages = 7
+                    mode = mode,
+                    maxScrollPages = 16
                 )
                 mainHandler.post {
                     if (result.extractedTexts.isEmpty()) {

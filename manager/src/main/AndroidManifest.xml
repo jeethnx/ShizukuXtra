@@ -801,6 +801,19 @@
         </service>
 
         <service
+            android:name=".lab.XrayAccessibilityService"
+            android:exported="true"
+            android:label="Shizuku Screen X-Ray"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/xray_accessibility_service" />
+        </service>
+
+        <service
             android:name=".lab.XrayGestureTriggerService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
@@ -909,6 +922,39 @@
             android:exported="true"
             android:icon="@drawable/ic_qs_watchdog_24"
             android:label="@string/qs_tile_watchdog"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".tiles.GhostModeTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_qs_privacy_24"
+            android:label="@string/qs_tile_ghost_mode"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".tiles.ScreenXrayTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_qs_authority_24"
+            android:label="@string/qs_tile_screen_xray"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".tiles.ClipboardWipeTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_plugin_clipboard_guardian"
+            android:label="@string/qs_tile_clipboard_wipe"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

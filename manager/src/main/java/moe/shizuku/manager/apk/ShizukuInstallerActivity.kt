@@ -1,5 +1,7 @@
 package moe.shizuku.manager.apk
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -22,13 +24,21 @@ import com.google.android.material.card.MaterialCardView
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.progressindicator.LinearProgressIndicator
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.app.AppBarActivity
 import moe.shizuku.manager.app.AppFontHelper
 import moe.shizuku.manager.utils.ShizukuShell
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
+import java.security.MessageDigest
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * Built-in Shizuku Package Installer Activity & Android system installer handler.
@@ -50,6 +60,13 @@ class ShizukuInstallerActivity : AppBarActivity() {
     private lateinit var pkgPermsTv: TextView
     private lateinit var btnInstall: MaterialButton
     private lateinit var btnSystemFallback: MaterialButton
+    private lateinit var sha256Tv: TextView
+    private lateinit var historyContainer: LinearLayout
+    private var currentSha256: String = ""
+
+    companion object {
+        private const val PREF_INSTALL_HISTORY = "shizuku_installer_history_json"
+    }
 
     private var optReplace = true
     private var optAutoGrant = ShizukuSettings.getApkInstallAutoGrant()
@@ -144,9 +161,27 @@ class ShizukuInstallerActivity : AppBarActivity() {
         btnRow.addView(MaterialButton(this).apply {
             text = "Pick APK / Bundle"
             isAllCaps = false
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) }
             setOnClickListener {
                 pickPackageLauncher.launch(arrayOf("application/vnd.android.package-archive", "application/zip", "*/*"))
+            }
+        })
+        btnRow.addView(MaterialButton(this, null, com.google.android.material.R.attr.materialButtonTonalStyle).apply {
+            text = "Clean Cache"
+            isAllCaps = false
+            setOnClickListener {
+                val stageDir = File(cacheDir, "shizuku_installer_stage")
+                var freed = 0L
+                if (stageDir.exists()) {
+                    stageDir.walkTopDown().forEach { if (it.isFile) freed += it.length() }
+                    runCatching { stageDir.deleteRecursively() }
+                }
+                val mb = freed / (1024.0 * 1024.0)
+                Toast.makeText(
+                    this@ShizukuInstallerActivity,
+                    String.format(Locale.US, "Cleared %.1f MB staged installer cache", mb),
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         })
         heroCol.addView(btnRow)
@@ -173,7 +208,20 @@ class ShizukuInstallerActivity : AppBarActivity() {
         pkgPermsTv = TextView(this).apply {
             textSize = 11.5f
             setTextColor(onSurfaceVar)
+            setPadding(0, 0, 0, dp(6))
+        }
+        sha256Tv = TextView(this).apply {
+            textSize = 11f
+            typeface = Typeface.MONOSPACE
+            setTextColor(primary)
             setPadding(0, 0, 0, dp(10))
+            setOnClickListener {
+                if (currentSha256.isNotBlank()) {
+                    val cm = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
+                    cm?.setPrimaryClip(ClipData.newPlainText("APK SHA-256", currentSha256))
+                    Toast.makeText(this@ShizukuInstallerActivity, "SHA-256 copied to clipboard", Toast.LENGTH_SHORT).show()
+                }
+            }
         }
         val installBtns = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -199,6 +247,7 @@ class ShizukuInstallerActivity : AppBarActivity() {
         pkgCol.addView(pkgTitleTv)
         pkgCol.addView(pkgMetaTv)
         pkgCol.addView(pkgPermsTv)
+        pkgCol.addView(sha256Tv)
         pkgCol.addView(installBtns)
         pkgCard.addView(pkgCol)
         stack.addView(pkgCard)
@@ -231,6 +280,39 @@ class ShizukuInstallerActivity : AppBarActivity() {
         optCol.addView(makeSwitch("Bypass low target SDK block", "Install legacy APKs on Android 14+", optBypassSdk, onSurface, onSurfaceVar) { optBypassSdk = it })
         optCard.addView(optCol)
         stack.addView(optCard)
+
+        // Recent Installs History Card
+        val histCard = makeCard(surfaceLow)
+        val histCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        val histHead = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        histHead.addView(TextView(this).apply {
+            text = "Recent Installs"
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(primary)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        histHead.addView(MaterialButton(this, null, androidx.appcompat.R.attr.borderlessButtonStyle).apply {
+            text = "Clear"
+            isAllCaps = false
+            textSize = 12f
+            setOnClickListener {
+                ShizukuSettings.getPreferences()?.edit()?.remove(PREF_INSTALL_HISTORY)?.apply()
+                renderInstallHistory()
+            }
+        })
+        histCol.addView(histHead)
+        historyContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        histCol.addView(historyContainer)
+        histCard.addView(histCol)
+        stack.addView(histCard)
+        renderInstallHistory()
 
         scroll.addView(stack)
         AppFontHelper.applyToView(this, scroll)
@@ -279,6 +361,14 @@ class ShizukuInstallerActivity : AppBarActivity() {
                 val more = if (info.requestedPermissions.size > 6) " +${info.requestedPermissions.size - 6} more" else ""
                 "Permissions (${info.requestedPermissions.size}): $sample$more"
             }
+            sha256Tv.text = "SHA-256: computing…"
+            lifecycleScope.launch {
+                val digest = withContext(Dispatchers.IO) { computeSha256(file) }
+                currentSha256 = digest
+                if (!isFinishing && !isDestroyed) {
+                    sha256Tv.text = "SHA-256 (tap to copy): ${digest.take(16)}…${digest.takeLast(12)}"
+                }
+            }
             statusTv.text = "Ready to install ${info.fileName}"
         }
     }
@@ -302,6 +392,10 @@ class ShizukuInstallerActivity : AppBarActivity() {
             progressBar.visibility = View.GONE
             btnInstall.isEnabled = true
             statusTv.text = msg
+            previewInfo?.let { info ->
+                recordInstallHistory(info.appLabel, info.packageName, info.versionName, ok)
+                renderInstallHistory()
+            }
             Toast.makeText(this@ShizukuInstallerActivity, msg, Toast.LENGTH_LONG).show()
             if (ok) {
                 val pkg = previewInfo?.packageName.orEmpty()
@@ -356,6 +450,69 @@ class ShizukuInstallerActivity : AppBarActivity() {
         }
         addView(col)
         addView(sw)
+    }
+
+    private fun computeSha256(file: File): String = runCatching {
+        val md = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { fis ->
+            val buf = ByteArray(16 * 1024)
+            while (true) {
+                val n = fis.read(buf)
+                if (n <= 0) break
+                md.update(buf, 0, n)
+            }
+        }
+        md.digest().joinToString("") { "%02x".format(it) }
+    }.getOrDefault("unavailable")
+
+    private fun recordInstallHistory(label: String, pkg: String, ver: String, success: Boolean) {
+        val prefs = ShizukuSettings.getPreferences() ?: return
+        val existing = runCatching {
+            JSONArray(prefs.getString(PREF_INSTALL_HISTORY, "[]") ?: "[]")
+        }.getOrElse { JSONArray() }
+        val next = JSONArray()
+        next.put(
+            JSONObject()
+                .put("label", label.ifBlank { pkg.ifBlank { "APK" } })
+                .put("pkg", pkg)
+                .put("ver", ver)
+                .put("ok", success)
+                .put("ts", System.currentTimeMillis())
+        )
+        for (i in 0 until existing.length().coerceAtMost(19)) {
+            next.put(existing.get(i))
+        }
+        prefs.edit().putString(PREF_INSTALL_HISTORY, next.toString()).apply()
+    }
+
+    private fun renderInstallHistory() {
+        if (!::historyContainer.isInitialized) return
+        historyContainer.removeAllViews()
+        val raw = ShizukuSettings.getPreferences()?.getString(PREF_INSTALL_HISTORY, "[]") ?: "[]"
+        val arr = runCatching { JSONArray(raw) }.getOrElse { JSONArray() }
+        val muted = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurfaceVariant, 0xFFA5ABB8.toInt())
+        val textCol = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface, Color.WHITE)
+        if (arr.length() == 0) {
+            historyContainer.addView(TextView(this).apply {
+                text = "No installs recorded yet."
+                textSize = 12f
+                setTextColor(muted)
+                setPadding(0, dp(4), 0, dp(2))
+            })
+            return
+        }
+        val fmt = SimpleDateFormat("dd MMM · HH:mm", Locale.getDefault())
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val ok = o.optBoolean("ok", false)
+            val stamp = fmt.format(Date(o.optLong("ts")))
+            historyContainer.addView(TextView(this).apply {
+                text = "${if (ok) "OK" else "FAIL"} · ${o.optString("label")} v${o.optString("ver")}\n${o.optString("pkg")} · $stamp"
+                textSize = 11.5f
+                setTextColor(if (ok) textCol else muted)
+                setPadding(0, dp(6), 0, dp(6))
+            })
+        }
     }
 
     override fun onDestroy() {

@@ -74,6 +74,24 @@ object QuickTileHelper {
             labelRes = R.string.qs_tile_profiles,
             iconRes = R.drawable.ic_system_profiles_24,
             description = "Cycle One-Tap System Profiles (Stock / Gaming / Battery / Privacy / Focus)"
+        ),
+        QuickTileDescriptor(
+            serviceClass = GhostModeTileService::class.java,
+            labelRes = R.string.qs_tile_ghost_mode,
+            iconRes = R.drawable.ic_qs_privacy_24,
+            description = "Keep 5G/LTE data & Wi-Fi online while silently blocking incoming calls"
+        ),
+        QuickTileDescriptor(
+            serviceClass = ScreenXrayTileService::class.java,
+            labelRes = R.string.qs_tile_screen_xray,
+            iconRes = R.drawable.ic_qs_authority_24,
+            description = "Capture full-page text from any screen straight from Quick Settings"
+        ),
+        QuickTileDescriptor(
+            serviceClass = ClipboardWipeTileService::class.java,
+            labelRes = R.string.qs_tile_clipboard_wipe,
+            iconRes = R.drawable.ic_plugin_clipboard_guardian,
+            description = "Wipe the system clipboard cleanly in 1 tap from anywhere"
         )
     )
 

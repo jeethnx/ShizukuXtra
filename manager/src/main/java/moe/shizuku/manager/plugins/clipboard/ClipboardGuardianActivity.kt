@@ -428,6 +428,24 @@ class ClipboardGuardianActivity : AppBarActivity() {
         header.addView(titleCol)
 
         header.addView(MaterialButton(this, null, androidx.appcompat.R.attr.borderlessButtonStyle).apply {
+            text = "Export"
+            isAllCaps = false
+            textSize = 12f
+            setOnClickListener {
+                val entries = ClipboardGuardianEngine.getHistoryEntries()
+                if (entries.isEmpty()) {
+                    Toast.makeText(this@ClipboardGuardianActivity, "Nothing to export yet", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
+                val dump = entries.joinToString("\n\n") { e ->
+                    "[${fmt.format(Date(e.timestampMs))}] (${e.category.label})\n${e.text}"
+                }
+                ClipboardGuardianEngine.copyToClipboard(this@ClipboardGuardianActivity, dump, markSensitive = false)
+                Toast.makeText(this@ClipboardGuardianActivity, "Exported ${entries.size} entry(s) to clipboard", Toast.LENGTH_SHORT).show()
+            }
+        })
+        header.addView(MaterialButton(this, null, androidx.appcompat.R.attr.borderlessButtonStyle).apply {
             text = "Clear"
             isAllCaps = false
             textSize = 12f

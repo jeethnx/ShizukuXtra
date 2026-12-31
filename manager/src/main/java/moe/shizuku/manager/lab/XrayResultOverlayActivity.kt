@@ -75,7 +75,8 @@ class XrayResultOverlayActivity : AppBarActivity() {
         supportActionBar?.title = "Full-Page Screen X-Ray"
         supportActionBar?.subtitle = buildString {
             append("${allItems.size} items · ${res.pagesScanned} page${if (res.pagesScanned == 1) "" else "s"}")
-            if (triggerLabel.isNotBlank()) append(" · via $triggerLabel")
+            if (res.captureEngine.isNotBlank()) append(" · ${res.captureEngine}")
+            else if (triggerLabel.isNotBlank()) append(" · via $triggerLabel")
         }
 
         primaryColor = MaterialColors.getColor(this, androidx.appcompat.R.attr.colorPrimary, 0xFF6B7AE8.toInt())
@@ -116,14 +117,20 @@ class XrayResultOverlayActivity : AppBarActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(14), dp(14), dp(14))
         }
-        if (res.foregroundPackage.isNotBlank()) {
-            hCol.addView(TextView(this).apply {
-                text = "Captured from ${res.foregroundPackage} · Tap item to copy · Hold to copy & return"
-                textSize = 11.5f
-                setTextColor(onSurfaceVar)
-                setPadding(0, 0, 0, dp(10))
-            })
+        val sourceLine = buildString {
+            when {
+                res.sourceUrl.isNotBlank() -> append("Fetched ${res.sourceUrl}")
+                res.foregroundPackage.isNotBlank() -> append("Captured from ${res.foregroundPackage}")
+            }
+            if (isNotEmpty()) append(" · ")
+            append("Tap item to copy · Hold to copy & return")
         }
+        hCol.addView(TextView(this).apply {
+            text = sourceLine
+            textSize = 11.5f
+            setTextColor(onSurfaceVar)
+            setPadding(0, 0, 0, dp(10))
+        })
 
         val searchBox = EditText(this).apply {
             hint = "Filter captured page text…"

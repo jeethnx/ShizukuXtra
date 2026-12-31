@@ -38,7 +38,9 @@ data class ScreenXrayResult(
     val extractedTexts: List<String>,
     val rawTreeSummary: String,
     val pagesScanned: Int = 1,
-    val foregroundPackage: String = ""
+    val foregroundPackage: String = "",
+    val sourceUrl: String = "",
+    val captureEngine: String = ""
 )
 
 /**
@@ -410,22 +412,117 @@ object ShizukuSecretLabEngine {
 
     // ─── UNIVERSAL FULL-PAGE SCREEN X-RAY & UNCOPYABLE TEXT EXTRACTOR ───────
 
+    enum class XrayCaptureMode(val key: String, val label: String, val shortLabel: String) {
+        AUTO_SCROLL("auto_scroll", "Smart Full Page (Web + Auto-Scroll)", "Full Page"),
+        NO_SCROLL_FULL("no_scroll_full", "Web Fast-Fetch + Visible", "Web / Fast"),
+        VISIBLE_ONLY("visible_only", "Visible Only", "Visible");
+
+        fun next(): XrayCaptureMode = when (this) {
+            AUTO_SCROLL -> NO_SCROLL_FULL
+            NO_SCROLL_FULL -> VISIBLE_ONLY
+            VISIBLE_ONLY -> AUTO_SCROLL
+        }
+    }
+
+    /**
+     * Captures the active screen using the fastest available universal engine:
+     * 1. Browser URL Fast-Fetch (zero scrolling): if a website URL is detected and mode != VISIBLE_ONLY,
+     *    fetches & parses the HTML directly in one request. Falls back cleanly if blocked/JS-only.
+     * 2. Fast in-process [XrayAccessibilityService]: reads `rootInActiveWindow` in ~5–20ms per page,
+     *    auto-scrolls via `ACTION_SCROLL_FORWARD`, and auto-returns to the starting position.
+     * 3. Shizuku `uiautomator dump` + `input swipe` fallback: universal backup when Accessibility
+     *    is off or a custom scroll container ignores accessibility scroll actions.
+     */
+    suspend fun captureScreenXrayWithMode(
+        delaySeconds: Int,
+        mode: XrayCaptureMode,
+        maxScrollPages: Int = 16
+    ): ScreenXrayResult = withContext(Dispatchers.IO) {
+        val delay = delaySeconds.coerceIn(0, 10)
+        if (delay > 0) kotlinx.coroutines.delay(delay * 1000L)
+
+        val allowWebFetch = mode != XrayCaptureMode.VISIBLE_ONLY
+        val allowScroll = mode == XrayCaptureMode.AUTO_SCROLL
+
+        // Fast path 1: in-process AccessibilityService (~5–20ms/page + zero-scroll web detection + auto-return)
+        val a11y = XrayAccessibilityService.instance
+        if (a11y != null) {
+            if (allowWebFetch) {
+                val (peekPkg, peekUrl) = a11y.peekForegroundAndUrl()
+                if (!peekUrl.isNullOrBlank()) {
+                    val fetched = XrayWebFetcher.fetchPage(peekUrl)
+                    if (fetched != null) {
+                        val webResult = ScreenXrayResult(
+                            extractedTexts = fetched.lines,
+                            rawTreeSummary = fetched.summary,
+                            pagesScanned = 1,
+                            foregroundPackage = peekPkg,
+                            sourceUrl = fetched.url,
+                            captureEngine = "Web Fast-Fetch"
+                        )
+                        lastXrayResult = webResult
+                        DiagnosticsLogStore.record("SecretLab", "Screen X-Ray Web Fast-Fetch: ${fetched.lines.size} blocks from ${fetched.url}")
+                        return@withContext webResult
+                    }
+                }
+            }
+
+            val a11yOut = a11y.capture(scrollFullPage = allowScroll, maxScrollPages = maxScrollPages)
+            if (a11yOut != null && a11yOut.extractedTexts.isNotEmpty()) {
+                val engineLabel = if (allowScroll) "A11y Auto-Scroll" else "A11y Fast"
+                val result = ScreenXrayResult(
+                    extractedTexts = a11yOut.extractedTexts,
+                    rawTreeSummary = a11yOut.treeSummary,
+                    pagesScanned = a11yOut.pagesScanned,
+                    foregroundPackage = a11yOut.foregroundPackage,
+                    sourceUrl = a11yOut.detectedUrl.orEmpty(),
+                    captureEngine = engineLabel
+                )
+                lastXrayResult = result
+                DiagnosticsLogStore.record("SecretLab", "Screen X-Ray ($engineLabel) captured ${result.extractedTexts.size} items across ${result.pagesScanned} page(s)")
+                return@withContext result
+            }
+        }
+
+        // Universal fallback: Shizuku uiautomator dump + Web Fast-Fetch + input swipe auto-scroll & return
+        if (!ShizukuShell.isAvailable()) {
+            val fail = ScreenXrayResult(
+                extractedTexts = emptyList(),
+                rawTreeSummary = "Enable Fast A11y X-Ray or start Shizuku to capture this screen.",
+                pagesScanned = 0
+            )
+            lastXrayResult = fail
+            return@withContext fail
+        }
+
+        return@withContext captureViaShizukuFallback(
+            allowWebFetch = allowWebFetch,
+            fullPage = allowScroll,
+            maxScrollPages = maxScrollPages
+        )
+    }
+
     suspend fun captureScreenXray(
         delaySeconds: Int,
         fullPage: Boolean = true,
-        maxScrollPages: Int = 7
-    ): ScreenXrayResult = withContext(Dispatchers.IO) {
-        val delay = delaySeconds.coerceIn(0, 10)
-        if (delay > 0) {
-            kotlinx.coroutines.delay(delay * 1000L)
-        }
+        maxScrollPages: Int = 16
+    ): ScreenXrayResult = captureScreenXrayWithMode(
+        delaySeconds = delaySeconds,
+        mode = if (fullPage) XrayCaptureMode.AUTO_SCROLL else XrayCaptureMode.VISIBLE_ONLY,
+        maxScrollPages = maxScrollPages
+    )
 
-        // Query real display dimensions & active foreground package once
+    private suspend fun captureViaShizukuFallback(
+        allowWebFetch: Boolean,
+        fullPage: Boolean,
+        maxScrollPages: Int
+    ): ScreenXrayResult {
         val metaOut = ShizukuShell.exec(
             """
             wm size 2>/dev/null | tail -n 1
             echo "---FOCUS---"
-            dumpsys window 2>/dev/null | grep -E 'mCurrentFocus|mFocusedApp' | head -n 2
+            dumpsys activity activities 2>/dev/null | grep -m 2 -E 'topResumedActivity|mResumedActivity'
+            dumpsys window 2>/dev/null | grep -m 2 -E 'mCurrentFocus|mFocusedApp'
             """.trimIndent(),
             timeoutMs = 5_000L
         ).stdout
@@ -457,27 +554,32 @@ object ShizukuSecretLabEngine {
 
         suspend fun dumpOnce(idx: Int): String {
             val tmpPath = "/data/local/tmp/shz_xray_$idx.xml"
-            val out = ShizukuShell.exec(
+            return ShizukuShell.exec(
                 """
                 rm -f $tmpPath
-                uiautomator dump --compressed $tmpPath >/dev/null 2>&1 || uiautomator dump $tmpPath >/dev/null 2>&1
+                uiautomator dump $tmpPath >/dev/null 2>&1
+                if [ ! -s $tmpPath ]; then
+                  sleep 0.25
+                  uiautomator dump --compressed $tmpPath >/dev/null 2>&1
+                fi
                 cat $tmpPath 2>/dev/null
                 rm -f $tmpPath
                 """.trimIndent(),
                 timeoutMs = 10_000L
             ).stdout
-            return out
         }
 
         val uniqueTexts = LinkedHashSet<String>()
         val treeBuilder = StringBuilder()
         var totalTreeNodes = 0
         var pagesScanned = 0
-        val limit = if (fullPage) maxScrollPages.coerceIn(1, 10) else 1
+        var scrollsDone = 0
+        var drySwipes = 0
+        val limit = if (fullPage) maxScrollPages.coerceIn(1, 14) else 1
 
         val swipeX = screenW / 2
-        val swipeStartY = (screenH * 0.78f).toInt()
-        val swipeEndY = (screenH * 0.18f).toInt()
+        val swipeStartY = (screenH * 0.80f).toInt()
+        val swipeEndY = (screenH * 0.16f).toInt()
 
         for (page in 1..limit) {
             val xml = dumpOnce(page)
@@ -485,14 +587,35 @@ object ShizukuSecretLabEngine {
                 if (page == 1) {
                     val fail = ScreenXrayResult(
                         extractedTexts = emptyList(),
-                        rawTreeSummary = "Could not capture screen hierarchy (secure/FLAG_SECURE window or accessibility busy).",
+                        rawTreeSummary = "Could not capture screen hierarchy (secure/FLAG_SECURE window or accessibility contention). Try enabling Fast A11y X-Ray.",
                         pagesScanned = 0,
                         foregroundPackage = initialPkg
                     )
                     lastXrayResult = fail
-                    return@withContext fail
+                    return fail
                 }
                 break
+            }
+
+            // Even without Accessibility enabled, detect browser URLs on page 1 for zero-scroll web fetch!
+            if (page == 1 && allowWebFetch) {
+                val url = XrayWebFetcher.detectBrowserUrlFromXml(xml, initialPkg)
+                if (!url.isNullOrBlank()) {
+                    val fetched = XrayWebFetcher.fetchPage(url)
+                    if (fetched != null) {
+                        val webResult = ScreenXrayResult(
+                            extractedTexts = fetched.lines,
+                            rawTreeSummary = fetched.summary,
+                            pagesScanned = 1,
+                            foregroundPackage = initialPkg,
+                            sourceUrl = fetched.url,
+                            captureEngine = "Web Fast-Fetch"
+                        )
+                        lastXrayResult = webResult
+                        DiagnosticsLogStore.record("SecretLab", "Screen X-Ray Web Fast-Fetch (fallback): ${fetched.lines.size} blocks")
+                        return webResult
+                    }
+                }
             }
 
             pagesScanned++
@@ -503,10 +626,10 @@ object ShizukuSecretLabEngine {
                 if (clean.isNotEmpty()) uniqueTexts.add(clean)
             }
 
-            if (totalTreeNodes < 160) {
+            if (totalTreeNodes < 220) {
                 treeBuilder.appendLine("--- Page $page ---")
                 nodeRegex.findAll(xml).forEach { nm ->
-                    if (totalTreeNodes >= 160) return@forEach
+                    if (totalTreeNodes >= 220) return@forEach
                     val tag = nm.value
                     val txt = unescapeXml(txtOnlyRegex.find(tag)?.groupValues?.getOrNull(1).orEmpty())
                     val desc = unescapeXml(descOnlyRegex.find(tag)?.groupValues?.getOrNull(1).orEmpty())
@@ -527,25 +650,38 @@ object ShizukuSecretLabEngine {
 
             if (!fullPage || page >= limit) break
 
-            // Only keep scrolling if the current view hierarchy actually has a scrollable container
-            val hasScrollable = xml.contains("scrollable=\"true\"")
-            if (!hasScrollable) break
-
-            // Stop once scrolling stops revealing any new text
             val newlyAdded = uniqueTexts.size - beforeCount
-            if (page > 1 && newlyAdded == 0) break
+            if (page > 1 && newlyAdded == 0) {
+                drySwipes++
+                if (drySwipes >= 2) break
+            } else {
+                drySwipes = 0
+            }
 
-            // Smooth swipe to advance to the next viewport slice of the page
             ShizukuShell.exec(
                 "input swipe $swipeX $swipeStartY $swipeX $swipeEndY 260",
                 timeoutMs = 4_000L
             )
-            kotlinx.coroutines.delay(360L)
+            scrollsDone++
+            kotlinx.coroutines.delay(380L)
         }
 
+        // Auto-return back to starting position after Shizuku fallback scrolling
+        if (scrollsDone > 0) {
+            for (i in 0 until scrollsDone) {
+                ShizukuShell.exec(
+                    "input swipe $swipeX $swipeEndY $swipeX $swipeStartY 200",
+                    timeoutMs = 3_000L
+                )
+                kotlinx.coroutines.delay(140L)
+            }
+        }
+
+        val engineLabel = if (fullPage) "Shizuku Auto-Scroll" else "Shizuku Dump"
         val header = buildString {
-            appendLine("=== Full-Page UI X-Ray (${uniqueTexts.size} text items · $pagesScanned page${if (pagesScanned == 1) "" else "s"}) ===")
+            appendLine("=== $engineLabel (${uniqueTexts.size} text items · $pagesScanned page${if (pagesScanned == 1) "" else "s"}) ===")
             if (initialPkg.isNotBlank()) appendLine("Source App: $initialPkg")
+            if (scrollsDone > 0) appendLine("Returned to starting scroll position ($scrollsDone swipe${if (scrollsDone == 1) "" else "s"}).")
             appendLine()
             append(treeBuilder)
         }
@@ -554,11 +690,12 @@ object ShizukuSecretLabEngine {
             extractedTexts = uniqueTexts.toList(),
             rawTreeSummary = header.trimEnd(),
             pagesScanned = pagesScanned,
-            foregroundPackage = initialPkg
+            foregroundPackage = initialPkg,
+            captureEngine = engineLabel
         )
         lastXrayResult = result
-        DiagnosticsLogStore.record("SecretLab", "Screen X-Ray captured ${uniqueTexts.size} items across $pagesScanned page(s)")
-        result
+        DiagnosticsLogStore.record("SecretLab", "Screen X-Ray ($engineLabel) captured ${uniqueTexts.size} items across $pagesScanned page(s)")
+        return result
     }
 
     // ─── NEW LAB #4: SYSTEM RRO OVERLAY STUDIO (`cmd overlay`) ──────────────

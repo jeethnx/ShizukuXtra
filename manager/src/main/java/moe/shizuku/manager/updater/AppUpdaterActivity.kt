@@ -871,6 +871,82 @@ class AppUpdaterActivity : AppBarActivity() {
                 }
             })
         }
+        // Background Auto-Scraper & Obtainium Repos Card
+        val scraperCard = makeCard(26, surfaceLow)
+        val scraperCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        val scraperTop = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val scraperTitleCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        scraperTitleCol.addView(TextView(this).apply {
+            text = "Background Auto-Scraper"
+            textSize = 14.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(onSurface)
+        })
+        val lastScrapeMs = ObtainiumRepoImporter.getLastScrapeMs()
+        val lastScrapeStr = if (lastScrapeMs > 0L) {
+            SimpleDateFormat("MMM d HH:mm", Locale.US).format(Date(lastScrapeMs))
+        } else "Ready"
+        scraperTitleCol.addView(TextView(this).apply {
+            text = "Last: $lastScrapeStr · ${ObtainiumRepoImporter.getLastScrapeSummary()}"
+            textSize = 11.5f
+            setTextColor(onSurfaceVar)
+        })
+        scraperTop.addView(scraperTitleCol)
+        scraperTop.addView(MaterialSwitch(this).apply {
+            isChecked = ObtainiumRepoImporter.isAutoScraperEnabled()
+            setOnCheckedChangeListener { _, checked ->
+                ObtainiumRepoImporter.setAutoScraperEnabled(checked)
+                RepoAutoScraperWorker.syncSchedule(applicationContext)
+                Toast.makeText(
+                    this@AppUpdaterActivity,
+                    if (checked) "Background auto-scraper ON (every 12h)" else "Background auto-scraper paused",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        })
+        scraperCol.addView(scraperTop)
+
+        val scraperBtns = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(10)
+            }
+        }
+        scraperBtns.addView(MaterialButton(this).apply {
+            text = "Scrape Now"
+            isAllCaps = false
+            cornerRadius = dp(999)
+            textSize = 12f
+            insetTop = 0; insetBottom = 0
+            backgroundTintList = ColorStateList.valueOf(primaryColor)
+            setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(8) }
+            setOnClickListener { runRecycleAndScrape(switchToDiscover = false) }
+        })
+        scraperBtns.addView(MaterialButton(this).apply {
+            text = "Import Obtainium"
+            isAllCaps = false
+            cornerRadius = dp(999)
+            textSize = 12f
+            insetTop = 0; insetBottom = 0
+            backgroundTintList = ColorStateList.valueOf(containerColor)
+            setTextColor(onContainerColor)
+            layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f)
+            setOnClickListener { showObtainiumImportDialog() }
+        })
+        scraperCol.addView(scraperBtns)
+        scraperCard.addView(scraperCol)
+        contentContainer.addView(scraperCard)
+
         contentContainer.addView(searchBox)
 
         contentContainer.addView(MaterialButton(this).apply {
@@ -1440,6 +1516,100 @@ class AppUpdaterActivity : AppBarActivity() {
             )
             showAuditResultDialog(pkg.ifBlank { "Local APK" }, tmpFile, audit)
         }
+    }
+
+    private var recycleMenuItem: android.view.MenuItem? = null
+
+    override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
+        recycleMenuItem = menu.add(0, 9001, 0, "Refresh & Recycle APKs").apply {
+            setIcon(moe.shizuku.manager.R.drawable.ic_recycle_refresh_24)
+            setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS)
+        }
+        return super.onCreateOptionsMenu(menu)
+    }
+
+    override fun onOptionsItemSelected(item: android.view.MenuItem): Boolean {
+        if (item.itemId == 9001) {
+            runRecycleAndScrape(switchToDiscover = true)
+            return true
+        }
+        if (item.itemId == android.R.id.home) {
+            finish()
+            return true
+        }
+        return super.onOptionsItemSelected(item)
+    }
+
+    /**
+     * Simultaneously runs the background repository + blocklist scraper AND
+     * recycles/shuffles the suggested APKs to install in Discover.
+     */
+    private fun runRecycleAndScrape(switchToDiscover: Boolean) {
+        progressBar.visibility = View.VISIBLE
+        progressBar.isIndeterminate = true
+        statusLineTv.text = "Scraping repos & recycling APK suggestions…"
+        recycleMenuItem?.isEnabled = false
+        lifecycleScope.launch {
+            val scrape = ObtainiumRepoImporter.runFullScrape(applicationContext)
+            val recs = AppUpdaterEngine.getPersonalizedRecommendations(applicationContext).shuffled()
+            val trending = AppUpdaterEngine.fetchTrendingNewApps(applicationContext).shuffled()
+            lastRecommendations = recs
+            trendingHits = trending
+            progressBar.visibility = View.GONE
+            recycleMenuItem?.isEnabled = true
+            refreshStatusSummary()
+            if (switchToDiscover) {
+                currentTab = Tab.DISCOVER
+            }
+            renderCurrentTab()
+            Toast.makeText(
+                this@AppUpdaterActivity,
+                "Recycled ${recs.size + trending.size} suggestions · ${scrape.summary}",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    private fun showObtainiumImportDialog() {
+        val input = makeRoundedInput("Paste Obtainium JSON export or https:// feed URL", "").apply {
+            isSingleLine = false
+            maxLines = 5
+            minLines = 3
+        }
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(4))
+            addView(TextView(context).apply {
+                text = "Paste an Obtainium export JSON to import apps immediately, or paste an HTTPS JSON feed URL to keep scraping automatically in the background."
+                textSize = 12f
+                setTextColor(onSurfaceVar)
+                setPadding(0, 0, 0, dp(10))
+            })
+            addView(input)
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Import Obtainium Repos")
+            .setView(wrap)
+            .setPositiveButton("Import") { _, _ ->
+                val raw = input.text?.toString().orEmpty().trim()
+                if (raw.isEmpty()) return@setPositiveButton
+                if (raw.startsWith("https://", ignoreCase = true) && !raw.contains('{')) {
+                    val (ok, msg) = ObtainiumRepoImporter.addFeedUrl(raw)
+                    Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                    if (ok) runRecycleAndScrape(switchToDiscover = false)
+                } else {
+                    val (added, blocked) = ObtainiumRepoImporter.importObtainiumJson(raw)
+                    Toast.makeText(
+                        this,
+                        "Imported $added Obtainium app(s) · Blocked $blocked unsafe",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    refreshStatusSummary()
+                    if (currentTab == Tab.SOURCES) renderSourcesTab()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun openSafeUrl(rawUrl: String) {

@@ -591,6 +591,25 @@ class LinkInterceptorActivity : AppBarActivity() {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
         top.addView(MaterialButton(this, null, androidx.appcompat.R.attr.borderlessButtonStyle).apply {
+            text = "Export"
+            isAllCaps = false
+            textSize = 12f
+            setOnClickListener {
+                val entries = LinkInterceptorEngine.getHistory()
+                if (entries.isEmpty()) {
+                    Toast.makeText(this@LinkInterceptorActivity, "No cleaned links to export yet", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
+                val text = entries.joinToString("\n\n") { e ->
+                    "[${fmt.format(Date(e.timestampMs))}] (${e.verdict.label} · ${e.strippedCount} stripped)\n${e.cleanedUrl}"
+                }
+                val cm = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
+                cm?.setPrimaryClip(ClipData.newPlainText("Cleaned Links History", text))
+                Toast.makeText(this@LinkInterceptorActivity, "Exported ${entries.size} link(s) to clipboard", Toast.LENGTH_SHORT).show()
+            }
+        })
+        top.addView(MaterialButton(this, null, androidx.appcompat.R.attr.borderlessButtonStyle).apply {
             text = "Clear"
             isAllCaps = false
             textSize = 12f

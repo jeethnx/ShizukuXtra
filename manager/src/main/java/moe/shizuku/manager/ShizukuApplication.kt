@@ -109,6 +109,7 @@ class ShizukuApplication : Application() {
                 runCatching { AutomationWorker.syncSchedule(appContext) }
                 runCatching { moe.shizuku.manager.cloner.SpaceDisguiseNotificationManager.restoreAllActiveDisguises(appContext) }
                 runCatching { moe.shizuku.manager.protection.ThreatFeedSyncWorker.syncSchedule(appContext) }
+                runCatching { moe.shizuku.manager.updater.RepoAutoScraperWorker.syncSchedule(appContext) }
                 if (!ShizukuSettings.isStandardMode()) {
                     runCatching { moe.shizuku.manager.authority.AuthorityEngine.runBootPreScanIfEnabled(appContext) }
                     runCatching {
