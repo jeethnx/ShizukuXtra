@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AppFunctionAppMetadata xmlns:appfn="http://schemas.android.com/apk/androidx.appfunctions"
+    appfn:instructions="Shizuku Xtra is an Android system administration, diagnostics, automation, and privileged shell suite. Its AppFunctions inspect Shizuku daemon status, start/stop/pair Shizuku, run 16-domain system health diagnostics and auto-fix, read device hardware and battery telemetry, read recent diagnostic logs, list and execute user-configured automations, explore available modules, control operational modules (Ghost Mode, Firewall, Private DNS, Clipboard Guardian, Link Interceptor, System Profiles, Battery Saver, Deep Doze), perform safe per-app management (freeze, unfreeze, clear_cache, force_stop), sweep caches, capture Screen X-Ray text, run opt-in privileged terminal commands, and open any module screen.
+
+Operational Patterns:
+- Call 'getShizukuStatus' first to verify whether the Shizuku daemon is running before privileged calls.
+- If Shizuku is stopped, call 'startShizuku' to attempt Wireless ADB/Root auto-start or 'pairShizuku' to open pairing.
+- Call 'listModules' to discover available screen targets before calling 'openModuleScreen'.
+- Call 'listAutomations' to obtain rule IDs or names before calling 'runAutomation'.
+- Prefer 'runSystemDiagnostics' with autoFix=false to inspect issues before setting autoFix=true.
+
+Constraints:
+- All functions require the user to install and enable the AI Agent Bridge plugin in Shizuku Xtra Settings.
+- 'runTerminalCommand' requires the user to explicitly enable the opt-in Privileged Terminal toggle inside AI Agent Bridge; destructive filesystem or bootloader commands are blocked."
+    appfn:displayDescription="@string/ai_agent_appfunctions_display_desc" />

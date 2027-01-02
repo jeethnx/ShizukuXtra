@@ -392,6 +392,7 @@ class BatteryMonitorActivity : AppBarActivity() {
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menu.add(0, 1, 0, "Refresh").setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
+        menu.add(0, 2, 1, "Export Report")
         return true
     }
 
@@ -399,6 +400,32 @@ class BatteryMonitorActivity : AppBarActivity() {
         return when (item.itemId) {
             android.R.id.home -> { finish(); true }
             1 -> { reloadAll(); true }
+            2 -> {
+                val rep = report
+                if (rep == null) {
+                    Toast.makeText(this, "Wait for battery telemetry to finish loading", Toast.LENGTH_SHORT).show()
+                } else {
+                    val text = buildString {
+                        appendLine("=== Shizuku Xtra Battery & Power Report ===")
+                        appendLine("Level: ${rep.hardware.level}% · Temp: ${String.format(Locale.US, "%.1f°C", rep.hardware.tempC)} · ${rep.hardware.statusLabel}")
+                        appendLine("Doze: ${rep.hardware.dozeState}")
+                        appendLine()
+                        appendLine("Top Drainers (${rep.topDrainers.size}):")
+                        rep.topDrainers.take(15).forEach {
+                            appendLine("• ${it.label} (${it.packageName}): ${String.format(Locale.US, "%.1f mAh", it.estimatedMah)} — ${it.detail}")
+                        }
+                        appendLine()
+                        appendLine("Top WakeLocks (${rep.wakeLocks.size}):")
+                        rep.wakeLocks.take(15).forEach {
+                            appendLine("• ${it.label} · ${it.wakeLockName}: ${it.durationText} (${it.count}x)")
+                        }
+                    }.trimEnd()
+                    val cm = getSystemService(CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                    cm?.setPrimaryClip(android.content.ClipData.newPlainText("Battery Report", text))
+                    Toast.makeText(this, "Copied battery report to clipboard", Toast.LENGTH_SHORT).show()
+                }
+                true
+            }
             else -> super.onOptionsItemSelected(item)
         }
     }

@@ -32,6 +32,7 @@ class ApkToolkitActivity : AppBarActivity() {
     private var visibleItems: List<InstalledApkItem> = emptyList()
     private var query: String = ""
     private var pendingAllowDowngrade = false
+    private var includeSystemApps = false
 
     private val adapter = ApkAdapter()
 
@@ -92,7 +93,7 @@ class ApkToolkitActivity : AppBarActivity() {
     private fun reloadApps() {
         lifecycleScope.launch {
             progress.visibility = View.VISIBLE
-            allItems = ApkToolkitManager.loadInstalledApps(applicationContext, includeSystem = false)
+            allItems = ApkToolkitManager.loadInstalledApps(applicationContext, includeSystem = includeSystemApps)
             filter()
             progress.visibility = View.GONE
         }
@@ -136,14 +137,40 @@ class ApkToolkitActivity : AppBarActivity() {
                     Toast.makeText(this@ApkToolkitActivity, msg, Toast.LENGTH_LONG).show()
                 }
             }
+            holder.itemView.setOnClickListener {
+                val info = "${item.label}\n${item.packageName}\nVersion: ${item.versionName}\nSize: ${String.format(Locale.US, "%.2f MB", mb)}\nSplit APK: ${if (item.isSplit) "Yes" else "No"}\nPath: ${item.apkPath}"
+                com.google.android.material.dialog.MaterialAlertDialogBuilder(this@ApkToolkitActivity)
+                    .setTitle(item.label)
+                    .setMessage(info)
+                    .setPositiveButton("Extract APK") { _, _ -> holder.btn.performClick() }
+                    .setNeutralButton("Copy Info") { _, _ ->
+                        val cm = getSystemService(CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                        cm?.setPrimaryClip(android.content.ClipData.newPlainText(item.label, info))
+                        Toast.makeText(this@ApkToolkitActivity, "Copied APK details", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            }
         }
     }
 
+    override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
+        menu.add(0, 1, 0, if (includeSystemApps) "Hide System APKs" else "Show System APKs")
+        menu.add(0, 2, 1, "Refresh")
+        return true
+    }
+
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId == android.R.id.home) {
-            finish()
-            return true
+        return when (item.itemId) {
+            android.R.id.home -> { finish(); true }
+            1 -> {
+                includeSystemApps = !includeSystemApps
+                invalidateOptionsMenu()
+                reloadApps()
+                true
+            }
+            2 -> { reloadApps(); true }
+            else -> super.onOptionsItemSelected(item)
         }
-        return super.onOptionsItemSelected(item)
     }
 }

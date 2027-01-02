@@ -118,10 +118,10 @@ class XrayAccessibilityService : AccessibilityService() {
      * detect a website URL (if inside a browser), without scrolling.
      */
     fun peekForegroundAndUrl(): Pair<String, String?> {
-        val root = rootInActiveWindow ?: return "" to null
+        val root = runCatching { rootInActiveWindow }.getOrNull() ?: return "" to null
         return try {
-            val pkg = root.packageName?.toString().orEmpty()
-            val url = detectBrowserUrl(root, pkg)
+            val pkg = runCatching { root.packageName?.toString().orEmpty() }.getOrDefault("")
+            val url = runCatching { detectBrowserUrl(root, pkg) }.getOrNull()
             pkg to url
         } finally {
             recycleSafe(root)
@@ -138,14 +138,14 @@ class XrayAccessibilityService : AccessibilityService() {
         maxScrollPages: Int = 16,
         skipOwnPackage: Boolean = true
     ): A11yCaptureOutput? {
-        val initialRoot = rootInActiveWindow ?: return null
-        val initialPkg = initialRoot.packageName?.toString().orEmpty()
+        val initialRoot = runCatching { rootInActiveWindow }.getOrNull() ?: return null
+        val initialPkg = runCatching { initialRoot.packageName?.toString().orEmpty() }.getOrDefault("")
         if (skipOwnPackage && initialPkg == packageName) {
             recycleSafe(initialRoot)
             return null
         }
 
-        val detectedUrl = detectBrowserUrl(initialRoot, initialPkg)
+        val detectedUrl = runCatching { detectBrowserUrl(initialRoot, initialPkg) }.getOrNull()
         val uniqueTexts = LinkedHashSet<String>()
         val treeBuilder = StringBuilder()
         var totalTreeNodes = 0
@@ -156,9 +156,9 @@ class XrayAccessibilityService : AccessibilityService() {
 
         try {
             for (page in 1..limit) {
-                val root = if (page == 1) initialRoot else (rootInActiveWindow ?: break)
+                val root = if (page == 1) initialRoot else (runCatching { rootInActiveWindow }.getOrNull() ?: break)
                 try {
-                    val pkgNow = root.packageName?.toString().orEmpty()
+                    val pkgNow = runCatching { root.packageName?.toString().orEmpty() }.getOrDefault("")
                     if (page > 1 && initialPkg.isNotBlank() && pkgNow.isNotBlank() && pkgNow != initialPkg) {
                         // User switched apps mid-capture — stop cleanly
                         break
@@ -169,13 +169,15 @@ class XrayAccessibilityService : AccessibilityService() {
                     if (totalTreeNodes < 240) {
                         treeBuilder.appendLine("--- Page $page ---")
                     }
-                    totalTreeNodes = collectTextsAndTree(
-                        root = root,
-                        uniqueTexts = uniqueTexts,
-                        treeBuilder = treeBuilder,
-                        nodeCountStart = totalTreeNodes,
-                        maxTreeNodes = 240
-                    )
+                    totalTreeNodes = runCatching {
+                        collectTextsAndTree(
+                            root = root,
+                            uniqueTexts = uniqueTexts,
+                            treeBuilder = treeBuilder,
+                            nodeCountStart = totalTreeNodes,
+                            maxTreeNodes = 240
+                        )
+                    }.getOrDefault(totalTreeNodes)
 
                     if (!scrollFullPage || page >= limit) break
 
@@ -187,9 +189,10 @@ class XrayAccessibilityService : AccessibilityService() {
                         drySteps = 0
                     }
 
-                    val scrollable = findLargestScrollable(root, forward = true) ?: break
+                    val scrollable = runCatching { findLargestScrollable(root, forward = true) }.getOrNull() ?: break
                     val didScroll = try {
-                        scrollable.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+                        runCatching { scrollable.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) }
+                            .getOrDefault(false)
                     } finally {
                         if (scrollable !== root) recycleSafe(scrollable)
                     }
@@ -205,11 +208,12 @@ class XrayAccessibilityService : AccessibilityService() {
             // Auto-return back to the user's starting position
             if (scrollsDone > 0) {
                 for (i in 0 until scrollsDone) {
-                    val r = rootInActiveWindow ?: break
+                    val r = runCatching { rootInActiveWindow }.getOrNull() ?: break
                     try {
-                        val backTarget = findLargestScrollable(r, forward = false) ?: break
+                        val backTarget = runCatching { findLargestScrollable(r, forward = false) }.getOrNull() ?: break
                         val ok = try {
-                            backTarget.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+                            runCatching { backTarget.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD) }
+                                .getOrDefault(false)
                         } finally {
                             if (backTarget !== r) recycleSafe(backTarget)
                         }

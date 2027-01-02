@@ -13,10 +13,12 @@ import android.content.res.Configuration
 import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.RectF
+import android.graphics.Region
 import android.hardware.display.DisplayManager
 import android.media.AudioAttributes
 import android.media.AudioFormat
@@ -56,27 +58,21 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Shizuku Secret Lab Easter Egg — Glowing Corner-Peeking Shizuku Cat:
- * - Uses the exact smooth vector cat silhouette & face animation from ShizukuBootSplashView
- *   WITHOUT the hexagon, circle, or text, surrounded by a soft luminous outer glow
- * - Pure BLACK (#000000) eyes and meow mouth
- * - Peeks out from a random screen corner across ALL apps & Home screen every 5–10 minutes
- * - Slides out -> blinks twice -> meows -> final blink -> pauses exactly 1 second -> slides away
- * - Tap/pet the cat at any moment to close its eyes into happy black arcs (^ ^) and purr
- *   (audio + synced LRA vibration) before happily tucking back into the corner
+ * Optional Shizuku Cat Easter Egg overlay service.
  */
 class ShizukuCornerCatService : Service() {
 
     companion object {
         private const val PREF_CORNER_CAT_ENABLED = "secret_lab_corner_cat_enabled"
+        private const val PREF_CORNER_CAT_MUTED = "secret_lab_corner_cat_muted"
         private const val CHANNEL_ID = "shizuku_corner_cat_channel"
         private const val NOTIF_ID = 49208
         const val ACTION_START = "moe.shizuku.manager.lab.CORNER_CAT_START"
         const val ACTION_PEEK_NOW = "moe.shizuku.manager.lab.CORNER_CAT_PEEK_NOW"
         const val ACTION_STOP = "moe.shizuku.manager.lab.CORNER_CAT_STOP"
 
-        private const val MIN_DELAY_MS = 5L * 60_000L  // 5 minutes
-        private const val MAX_DELAY_MS = 10L * 60_000L // 10 minutes
+        private const val MIN_DELAY_MS = 5L * 60_000L
+        private const val MAX_DELAY_MS = 10L * 60_000L
         private const val OVERLAY_SIZE_DP = 168
         private const val OVERLAY_MIN_DP = 148f
         private const val OVERLAY_MAX_DP = 210f
@@ -103,6 +99,13 @@ class ShizukuCornerCatService : Service() {
 
         fun setEnabled(enabled: Boolean) {
             ShizukuSettings.getPreferences()?.edit()?.putBoolean(PREF_CORNER_CAT_ENABLED, enabled)?.apply()
+        }
+
+        fun isMeowMuted(): Boolean =
+            ShizukuSettings.getPreferences()?.getBoolean(PREF_CORNER_CAT_MUTED, false) ?: false
+
+        fun setMeowMuted(muted: Boolean) {
+            ShizukuSettings.getPreferences()?.edit()?.putBoolean(PREF_CORNER_CAT_MUTED, muted)?.apply()
         }
 
         fun start(context: Context, peekImmediately: Boolean = false) {
@@ -139,6 +142,10 @@ class ShizukuCornerCatService : Service() {
     private var displayManager: DisplayManager? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private var activeOverlayView: CornerPeekCatView? = null
+    private var activeLayoutParams: WindowManager.LayoutParams? = null
+    private var activeCorner: ScreenCorner = ScreenCorner.BOTTOM_LEFT
+    private var activeScreenW: Int = 0
+    private var activeScreenH: Int = 0
     private var isPeeking = false
     private val audioLock = Any()
     private var activeAudioTrack: AudioTrack? = null
@@ -147,12 +154,11 @@ class ShizukuCornerCatService : Service() {
         override fun onDisplayAdded(displayId: Int) = Unit
         override fun onDisplayRemoved(displayId: Int) = Unit
         override fun onDisplayChanged(displayId: Int) {
-            if (isPeeking) {
-                mainHandler.post {
-                    removeActiveOverlay()
-                    scheduleNextPeek()
-                }
-            }
+            // Adaptive 120Hz LTPO displays fire onDisplayChanged on every single screen tap.
+            // Ignore refresh-rate/brightness ticks completely; only re-anchor if physical
+            // screen dimensions actually changed (rotation or foldable fold/unfold).
+            if (!isPeeking) return
+            mainHandler.post { repositionOverlayIfDisplayResized() }
         }
     }
 
@@ -171,11 +177,29 @@ class ShizukuCornerCatService : Service() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        // Cleanly clear any mid-peek overlay across rotation or foldable unfold/fold transitions
         if (isPeeking) {
-            removeActiveOverlay()
-            scheduleNextPeek()
+            repositionOverlayIfDisplayResized()
         }
+    }
+
+    private fun repositionOverlayIfDisplayResized() {
+        val view = activeOverlayView ?: return
+        val lp = activeLayoutParams ?: return
+        val (newW, newH) = getPhysicalDisplaySize()
+        if (newW == activeScreenW && newH == activeScreenH) return
+
+        activeScreenW = newW
+        activeScreenH = newH
+        val density = resources.displayMetrics.density
+        val minSide = min(newW, newH).toFloat()
+        val responsivePx = (minSide * 0.40f)
+            .coerceIn(OVERLAY_MIN_DP * density, OVERLAY_MAX_DP * density)
+        val sizePx = responsivePx.toInt().coerceAtLeast((OVERLAY_SIZE_DP * density).toInt().coerceAtMost(minSide.toInt()))
+        lp.width = sizePx
+        lp.height = sizePx
+        lp.x = if (activeCorner.mirrorX) (newW - sizePx).coerceAtLeast(0) else 0
+        lp.y = if (activeCorner.mirrorY) 0 else (newH - sizePx).coerceAtLeast(0)
+        runCatching { wm.updateViewLayout(view, lp) }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -232,10 +256,10 @@ class ShizukuCornerCatService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm != null) {
             val ch = NotificationChannel(
                 CHANNEL_ID,
-                "Shizuku Corner Cat",
+                "Shizuku Cat",
                 NotificationManager.IMPORTANCE_MIN
             ).apply {
-                description = "Secret Lab corner-peeking Shizuku cat"
+                description = "Optional Shizuku Cat companion"
                 setShowBadge(false)
             }
             nm.createNotificationChannel(ch)
@@ -248,8 +272,8 @@ class ShizukuCornerCatService : Service() {
         )
         val notif: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_system_icon)
-            .setContentTitle("Shizuku Cat is lurking nearby")
-            .setContentText("Peeks randomly every 5–10 min · Tap to pet")
+            .setContentTitle("Shizuku Cat")
+            .setContentText("Active")
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setOngoing(true)
             .setSilent(true)
@@ -309,20 +333,25 @@ class ShizukuCornerCatService : Service() {
         val sizePx = responsivePx.toInt().coerceAtLeast((OVERLAY_SIZE_DP * density).toInt().coerceAtMost(minSide.toInt()))
 
         val accentColor = resolveThemeGlowColor()
-        val catView = CornerPeekCatView(
-            context = this,
-            corner = corner,
-            glowTintColor = accentColor,
-            onMeow = { playMeowAudioAsync() },
-            onPetted = {
-                playPurrAudioAsync()
-                playPurrHaptics()
-            },
-            onFinished = {
-                removeActiveOverlay()
-                scheduleNextPeek()
-            }
-        )
+        val catView = runCatching {
+            CornerPeekCatView(
+                context = this,
+                corner = corner,
+                glowTintColor = accentColor,
+                onMeow = { playMeowAudioAsync() },
+                onPetted = {
+                    playPurrAudioAsync()
+                    playPurrHaptics()
+                },
+                onFinished = {
+                    removeActiveOverlay()
+                    scheduleNextPeek()
+                }
+            )
+        }.getOrNull() ?: run {
+            scheduleNextPeek()
+            return
+        }
 
         val overlayType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -373,6 +402,10 @@ class ShizukuCornerCatService : Service() {
         }
 
         activeOverlayView = catView
+        activeLayoutParams = lp
+        activeCorner = corner
+        activeScreenW = screenW
+        activeScreenH = screenH
         isPeeking = true
         catView.startPeekAnimation()
     }
@@ -386,6 +419,7 @@ class ShizukuCornerCatService : Service() {
 
     private fun removeActiveOverlay() {
         isPeeking = false
+        activeLayoutParams = null
         val v = activeOverlayView
         activeOverlayView = null
         if (v != null) {
@@ -499,6 +533,11 @@ class ShizukuCornerCatService : Service() {
             }
         }
 
+        private val catHitRegion = Region()
+        private val drawMatrix = Matrix()
+        private val invMatrix = Matrix()
+        private val touchPt = FloatArray(2)
+
         init {
             // Software layer guarantees crisp BlurMaskFilter glow across all Android GPUs
             setLayerType(LAYER_TYPE_SOFTWARE, null)
@@ -523,6 +562,7 @@ class ShizukuCornerCatService : Service() {
             catPath.cubicTo(57.6f, 81.2f, 55.8f, 92.2f, 48.8f, 104f)
             catPath.lineTo(44.0f, 118f)
             catPath.close()
+            catHitRegion.setPath(catPath, Region(-20, 0, 110, 125))
         }
 
         fun startPeekAnimation() {
@@ -552,20 +592,19 @@ class ShizukuCornerCatService : Service() {
 
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouchEvent(event: MotionEvent): Boolean {
+            if (event.action == MotionEvent.ACTION_OUTSIDE) return false
             if (event.action == MotionEvent.ACTION_DOWN) {
-                if (!isPetted && elapsedMs < EXIT_START) {
-                    val cornerX = if (corner.mirrorX) width.toFloat() else 0f
-                    val cornerY = if (corner.mirrorY) 0f else height.toFloat()
-                    val dx = event.x - cornerX
-                    val dy = event.y - cornerY
-                    val maxHit = min(width, height) * 0.78f
-                    if (dx * dx + dy * dy <= maxHit * maxHit) {
+                if (!isPetted && elapsedMs < EXIT_START && drawMatrix.invert(invMatrix)) {
+                    touchPt[0] = event.x
+                    touchPt[1] = event.y
+                    invMatrix.mapPoints(touchPt)
+                    if (catHitRegion.contains(touchPt[0].toInt(), touchPt[1].toInt())) {
                         triggerPetReaction()
                         return true
                     }
                 }
             }
-            return super.onTouchEvent(event)
+            return false
         }
 
         private fun triggerPetReaction() {
@@ -660,23 +699,25 @@ class ShizukuCornerCatService : Service() {
 
             val alphaFactor = 1f
 
-            canvas.withSave {
-                // Mirror cleanly for whichever of the 4 corners was randomly selected
-                if (corner.mirrorX || corner.mirrorY) {
-                    canvas.scale(
-                        if (corner.mirrorX) -1f else 1f,
-                        if (corner.mirrorY) -1f else 1f,
-                        w * 0.5f,
-                        h * 0.5f
-                    )
-                }
+            // Record the exact view-to-cat transform matrix for pixel-accurate silhouette hit-testing
+            drawMatrix.reset()
+            if (corner.mirrorX || corner.mirrorY) {
+                drawMatrix.preScale(
+                    if (corner.mirrorX) -1f else 1f,
+                    if (corner.mirrorY) -1f else 1f,
+                    w * 0.5f,
+                    h * 0.5f
+                )
+            }
+            drawMatrix.preScale(unitScale, unitScale)
+            drawMatrix.preTranslate(catTx, catTy)
+            drawMatrix.preTranslate(0f, 100f)
+            drawMatrix.preScale(catScale, catScale)
+            drawMatrix.preRotate(headTilt)
+            drawMatrix.preTranslate(0f, -100f)
 
-                canvas.scale(unitScale, unitScale)
-                canvas.translate(catTx, catTy)
-                canvas.translate(0f, 100f)
-                canvas.scale(catScale, catScale)
-                canvas.rotate(headTilt)
-                canvas.translate(0f, -100f)
+            canvas.withSave {
+                canvas.concat(drawMatrix)
 
                 // Soft luminous double-layer outer glow around the cat silhouette
                 outerGlowPaint.alpha = (210f * alphaFactor).toInt().coerceIn(0, 255)
@@ -746,7 +787,7 @@ class ShizukuCornerCatService : Service() {
     }
 
     private fun playMeowAudioAsync() {
-        if (!isAudioAllowed()) return
+        if (isMeowMuted() || !isAudioAllowed()) return
         thread(name = "ShizukuCatMeow", isDaemon = true) {
             runCatching {
                 val sampleRate = 22050
@@ -836,35 +877,46 @@ class ShizukuCornerCatService : Service() {
             sampleRate,
             AudioFormat.CHANNEL_OUT_MONO,
             AudioFormat.ENCODING_PCM_16BIT
-        ).coerceAtLeast(pcm.size * 2)
-        val track = AudioTrack.Builder()
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build()
-            )
-            .setAudioFormat(
-                AudioFormat.Builder()
-                    .setSampleRate(sampleRate)
-                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                    .build()
-            )
-            .setBufferSizeInBytes(minBuf)
-            .setTransferMode(AudioTrack.MODE_STATIC)
-            .build()
+        )
+        if (minBuf <= 0) return
+        val bufBytes = minBuf.coerceAtLeast(pcm.size * 2)
+        val track = runCatching {
+            AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setSampleRate(sampleRate)
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .build()
+                )
+                .setBufferSizeInBytes(bufBytes)
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .build()
+        }.getOrNull() ?: return
+        if (track.state != AudioTrack.STATE_INITIALIZED) {
+            runCatching { track.release() }
+            return
+        }
         synchronized(audioLock) { activeAudioTrack = track }
         try {
-            track.write(pcm, 0, pcm.size)
+            val written = track.write(pcm, 0, pcm.size)
+            if (written <= 0) return
             track.play()
             val sleepMs = ((pcm.size.toLong() * 1000L) / sampleRate) + 120L
             Thread.sleep(sleepMs)
+        } catch (_: Throwable) {
+            // Audio focus or thread interruption — release safely below
         } finally {
             synchronized(audioLock) {
                 if (activeAudioTrack === track) activeAudioTrack = null
             }
-            runCatching { track.stop() }
+            runCatching { if (track.playState == AudioTrack.PLAYSTATE_PLAYING) track.stop() }
             runCatching { track.release() }
         }
     }

@@ -15,19 +15,16 @@ import moe.shizuku.manager.utils.ShizukuShell
 
 class FirewallTileService : TileService() {
 
-    private var scope: CoroutineScope? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     override fun onStartListening() {
         super.onStartListening()
-        scope?.cancel()
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         refreshTile()
     }
 
-    override fun onStopListening() {
-        scope?.cancel()
-        scope = null
-        super.onStopListening()
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
     }
 
     override fun onClick() {
@@ -48,7 +45,7 @@ class FirewallTileService : TileService() {
                 return@unlockAndRun
             }
             val next = !FirewallManager.isMasterEnabled()
-            scope?.launch {
+            scope.launch {
                 val res = FirewallManager.setMasterEnabled(applicationContext, next)
                 refreshTile()
                 Toast.makeText(

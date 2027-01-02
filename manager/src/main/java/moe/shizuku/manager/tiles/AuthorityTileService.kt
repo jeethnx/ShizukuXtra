@@ -17,19 +17,16 @@ import rikka.shizuku.Shizuku
 
 class AuthorityTileService : TileService() {
 
-    private var scope: CoroutineScope? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     override fun onStartListening() {
         super.onStartListening()
-        scope?.cancel()
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         refreshTile()
     }
 
-    override fun onStopListening() {
-        scope?.cancel()
-        scope = null
-        super.onStopListening()
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
     }
 
     override fun onClick() {
@@ -44,7 +41,7 @@ class AuthorityTileService : TileService() {
                 ).show()
                 return@unlockAndRun
             }
-            scope?.launch {
+            scope.launch {
                 if (!ShizukuShell.isAvailable()) {
                     WadbAutoFetcher.tryAutoStartInBackground(applicationContext, "AuthorityTile", 7_000L)
                 }

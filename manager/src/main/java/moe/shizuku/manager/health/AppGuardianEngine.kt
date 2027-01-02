@@ -31,9 +31,10 @@ import java.util.Locale
  * Deterministic Smart Maintenance, Error/Crash Self-Healing & Optimal-State Auditor for ShizukuXtra.
  *
  * 100% local, zero cloud calls, zero external AI/LLM dependencies.
- * Understands all 12 ShizukuXtra module domains (Shizuku Core, Terminal & CLI Bridge, Privileges,
+ * Understands all 18 ShizukuXtra module domains (Shizuku Core, Terminal & CLI Bridge, Privileges,
  * Wireless ADB, Network/Proxy Guard, Native Firewall, Encrypted DNS, Threat-Intel, Crash Watchdog,
- * Own-PID App Log Sentinel, Background Workers/Watchdog, and Memory/Cache/Override Hygiene)
+ * Own-PID App Log Sentinel, Background Workers/Watchdog, Memory/Cache Hygiene, Plugins & OS Handlers,
+ * Secret Lab & Ghost Mode, XtraSpace Container, Theme/Icon Sync, AI Agent Bridge, and Updater Scraper)
  * and executes dependency-ordered repairs and routine maintenance automatically.
  */
 object AppGuardianEngine {
@@ -59,7 +60,7 @@ object AppGuardianEngine {
         REPAIR_TERMINAL_TOOLKIT(25, "Repair Terminal PTY Shims and Privileged CLI Bridge"),
         CLEAR_ORPHANED_PROXY(30, "Clear Orphaned Loopback Proxy and Flush Resolver"),
         SYNC_BACKGROUND_SERVICES(35, "Restart Watchdog and Re-Sync Scheduled Workers"),
-        SYNC_PLUGINS_AND_LAB_SERVICES(38, "Heal Ghost Mode, X-Ray Triggers, Plugins and Corner Cat"),
+        SYNC_PLUGINS_AND_LAB_SERVICES(38, "Heal Ghost Mode, X-Ray, AI Bridge, Plugins and Labs"),
         ESCALATE_PRIVILEGES(40, "Maximize Shell Permissions, Doze and LMK Priority"),
         HARDEN_WADB(45, "Harden Wireless ADB Persistence and Zero-Expiry"),
         REPAIR_FIREWALL(50, "Reconcile and Re-Enforce Native Firewall Rules"),
@@ -97,7 +98,7 @@ object AppGuardianEngine {
     )
 
     /**
-     * Performs a full 12-domain app audit and optimal-state assessment without mutating state.
+     * Performs a full 18-domain app audit and optimal-state assessment without mutating state.
      */
     suspend fun runSmartAudit(
         context: Context
@@ -292,6 +293,8 @@ object AppGuardianEngine {
         val labCheck = checkById[HealthMonitorEngine.ID_GHOST_MODE_AND_LABS]
         val containerCheck = checkById[HealthMonitorEngine.ID_XTRASPACE_CONTAINER]
         val iconCheck = checkById[HealthMonitorEngine.ID_THEME_AND_ICON_SYNC]
+        val aiCheck = checkById[HealthMonitorEngine.ID_AI_AGENT_BRIDGE]
+        val scraperCheck = checkById[HealthMonitorEngine.ID_UPDATER_REPOS_AND_SCRAPER]
 
         val unresolvedCrashes = crashes.records.filter { !it.resolved }
         val categories = unresolvedCrashes.map { it.category }.toSet()
@@ -348,6 +351,14 @@ object AppGuardianEngine {
         if (labCheck != null && labCheck.state != HealthMonitorEngine.HealthState.HEALTHY) {
             findings.add("Secret Lab / Ghost Mode drift: ${labCheck.detail}")
             actions.add(ActionId.SYNC_PLUGINS_AND_LAB_SERVICES)
+        }
+        if (aiCheck != null && aiCheck.state != HealthMonitorEngine.HealthState.HEALTHY) {
+            findings.add("AI Agent Bridge anomaly: ${aiCheck.detail}")
+            actions.add(ActionId.SYNC_PLUGINS_AND_LAB_SERVICES)
+        }
+        if (scraperCheck != null && scraperCheck.state != HealthMonitorEngine.HealthState.HEALTHY) {
+            optimalGaps.add("Updater Auto-Scraper / Threat worker drift: ${scraperCheck.detail}")
+            actions.add(ActionId.SYNC_BACKGROUND_SERVICES)
         }
 
         // 5c. XtraSpace Container & Staging Hygiene + Theme/Icon Auto-Match Sync
@@ -598,11 +609,13 @@ object AppGuardianEngine {
                     }
                     HealthCheckWorker.syncSchedule(context)
                     AutomationWorker.syncSchedule(context)
+                    moe.shizuku.manager.protection.ThreatFeedSyncWorker.syncSchedule(context)
+                    moe.shizuku.manager.updater.RepoAutoScraperWorker.syncSchedule(context)
                     ActionOutcome(
                         action,
                         true,
-                        if (restartedWatchdog) "Restarted WatchdogService and synced background worker schedules"
-                        else "Verified Watchdog, Self-Healing and Automation worker schedules"
+                        if (restartedWatchdog) "Restarted WatchdogService and synced all scheduled workers"
+                        else "Verified Watchdog, Self-Healing, Automation, Threat-Intel and Repo Scraper schedules"
                     )
                 }
 
@@ -620,13 +633,13 @@ object AppGuardianEngine {
                         moe.shizuku.manager.lab.XrayGestureTriggerService.syncService(context)
                         healed.add("X-Ray triggers")
                     }
-                    // 3. Re-start Corner Cat overlay if enabled & permitted
+                    // 3. Re-start Shizuku Cat overlay if enabled & permitted
                     if (moe.shizuku.manager.lab.ShizukuCornerCatService.isEnabled() &&
                         android.provider.Settings.canDrawOverlays(context) &&
                         !moe.shizuku.manager.lab.ShizukuCornerCatService.isRunning
                     ) {
                         moe.shizuku.manager.lab.ShizukuCornerCatService.start(context, peekImmediately = false)
-                        healed.add("Corner Cat")
+                        healed.add("Shizuku Cat")
                     }
                     // 4. Re-start Clipboard Guardian if enabled & installed
                     if (moe.shizuku.manager.plugins.clipboard.ClipboardGuardianEngine.isPluginInstalled() &&
@@ -649,10 +662,23 @@ object AppGuardianEngine {
                         moe.shizuku.manager.plugins.linkinterceptor.LinkInterceptorEngine.setInterceptorEnabled(context, false)
                         healed.add("Link Interceptor alias")
                     }
+                    // 6. Repair AI Agent Bridge orphan flags or corrupted audit JSON
+                    val prefs = ShizukuSettings.getPreferences()
+                    if (!moe.shizuku.manager.plugins.aiagent.AiAgentBridgeEngine.isPluginInstalled() &&
+                        prefs?.getBoolean("ai_agent_bridge_enabled", false) == true
+                    ) {
+                        prefs.edit().putBoolean("ai_agent_bridge_enabled", false).apply()
+                        healed.add("AI Bridge state")
+                    }
+                    val rawAiAudit = prefs?.getString("ai_agent_audit_log_json", null)
+                    if (rawAiAudit != null && runCatching { JSONArray(rawAiAudit) }.isFailure) {
+                        prefs.edit().remove("ai_agent_audit_log_json").apply()
+                        healed.add("AI Bridge audit log")
+                    }
                     ActionOutcome(
                         action,
                         true,
-                        if (healed.isEmpty()) "Verified Ghost Mode, X-Ray Triggers, Plugins and Corner Cat"
+                        if (healed.isEmpty()) "Verified Ghost Mode, X-Ray Triggers, AI Bridge, Plugins and Labs"
                         else "Healed: ${healed.joinToString(", ")}"
                     )
                 }

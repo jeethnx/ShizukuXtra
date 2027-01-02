@@ -19,7 +19,7 @@ import moe.shizuku.manager.utils.ShizukuShell
 
 class PrivateDnsTileService : TileService() {
 
-    private var scope: CoroutineScope? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private val cycleHosts = listOf(
         "dns.adguard-dns.com",
@@ -31,15 +31,12 @@ class PrivateDnsTileService : TileService() {
 
     override fun onStartListening() {
         super.onStartListening()
-        scope?.cancel()
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         refreshTile()
     }
 
-    override fun onStopListening() {
-        scope?.cancel()
-        scope = null
-        super.onStopListening()
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
     }
 
     override fun onClick() {
@@ -83,7 +80,7 @@ class PrivateDnsTileService : TileService() {
                 return@unlockAndRun
             }
 
-            scope?.launch {
+            scope.launch {
                 val res = if (nextTarget == "opportunistic") {
                     DeviceProtectionEngine.setPrivateDns(TrackerCatalog.getAutomaticPreset())
                 } else {

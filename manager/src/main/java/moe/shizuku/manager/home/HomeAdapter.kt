@@ -184,6 +184,7 @@ class HomeAdapter(
         private const val ID_SHIZUKU_INSTALLER = 59L
         private const val ID_LINK_INTERCEPTOR = 60L
         private const val ID_CLIPBOARD_GUARDIAN = 61L
+        private const val ID_AI_AGENT = 62L
 
         private const val ID_HEADER_SECURITY = 100L
         private const val ID_HEADER_MONITORING = 104L
@@ -230,10 +231,11 @@ class HomeAdapter(
             ID_APP_FREEZER to "hibernate suspend disable",
             ID_DUPLICATE_SPACE to "clone duplicate xtra space second copy hide discreet",
             ID_DEBLOATER to "canta bloatware uninstall system app",
-            ID_APP_UPDATER to "updater repos fdroid github izzyondroid shizustore diff audit security scanner recommended installer",
+            ID_APP_UPDATER to "updater repos fdroid github izzyondroid diff audit security scanner recommended installer",
             ID_SHIZUKU_INSTALLER to "shizuku installer apk apks xapk apkm split bundle default android package installer plugin",
             ID_LINK_INTERCEPTOR to "link interceptor url tracker strip utm fbclid redirect browser shortlink phishing plugin",
             ID_CLIPBOARD_GUARDIAN to "clipboard guardian auto wipe otp password secret vault appops read_clipboard plugin",
+            ID_AI_AGENT to "ai agent bridge gemini appfunctions assistant automation diagnostics control llm plugin",
             ID_FILE_VAULT to "filesystem map explorer root sdcard data obb directory",
             ID_INTENT_SNIFFER to "activity broadcast url tracker strip",
             ID_INPUT_CONTROL to "refresh rate hz display dpi animation",
@@ -509,7 +511,8 @@ class HomeAdapter(
             val installerInstalled = moe.shizuku.manager.apk.ShizukuPackageInstaller.isPluginInstalled(appContext)
             val linkInstalled = moe.shizuku.manager.plugins.linkinterceptor.LinkInterceptorEngine.isPluginInstalled(appContext)
             val clipInstalled = moe.shizuku.manager.plugins.clipboard.ClipboardGuardianEngine.isPluginInstalled()
-            val hasAnyPluginInstalled = xtraSpaceInstalled || installerInstalled || linkInstalled || clipInstalled
+            val aiAgentInstalled = moe.shizuku.manager.plugins.aiagent.AiAgentBridgeEngine.isPluginInstalled()
+            val hasAnyPluginInstalled = xtraSpaceInstalled || installerInstalled || linkInstalled || clipInstalled || aiAgentInstalled
             if (hasAnyPluginInstalled) {
                 addCollapsibleSection(R.string.home_cat_plugins, ID_HEADER_PLUGINS, SECTION_DEFAULT_PLUGINS) { list ->
                     if (xtraSpaceInstalled) {
@@ -580,6 +583,24 @@ class HomeAdapter(
                                     activityClass = moe.shizuku.manager.plugins.clipboard.ClipboardGuardianActivity::class.java
                                 ),
                                 ID_CLIPBOARD_GUARDIAN,
+                                SECTION_DEFAULT_PLUGINS
+                            )
+                        )
+                    }
+                    if (aiAgentInstalled) {
+                        list.add(
+                            entry(
+                                interactiveCreator,
+                                HomeInteractiveCardData(
+                                    kind = InteractiveCardKind.AI_AGENT_QUICK,
+                                    iconRes = R.drawable.ic_plugin_ai_agent,
+                                    titleRes = R.string.home_ai_agent_title,
+                                    summaryRes = R.string.home_ai_agent_desc,
+                                    isRunning = toolsReady,
+                                    requiresShizukuToOpen = false,
+                                    activityClass = moe.shizuku.manager.plugins.aiagent.AiAgentBridgeActivity::class.java
+                                ),
+                                ID_AI_AGENT,
                                 SECTION_DEFAULT_PLUGINS
                             )
                         )

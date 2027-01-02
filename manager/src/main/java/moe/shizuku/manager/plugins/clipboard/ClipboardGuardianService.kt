@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -20,6 +21,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import moe.shizuku.manager.R
 import moe.shizuku.manager.plugins.linkinterceptor.LinkInterceptorEngine
@@ -35,9 +37,12 @@ class ClipboardGuardianService : Service() {
 
     companion object {
         private const val CHANNEL_ID = "shizuku_clipboard_guardian"
+        private const val ALERT_CHANNEL_ID = "shizuku_clipboard_peep_alerts"
         private const val NOTIF_ID = 49102
         const val ACTION_START = "moe.shizuku.manager.clipboard.ACTION_START"
         const val ACTION_WIPE_NOW = "moe.shizuku.manager.clipboard.ACTION_WIPE_NOW"
+        const val ACTION_ALLOW_APP = "moe.shizuku.manager.clipboard.ACTION_ALLOW_APP"
+        const val EXTRA_PACKAGE_NAME = "pkg"
         const val ACTION_STOP = "moe.shizuku.manager.clipboard.ACTION_STOP"
 
         @Volatile
@@ -62,6 +67,7 @@ class ClipboardGuardianService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var clipboardManager: ClipboardManager? = null
     private var wipeJob: Job? = null
+    private var peepSentinelJob: Job? = null
     private var lastObservedHash: Int = 0
     private var ignoreNextClipChangeUntilMs: Long = 0L
 
@@ -75,9 +81,45 @@ class ClipboardGuardianService : Service() {
         super.onCreate()
         isRunning = true
         ensureNotificationChannel()
-        startForegroundSafe(buildNotification("Monitoring clipboard · Auto-wipe ready"))
+        val statusText = if (ClipboardGuardianEngine.isProtectWithoutWiping()) {
+            "Protected (No Wipe) · Encrypted Auto-Log & Snoop Guard"
+        } else {
+            "Monitoring clipboard · Auto-wipe & Snoop Guard ready"
+        }
+        startForegroundSafe(buildNotification(statusText))
         clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         clipboardManager?.addPrimaryClipChangedListener(clipListener)
+        startPeepSentinelLoop()
+    }
+
+    private fun startPeepSentinelLoop() {
+        peepSentinelJob?.cancel()
+        peepSentinelJob = scope.launch {
+            val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+            // Establish baseline immediately on startup so stale historical ops never trigger alerts
+            try {
+                ClipboardGuardianEngine.scanForClipboardAccessEvents(applicationContext)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+            }
+            while (isActive) {
+                delay(4_500L)
+                if (!ClipboardGuardianEngine.isPeepGuardEnabled()) continue
+                val interactive = runCatching { pm?.isInteractive ?: true }.getOrDefault(true)
+                if (!interactive) continue
+                val events = try {
+                    ClipboardGuardianEngine.scanForClipboardAccessEvents(applicationContext)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    emptyList()
+                }
+                events.forEach { ev ->
+                    postPasteAlertNotification(ev)
+                }
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -90,6 +132,17 @@ class ClipboardGuardianService : Service() {
                 updateNotification("Clipboard wiped cleanly")
                 Toast.makeText(applicationContext, "Clipboard wiped", Toast.LENGTH_SHORT).show()
             }
+            ACTION_ALLOW_APP -> {
+                val pkg = intent.getStringExtra(EXTRA_PACKAGE_NAME).orEmpty()
+                if (pkg.isNotBlank()) {
+                    scope.launch {
+                        val (_, msg) = ClipboardGuardianEngine.setAppClipboardMode(pkg, block = false)
+                        Toast.makeText(applicationContext, msg, Toast.LENGTH_SHORT).show()
+                    }
+                    val nm = getSystemService(NotificationManager::class.java)
+                    nm?.cancel(pkg.hashCode() and 0x7FFF + 50000)
+                }
+            }
             ACTION_STOP -> {
                 ClipboardGuardianEngine.setGuardianEnabled(false)
                 ClipboardGuardianEngine.pendingWipeAtMs = 0L
@@ -97,7 +150,12 @@ class ClipboardGuardianService : Service() {
                 return START_NOT_STICKY
             }
             else -> {
-                startForegroundSafe(buildNotification("Monitoring clipboard · Auto-wipe ready"))
+                val statusText = if (ClipboardGuardianEngine.isProtectWithoutWiping()) {
+                    "Protected (No Wipe) · Encrypted Auto-Log & Snoop Guard"
+                } else {
+                    "Monitoring clipboard · Auto-wipe & Snoop Guard ready"
+                }
+                startForegroundSafe(buildNotification(statusText))
             }
         }
         return START_STICKY
@@ -106,6 +164,7 @@ class ClipboardGuardianService : Service() {
     override fun onDestroy() {
         isRunning = false
         wipeJob?.cancel()
+        peepSentinelJob?.cancel()
         ClipboardGuardianEngine.pendingWipeAtMs = 0L
         runCatching { clipboardManager?.removePrimaryClipChangedListener(clipListener) }
         scope.cancel()
@@ -155,7 +214,7 @@ class ClipboardGuardianService : Service() {
         wipeJob?.cancel()
         if (!shouldScheduleWipe) {
             ClipboardGuardianEngine.pendingWipeAtMs = 0L
-            updateNotification("Last clip: ${category.label} · Protected")
+            updateNotification("Saved & encrypted (${category.label}) · Protected until wiped")
             return
         }
 
@@ -204,11 +263,61 @@ class ClipboardGuardianService : Service() {
                 "Clipboard Guardian",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Auto-wipes sensitive clipboard items and guards clipboard access"
+                description = "Protects clipboard with encrypted auto-log and optional auto-wipe"
                 setShowBadge(false)
             }
             nm.createNotificationChannel(channel)
+
+            val alertChannel = NotificationChannel(
+                ALERT_CHANNEL_ID,
+                "Clipboard Snooping & Paste Alerts",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Alerts when an app reads or snoops your clipboard"
+                setShowBadge(true)
+            }
+            nm.createNotificationChannel(alertChannel)
         }
+    }
+
+    private fun postPasteAlertNotification(ev: ClipboardGuardianEngine.PasteAlertEvent) {
+        val nm = getSystemService(NotificationManager::class.java) ?: return
+        val openPi = PendingIntent.getActivity(
+            this,
+            (ev.packageName.hashCode() and 0x7FFF) + 40000,
+            Intent(this, ClipboardGuardianActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val builder = NotificationCompat.Builder(this, ALERT_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_plugin_clipboard_guardian)
+            .setAutoCancel(true)
+            .setContentIntent(openPi)
+
+        if (ev.blocked) {
+            val allowPi = PendingIntent.getService(
+                this,
+                (ev.packageName.hashCode() and 0x7FFF) + 50000,
+                Intent(this, ClipboardGuardianService::class.java).apply {
+                    action = ACTION_ALLOW_APP
+                    putExtra(EXTRA_PACKAGE_NAME, ev.packageName)
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setContentTitle("Blocked clipboard snoop: ${ev.appLabel}")
+                .setContentText("Background read (${ev.procState}) blocked automatically")
+                .addAction(0, "Allow", allowPi)
+        } else {
+            builder
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setSilent(true)
+                .setContentTitle("Direct paste: ${ev.appLabel}")
+                .setContentText("Allowed foreground clipboard paste")
+        }
+        runCatching { nm.notify((ev.packageName.hashCode() and 0x7FFF) + 50000, builder.build()) }
     }
 
     private fun buildNotification(statusText: String): Notification {

@@ -274,101 +274,248 @@ class AboutActivity : AppActivity() {
 
         val entries = listOf(
             BuildEntry(
+                version = "v13.8.0-xtra · Build ${BuildConfig.VERSION_CODE}",
+                highlights = listOf(
+                    "Added installable AI Agent Bridge plugin with 16 Android 16+ Gemini AppFunctions, Google Assistant App Actions, live on-device AI console, opt-in guarded terminal execution, granular permission switches, and audit log",
+                    "Upgraded Clipboard Guardian with non-wipe encrypted protection, automatic peeping-tom detection and instant blocking, direct paste alerts, and Link to Windows / linked-clipboard awareness",
+                    "Added repository update monitor triggered by press-and-holding the About popup card with Install Update prompt, in-place New: feature dropdown, and direct APK download and installation",
+                    "Upgraded Screen X-Ray with zero-scroll Browser URL Fast-Fetch, high-speed in-process Accessibility tree reader with automatic return-to-position, and Shizuku fallback",
+                    "Added 1-tap Quick Settings tiles for Ghost Mode, Screen X-Ray, and Clipboard Wipe, and hardened coroutine lifecycles across all 13 Quick Settings tiles",
+                    "Upgraded App Updater with a header recycle/refresh control, Obtainium repository importer with 30 curated upstream sources, and a 12-hour background repository auto-scraper",
+                    "Upgraded Shizuku Installer with cache cleanup, async SHA-256 verification, and recent installs history; added 1-tap export to Link Interceptor and Clipboard Guardian",
+                    "Expanded Health Monitor and App Guardian Auto-Fix across 18 domains including AI Agent Bridge integrity, Obtainium Auto-Scraper scheduling, and Threat-Intel routine workers",
+                    "Expanded global UI font engine across all dialogs, popups, options menus, toolbars, and RecyclerViews with instant apply and styled per-font previews in the font picker",
+                    "Normalized Light Mode with a lower-glare matte stone surface palette across Home and experimental modules",
+                    "Upgraded Storage Analyzer (Android/media orphan scan and deep external cache sweep), App Freezer, APK Toolkit, Auto-Start Manager, and Battery Monitor",
+                    "Added mute toggle for the Secret Lab Easter egg and hardened shell quoting, Binder availability guards, Accessibility tree reads, and audio track initialization"
+                )
+            ),
+            BuildEntry(
                 version = "v13.7.5-xtra · Build 1374",
                 highlights = listOf(
-                    "Converted XtraSpace into a lightweight, uninstallable self-contained container plugin under Settings → Plugins and Home → Plugins",
-                    "Replaced secondary Android profiles with isolated zero-user-space container slots (:xtra_slot0..3), direct external APK import, and 1-tap Isolated Standalone fallback",
-                    "Added a thick outlined theme-matching loading bar overlay (Installing… / Uninstalling…) across all plugins and container staging",
-                    "Added a storage, RAM, and battery resource notice dialog with Accept / Abort before enabling XtraSpace Container",
-                    "Optimized RAM, battery, and storage with configurable idle slot auto-reap (0 MB idle RAM), onTrimMemory cache trimming, primary-ABI-only library extraction, and APK hard-linking",
-                    "Removed all remaining Xtra references and splash elements from the Standard Shizuku interface"
+                    "Converted XtraSpace into an uninstallable self-contained container plugin under Settings → Plugins and Home → Plugins",
+                    "Implemented isolated zero-user-space container slots (:xtra_slot0..3), direct external APK import, and 1-tap Isolated Standalone fallback",
+                    "Added a theme-matched installation progress overlay across all plugins and container staging",
+                    "Added a resource usage confirmation dialog before activating XtraSpace Container",
+                    "Added idle slot auto-reap, onTrimMemory cache trimming, primary-ABI-only library extraction, and APK hard-linking",
+                    "Added Ghost Mode (data-only mode with Telecom call screening), 7 hardware triggers for Screen X-Ray, Clipboard History Strip, and Command Deck Secret Lab layout",
+                    "Expanded Health Monitor and Auto-Fix across 16 system domains and hardened Emergency Kill Switch"
                 )
             ),
             BuildEntry(
                 version = "v13.7.4-xtra · Build 1370",
                 highlights = listOf(
-                    "Added Shizuku Link Interceptor plugin (strips tracking parameters, unwraps redirects, expands shortlinks, and screens Threat Intel)",
-                    "Added Clipboard Guardian plugin (auto-wipes OTPs/secrets, masks previews, scrubs copied URLs, locks background READ_CLIPBOARD via AppOps, and stores non-sensitive clips in an encrypted Quick-Vault)",
-                    "Made Shizuku Installer, Link Interceptor, and Clipboard Guardian fully installable & uninstallable under Settings → Plugins",
-                    "Added a dedicated Plugins section on Home that only displays installed plugins",
-                    "Matched active/allowed/blocked status pills to the active theme with clean inverted polarity when inactive or blocked",
-                    "Kept plugins, Xtra Build History, and Xtra telemetry strictly isolated from Standard Shizuku mode",
-                    "Hardened plugin activities and services for foldable fold/unfold resizing, Pixel Material You contrast, and Android 14–17 foreground service rules"
+                    "Added Shizuku Link Interceptor plugin with tracking parameter stripping, redirect unwrapping, shortlink expansion, and Threat Intel screening",
+                    "Added Clipboard Guardian plugin with auto-wipe timer, sensitive pattern masking, URL scrubbing, background READ_CLIPBOARD AppOps locking, and AES-GCM encrypted Quick-Vault",
+                    "Made Shizuku Installer, Link Interceptor, and Clipboard Guardian installable and uninstallable under Settings → Plugins",
+                    "Added a dynamic Plugins section on Home displaying only installed plugins",
+                    "Matched active, allowed, and blocked status badges to the active accent theme with inverted inactive states",
+                    "Added Google Public DNS and custom Private DNS configuration with hostname resolution",
+                    "Adapted layouts and foreground service declarations for Pixel, Samsung, foldable displays, and Android 14–17"
                 )
             ),
             BuildEntry(
                 version = "v13.7.3-xtra · Build 1369",
                 highlights = listOf(
-                    "Built native Shizuku Installer with Binder-streamed .apk, .apks, .xapk, and .apkm support and custom arrow-and-line plugin icon",
-                    "Fixed App Updater with rate-limit-free GitHub release fallback, OkHttp streaming downloads with progress, and direct Discover/Search installs",
-                    "Expanded App Updater repositories and Threat Intel blocklists",
-                    "Reorganized Settings (moved behavior toggles out of Appearance) and added an animated spinning Sun/Moon Dark Mode toggle",
-                    "Split Experimental Tools into Apps & Packages, System & Display, and Notifications & Labs sections",
-                    "Fixed Storage Map Mounts button, Radio Lab Verbose button, full-filesystem Cache Translator scan, and Binder Inspector parsing"
+                    "Built native Shizuku Installer with Binder-streamed .apk, .apks, .xapk, and .apkm split-bundle support and OS default-installer toggle",
+                    "Upgraded App Updater with GitHub release fallback, streaming downloads with progress, and direct Discover/Search installs",
+                    "Expanded App Updater source catalogs and Threat Intel tracker/malware blocklists",
+                    "Added animated Sun/Moon Light and Dark Mode toggle and reorganized Settings categories",
+                    "Organized Experimental Tools into Apps & Packages, System & Display, and Notifications & Labs",
+                    "Upgraded Storage Map, Radio Lab, full-filesystem Cache Translator scan, and Binder IPC Inspector"
                 )
             ),
             BuildEntry(
                 version = "v13.7.2-xtra · Build 1368",
                 highlights = listOf(
-                    "Added XtraSpace Launcher with open-app tabs, Recents cards, floating window option, and foldable layout support",
-                    "Added a floating edge arrow and spinning cat switcher with theme-matched eyes, plus left/right/bottom position in Settings",
-                    "Added Quick Settings tiles (master full-color picker plus two assignable app slots)",
-                    "Added Decoy PIN, Auto-Sleep timer slider, Fake Crash Cover, and Freeze All & Lock",
-                    "Added Move to Private Space option, pre-clone compatibility checks, and a quick intro card",
-                    "Added private & custom notifications with an XtraSpace tab in Notification Control, per-app vibration patterns, and theme bell badges",
-                    "Refined the XtraSpace status card with a spinning settings gear, cleaner bold Xtra header, and smoother boot splash silhouette"
+                    "Added XtraSpace Launcher with collapsible open-app tabs, Recents cards, floating window option, and foldable layout support",
+                    "Added floating edge launcher arrow with configurable left, right, or bottom edge anchoring",
+                    "Added Quick Settings tiles for XtraSpace and two assignable app slots with custom icon and label selection",
+                    "Added Decoy PIN, Auto-Sleep timer slider, per-app Fake Crash Cover, and Freeze All & Lock controls",
+                    "Added private and custom notifications with an XtraSpace tab in Notification Control, per-app vibration patterns, and unread home badge"
                 )
             ),
             BuildEntry(
                 version = "v13.7.1-xtra · Build 1367",
                 highlights = listOf(
-                    "Unified XtraSpace into one space with optional app-drawer visibility",
-                    "Added soft theme glow around cloned app icons on press/hold (removed yellow box)",
-                    "Adaptive and raster custom icons now bake directly into re-signed APKs for the app drawer",
-                    "Joined XtraSpace title with Xtra underlined in theme color",
-                    "Added collapsible Build History in About"
+                    "Unified XtraSpace management with APK re-signing, custom badge & icon baking, and full App Info/uninstall synchronization",
+                    "Added theme-accented icon glow and collapsible Build History timeline in About",
+                    "Expanded Device Info across Pixel, Samsung, and foldable hardware, SoC, kernel, thermal zones, display, and filesystem telemetry"
                 )
             ),
             BuildEntry(
                 version = "v13.7.0-xtra · Build 1364",
                 highlights = listOf(
-                    "Initial XtraSpace cloning, Icon Studio, and Material 3 About screen",
-                    "Icon Studio simplified to single clean Material 3 borders and made fully scrollable",
-                    "Added smooth pull-to-refresh and toolbar refresh in XtraSpace"
+                    "Introduced XtraSpace app cloning, Icon Studio, and Material 3 About screen",
+                    "Added 10 selectable app-wide UI fonts, 20+ accent palettes, Charcoal and Pitch Black dark surfaces, and Auto-Match dynamic launcher icon syncing",
+                    "Added Dual Experience mode switching between Shizuku Xtra and Standard Shizuku interfaces with preserved settings and launcher alias switching"
+                )
+            ),
+            BuildEntry(
+                version = "v13.6.x · System Suite, Security & Forensics Expansion",
+                highlights = listOf(
+                    "Added System Score 7-domain security and posture audit with sanitized Markdown and JSON report export",
+                    "Added Cert Inspector (system & user trust stores) and Cert Lab (custom CA and PKCS#12 certificate bundle creation)",
+                    "Added Radio Lab (live cell tower, NR/5G band, signal telemetry, and modem controls) and Sensor Lab (live hardware sensor oscilloscope)",
+                    "Added Service Watchdog (live background service monitor with restart guards) and Ghost Sweeper for orphaned package leftovers and stale APKs",
+                    "Added Crash Forensics (DropBox, ANR traces, and ApplicationExitInfo viewer) and Live Diagnostics real-time logcat & own-PID sentinel",
+                    "Added Encrypted File Vault, Intent Sniffer, Hidden Pages scanner, Hidden Feature Flags (device_config), Activity Launcher, and Binder IPC Inspector",
+                    "Added APK Toolkit (APK export, split bundle inspection, SHA-256 signature verification, and reinstall) and Cache Translator",
+                    "Added Emergency Kill Switch with instant multi-subsystem halt and guided Revival Options"
+                )
+            ),
+            BuildEntry(
+                version = "v13.5.x · Privacy, Networking, Terminal & Automation",
+                highlights = listOf(
+                    "Added Per-App Network Firewall (Blocklist and Lockdown modes) with UID netpolicy enforcement, live traffic metrics, and Quick Tile",
+                    "Added Device Protection suite: Private DNS manager (DoT presets), Tracker Blocker, Live Tracker Monitor, Threat-Intel feed engine, and Malware Shield",
+                    "Added Privacy Anti-Features countermeasures (OS-wide hardware mic/cam privacy switches, OEM telemetry suppression, AdServices opt-out, restricted settings unlock)",
+                    "Added Automations engine with scheduled, periodic, boot, and on-connect shell rules plus Quick Tile picker",
+                    "Added One-Tap System Profiles (Gaming, Battery Ultra, Privacy Lockdown, Focus) with baseline snapshot and timed automatic revert",
+                    "Added Interactive Shizuku Terminal (rish) with full ANSI/PTY rendering, saved scripts manager, and 40+ shz-* privileged CLI shims",
+                    "Added Privilege Escalator & Authority module (shell permission ceiling maximization, Doze whitelist, standby bucket, and LMK priority locking)"
+                )
+            ),
+            BuildEntry(
+                version = "v13.0–v13.4 · Core Modules & Material 3 Foundation",
+                highlights = listOf(
+                    "Migrated entire interface to Material 3 Expressive with edge-to-edge insets, collapsible dashboard sub-headers, categorized Home layout, and custom splash animation",
+                    "Added App Debloater (safe system/OEM bloatware remover with restore queue) and App Freezer & Hibernation (suspend, disable, and batch hibernate)",
+                    "Added Auto-Start Manager (boot receivers, JobScheduler jobs, and background wakelock controls) and App Permissions & AppOps Manager",
+                    "Added Battery & Power Monitor (hardware sysfs current/voltage/cycles, app drainers, WakeLocks, Doze tuning, and charge limiter)",
+                    "Added Storage Analyzer & interactive Filesystem Map, Input & Display Refresh Rate (Hz) / Function Mapper, and Kernel Parameter Tuner",
+                    "Added Health Monitor & Self-Healing Watchdog (multi-domain auditor, own-PID log sentinel, and Crash Watchdog)",
+                    "Added Notification Control (scheduled alerts, channel manager, and silent rules) and Quick Settings Tile suite"
+                )
+            ),
+            BuildEntry(
+                version = "v12.0–v12.9 · Modern Android & Wireless ADB Evolution",
+                highlights = listOf(
+                    "Expanded Wireless Debugging (ADB over TLS) pairing, mDNS port auto-discovery, and zero-expiry auto-start across Android 11–14",
+                    "Upgraded Shizuku UserService API lifecycle, remote Binder death-recipient handling, and multi-user client authorization",
+                    "Added persistent background Watchdog service, Direct Boot unlock handling, and TCP ADB fallback compatibility",
+                    "Improved privileged shell process reliability, SELinux context compatibility, and per-app runtime permission management",
+                    "Added automated ADB wireless port re-fetch and seamless reconnection after device reboot or Wi-Fi roaming"
+                )
+            ),
+            BuildEntry(
+                version = "v11.0–v11.9 · ADB Wireless Pairing & Binder API v11",
+                highlights = listOf(
+                    "Introduced PC-free Android 11 Wireless Debugging pairing using mDNS discovery and direct inline notification pairing code entry",
+                    "Upgraded Shizuku Binder IPC protocol to v11–v13 with transacted remote service binding and improved serialization safety",
+                    "Hardened server startup architecture for Android 11 and 12 scoped storage and background execution limits",
+                    "Added accessibility-assisted Wireless Debugging pairing support for Android TV and restricted OEM settings layouts",
+                    "Expanded privileged AIDL proxy stability across standard and vendor-customized Android frameworks"
+                )
+            ),
+            BuildEntry(
+                version = "v10.0 · Standard Shizuku Baseline",
+                highlights = listOf(
+                    "Core Shizuku server daemon exposing privileged ADB Shell (UID 2000) and Root (UID 0) Binder APIs directly to authorized client apps",
+                    "Replaced slow per-command su/adb shell process spawning with direct Java/AIDL system service IPC transactions",
+                    "Provided baseline Root start, Computer ADB start, and authorized application permission management",
+                    "Established lightweight native starter binary and client-server Binder handshake protocol"
                 )
             )
         )
 
         body.removeAllViews()
+        val cardSurface = MaterialColors.getColor(
+            this,
+            com.google.android.material.R.attr.colorSurfaceContainerLow,
+            0xFFEAE7E0.toInt()
+        )
         entries.forEachIndexed { idx, entry ->
-            if (idx > 0) {
-                body.addView(View(this).apply {
-                    layoutParams = android.widget.LinearLayout.LayoutParams(
-                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                        d(1)
-                    ).apply {
-                        topMargin = d(10)
-                        bottomMargin = d(10)
-                    }
-                    setBackgroundColor(ColorUtils.setAlphaComponent(secondaryColor, 48))
-                })
+            val entryCard = MaterialCardView(this).apply {
+                radius = d(20).toFloat()
+                cardElevation = 0f
+                strokeWidth = 0
+                setCardBackgroundColor(cardSurface)
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    if (idx > 0) topMargin = d(8)
+                }
             }
-            body.addView(TextView(this).apply {
+            val entryCol = android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                setPadding(d(14), d(12), d(14), d(12))
+            }
+            val entryHeader = android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                isClickable = true
+                isFocusable = true
+            }
+            val verText = TextView(this).apply {
                 text = entry.version
                 textSize = 13.5f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(primaryColor)
-                setPadding(0, 0, 0, d(4))
-            })
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    0,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                    1f
+                )
+            }
+            val countPill = TextView(this).apply {
+                text = "${entry.highlights.size}"
+                textSize = 11f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(onContainerColor)
+                setPadding(d(8), d(2), d(8), d(2))
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 999f * dp
+                    setColor(containerColor)
+                }
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = d(6) }
+            }
+            val entryChevron = ImageView(this).apply {
+                setImageResource(R.drawable.ic_drawer_chevron_down_24)
+                imageTintList = ColorStateList.valueOf(secondaryColor)
+                layoutParams = android.widget.LinearLayout.LayoutParams(d(18), d(18))
+            }
+            entryHeader.addView(verText)
+            entryHeader.addView(countPill)
+            entryHeader.addView(entryChevron)
+            entryCol.addView(entryHeader)
+
+            val entryItems = android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                setPadding(0, d(6), 0, 0)
+                visibility = if (idx == 0) View.VISIBLE else View.GONE
+            }
+            entryChevron.rotation = if (idx == 0) 180f else 0f
+
             entry.highlights.forEach { bullet ->
-                body.addView(TextView(this).apply {
+                entryItems.addView(TextView(this).apply {
                     text = "• $bullet"
-                    textSize = 12.8f
+                    textSize = 12.6f
                     setTextColor(secondaryColor)
                     setLineSpacing(0f, 1.16f)
                     setPadding(d(4), d(2), 0, d(2))
                 })
             }
+            entryCol.addView(entryItems)
+
+            var itemExpanded = idx == 0
+            entryHeader.setOnClickListener {
+                itemExpanded = !itemExpanded
+                android.transition.TransitionManager.beginDelayedTransition(entryCard)
+                entryItems.visibility = if (itemExpanded) View.VISIBLE else View.GONE
+                entryChevron.animate()
+                    .rotation(if (itemExpanded) 180f else 0f)
+                    .setDuration(180L)
+                    .start()
+            }
+
+            entryCard.addView(entryCol)
+            body.addView(entryCard)
         }
 
         var expanded = false

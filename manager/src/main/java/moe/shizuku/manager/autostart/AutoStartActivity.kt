@@ -187,6 +187,8 @@ class AutoStartActivity : AppBarActivity() {
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menu.add(0, 1, 0, "Refresh").setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
+        menu.add(0, 2, 1, "Export Boot Audit")
+        menu.add(0, 3, 2, "Restore Disabled")
         return true
     }
 
@@ -194,6 +196,55 @@ class AutoStartActivity : AppBarActivity() {
         return when (item.itemId) {
             android.R.id.home -> { finish(); true }
             1 -> { reloadAll(); true }
+            2 -> {
+                val disabled = allReceivers.filter { !it.isEnabled }
+                val report = buildString {
+                    appendLine("=== Auto-Start Boot & Job Audit ===")
+                    appendLine("Total Boot Receivers: ${allReceivers.size} (${disabled.size} disabled) · Tracked Job Apps: ${allJobs.size}")
+                    if (disabled.isNotEmpty()) {
+                        appendLine()
+                        appendLine("Disabled Receivers:")
+                        disabled.forEach { appendLine("• ${it.appLabel}: ${it.packageName}/${it.className}") }
+                    }
+                    if (allJobs.isNotEmpty()) {
+                        appendLine()
+                        appendLine("Top JobScheduler Apps:")
+                        allJobs.take(15).forEach { appendLine("• ${it.appLabel} (${it.packageName}): ${it.jobCount} job(s)") }
+                    }
+                }.trimEnd()
+                val cm = getSystemService(CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                cm?.setPrimaryClip(android.content.ClipData.newPlainText("Auto-Start Audit", report))
+                Toast.makeText(this, "Copied boot audit to clipboard", Toast.LENGTH_SHORT).show()
+                true
+            }
+            3 -> {
+                val disabled = allReceivers.filter { !it.isEnabled }
+                if (disabled.isEmpty()) {
+                    Toast.makeText(this, "No disabled boot receivers to restore", Toast.LENGTH_SHORT).show()
+                } else {
+                    MaterialAlertDialogBuilder(this)
+                        .setTitle("Restore ${disabled.size} Disabled Receiver(s)?")
+                        .setMessage("Re-enables all boot receivers currently blocked by Auto-Start Manager.")
+                        .setPositiveButton("Restore All") { _, _ ->
+                            progressBar.visibility = View.VISIBLE
+                            lifecycleScope.launch {
+                                var restored = 0
+                                for (r in disabled) {
+                                    if (AutoStartManager.setComponentEnabled(applicationContext, r.packageName, r.className, true).isSuccess) {
+                                        restored++
+                                    }
+                                }
+                                if (!isFinishing && !isDestroyed) {
+                                    Toast.makeText(this@AutoStartActivity, "Restored $restored receiver(s)", Toast.LENGTH_LONG).show()
+                                    reloadAll()
+                                }
+                            }
+                        }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show()
+                }
+                true
+            }
             else -> super.onOptionsItemSelected(item)
         }
     }

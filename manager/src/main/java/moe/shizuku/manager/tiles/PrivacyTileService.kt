@@ -16,20 +16,17 @@ import moe.shizuku.manager.utils.ShizukuShell
 
 class PrivacyTileService : TileService() {
 
-    private var scope: CoroutineScope? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var sensorsMuted = false
 
     override fun onStartListening() {
         super.onStartListening()
-        scope?.cancel()
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         refreshTile()
     }
 
-    override fun onStopListening() {
-        scope?.cancel()
-        scope = null
-        super.onStopListening()
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
     }
 
     override fun onClick() {
@@ -49,7 +46,7 @@ class PrivacyTileService : TileService() {
                 return@unlockAndRun
             }
             val nextMute = !sensorsMuted
-            scope?.launch {
+            scope.launch {
                 AntiFeaturesEngine.toggleCountermeasure(applicationContext, CountermeasureId.HARDWARE_MIC_PRIVACY, nextMute)
                 AntiFeaturesEngine.toggleCountermeasure(applicationContext, CountermeasureId.HARDWARE_CAM_PRIVACY, nextMute)
                 refreshTile()
@@ -80,7 +77,7 @@ class PrivacyTileService : TileService() {
             tile.updateTile()
             return
         }
-        scope?.launch {
+        scope.launch {
             val list = AntiFeaturesEngine.inspectSystemCountermeasures(applicationContext)
             val micMuted = list.firstOrNull { it.id == CountermeasureId.HARDWARE_MIC_PRIVACY }?.isNeutralized == true
             val camMuted = list.firstOrNull { it.id == CountermeasureId.HARDWARE_CAM_PRIVACY }?.isNeutralized == true

@@ -1080,8 +1080,8 @@ object AntiFeaturesEngine {
     }
 
     suspend fun unlockRestrictedSettingsForApp(packageName: String): Pair<Boolean, String> = withContext(Dispatchers.IO) {
-        val safePkg = packageName.replace("'", "")
-        val res = ShizukuShell.exec("appops set '$safePkg' ACCESS_RESTRICTED_SETTINGS allow")
+        val safePkg = packageName.trim()
+        val res = ShizukuShell.exec("appops set ${ShizukuShell.shellQuote(safePkg)} ACCESS_RESTRICTED_SETTINGS allow")
         DiagnosticsLogStore.record("Privacy", "ACCESS_RESTRICTED_SETTINGS allow for $safePkg (ok=${res.isSuccess})")
         Pair(
             res.isSuccess,

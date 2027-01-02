@@ -33,14 +33,14 @@ class HealthGaugeView @JvmOverloads constructor(
 
     private var displayedScore = 0f
     private var targetScore = 100
-    private var healthyModules = 12
-    private var totalModules = 12
+    private var healthyModules = 18
+    private var totalModules = 18
     private var gradeBadgeText = "OPTIMAL STATE"
 
     private var isScanning = false
     private var scanPhase = 0f
     private var pulsePhase = 0f
-    private var scanStageLabel = "AUDITING 12 MODULES"
+    private var scanStageLabel = "AUDITING 18 MODULES"
 
     private val arcRect = RectF()
     private val auraRect = RectF()
@@ -104,8 +104,8 @@ class HealthGaugeView @JvmOverloads constructor(
     private var pulseAnimator: ValueAnimator? = null
 
     private val scanStages = listOf(
-        "AUDITING 12 MODULES",
-        "VERIFYING TERMINAL CLI",
+        "AUDITING 18 MODULES",
+        "VERIFYING TERMINAL & AI",
         "CHECKING OWN-PID LOGS",
         "ASSESSING OPTIMAL STATE"
     )
@@ -124,7 +124,7 @@ class HealthGaugeView @JvmOverloads constructor(
         surfaceBgColor = ThemeColors.resolveAttr(
             context,
             android.R.attr.colorBackground,
-            if (isNight) Color.parseColor("#121316") else Color.parseColor("#F7F7FA")
+            if (isNight) Color.parseColor("#121316") else Color.parseColor("#E3E0D8")
         )
         trackColor = ThemeColors.resolveAttr(
             context,

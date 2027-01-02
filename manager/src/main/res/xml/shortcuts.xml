@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Google Assistant & Gemini App Actions (Android 11–17 universal compatibility) -->
+    <capability android:name="actions.intent.OPEN_APP_FEATURE">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="moe.shizuku.privileged.api"
+            android:targetClass="moe.shizuku.manager.plugins.aiagent.AiAgentVoiceTrampolineActivity">
+            <parameter
+                android:name="feature"
+                android:key="feature" />
+        </intent>
+    </capability>
+
+    <shortcut
+        android:shortcutId="ai_start_shizuku"
+        android:enabled="true"
+        android:icon="@drawable/ic_plugin_ai_agent"
+        android:shortcutShortLabel="@string/shortcut_start_shizuku"
+        android:shortcutLongLabel="@string/shortcut_start_shizuku">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="shizukuxtra://agent?feature=start_shizuku"
+            android:targetPackage="moe.shizuku.privileged.api"
+            android:targetClass="moe.shizuku.manager.plugins.aiagent.AiAgentVoiceTrampolineActivity" />
+        <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+            <parameter-binding android:key="feature" android:value="start shizuku" />
+        </capability-binding>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="ai_pair_shizuku"
+        android:enabled="true"
+        android:icon="@drawable/ic_plugin_ai_agent"
+        android:shortcutShortLabel="@string/shortcut_pair_shizuku"
+        android:shortcutLongLabel="@string/shortcut_pair_shizuku">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="shizukuxtra://agent?feature=pair_shizuku"
+            android:targetPackage="moe.shizuku.privileged.api"
+            android:targetClass="moe.shizuku.manager.plugins.aiagent.AiAgentVoiceTrampolineActivity" />
+        <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+            <parameter-binding android:key="feature" android:value="pair shizuku" />
+        </capability-binding>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="ai_diagnostics"
+        android:enabled="true"
+        android:icon="@drawable/ic_plugin_ai_agent"
+        android:shortcutShortLabel="@string/shortcut_diagnostics"
+        android:shortcutLongLabel="@string/shortcut_diagnostics">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="shizukuxtra://agent?feature=health"
+            android:targetPackage="moe.shizuku.privileged.api"
+            android:targetClass="moe.shizuku.manager.plugins.aiagent.AiAgentVoiceTrampolineActivity" />
+        <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+            <parameter-binding android:key="feature" android:value="diagnostics" />
+        </capability-binding>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="ai_terminal"
+        android:enabled="true"
+        android:icon="@drawable/ic_plugin_ai_agent"
+        android:shortcutShortLabel="@string/shortcut_terminal"
+        android:shortcutLongLabel="@string/shortcut_terminal">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="shizukuxtra://agent?feature=terminal"
+            android:targetPackage="moe.shizuku.privileged.api"
+            android:targetClass="moe.shizuku.manager.plugins.aiagent.AiAgentVoiceTrampolineActivity" />
+        <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+            <parameter-binding android:key="feature" android:value="terminal" />
+        </capability-binding>
+    </shortcut>
+
+</shortcuts>

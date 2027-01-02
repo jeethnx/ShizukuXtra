@@ -15,19 +15,16 @@ import moe.shizuku.manager.utils.ShizukuShell
 
 class FreezerTileService : TileService() {
 
-    private var scope: CoroutineScope? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     override fun onStartListening() {
         super.onStartListening()
-        scope?.cancel()
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         refreshTile()
     }
 
-    override fun onStopListening() {
-        scope?.cancel()
-        scope = null
-        super.onStopListening()
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
     }
 
     override fun onClick() {
@@ -46,7 +43,7 @@ class FreezerTileService : TileService() {
                 Toast.makeText(applicationContext, "Shizuku Xtra is offline", Toast.LENGTH_SHORT).show()
                 return@unlockAndRun
             }
-            scope?.launch {
+            scope.launch {
                 val msg = AppFreezerManager.hibernateManagedApps(applicationContext)
                 refreshTile()
                 Toast.makeText(applicationContext, msg, Toast.LENGTH_SHORT).show()

@@ -337,12 +337,8 @@
             android:summary="@string/settings_black_night_theme_summary"
             android:title="@string/settings_black_night_theme" />
 
-        <rikka.preference.SimpleMenuPreference
-            android:defaultValue="system"
-            android:entries="@array/ui_font_entries"
-            android:entryValues="@array/ui_font_values"
+        <Preference
             android:key="ui_font"
-            android:summary="%s"
             android:title="App Font" />
 
         <Preference
@@ -518,6 +514,12 @@
             android:icon="@drawable/ic_plugin_clipboard_guardian"
             android:title="Clipboard Guardian"
             android:summary="Tap for options · Toggle live auto-wipe &amp; clipboard protection" />
+
+        <moe.shizuku.manager.settings.PluginTogglePreference
+            android:key="plugin_ai_agent"
+            android:icon="@drawable/ic_plugin_ai_agent"
+            android:title="AI Agent Bridge"
+            android:summary="Not installed · Tap to install on-device AI &amp; Gemini AppFunctions bridge" />
 
     </PreferenceCategory>
 

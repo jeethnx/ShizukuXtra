@@ -124,6 +124,9 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
         <!-- 21 Selectable Launcher Icon Themes (including Standard Shizuku without Xtra) -->
@@ -788,7 +791,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="User-enabled Secret Lab Easter egg overlay displaying the Shizuku cat peeking from screen corners." />
+                android:value="User-enabled optional overlay companion." />
         </service>
 
         <service
@@ -1063,6 +1066,52 @@
                 <action android:name="${applicationId}.STOP" />
             </intent-filter>
         </receiver>
+
+        <activity
+            android:name=".plugins.aiagent.AiAgentBridgeActivity"
+            android:exported="false"
+            android:label="@string/home_ai_agent_title" />
+
+        <activity
+            android:name=".plugins.aiagent.AiAgentVoiceTrampolineActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:noHistory="true"
+            android:theme="@style/GrantPermissions">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="shizukuxtra" android:host="agent" />
+            </intent-filter>
+        </activity>
+
+        <receiver
+            android:name=".plugins.aiagent.AiAgentBridgeReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="${applicationId}.AI_AGENT_EXEC" />
+            </intent-filter>
+        </receiver>
+
+        <service
+            android:name=".plugins.aiagent.ShizukuXtraAppFunctionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_APP_FUNCTION_SERVICE"
+            tools:targetApi="36">
+            <property
+                android:name="android.app.appfunctions"
+                android:value="shizuku_xtra_app_functions.xml" />
+            <intent-filter>
+                <action android:name="android.app.appfunctions.AppFunctionService" />
+            </intent-filter>
+        </service>
+
+        <property
+            android:name="android.app.appfunctions.app_metadata"
+            android:resource="@xml/app_metadata" />
 
         <receiver android:name=".receiver.NotifAttemptReceiver" />
         <receiver android:name=".receiver.NotifCancelReceiver" />

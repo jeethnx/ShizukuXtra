@@ -35,6 +35,23 @@ abstract class AppActivity : MaterialActivity() {
         }
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        AppFontHelper.applyToAllWindows(this)
+    }
+
+    override fun onPrepareOptionsMenu(menu: android.view.Menu?): Boolean {
+        val result = super.onPrepareOptionsMenu(menu)
+        AppFontHelper.applyMenuFont(this, menu)
+        return result
+    }
+
+    override fun onMenuOpened(featureId: Int, menu: android.view.Menu): Boolean {
+        AppFontHelper.applyMenuFont(this, menu)
+        window?.decorView?.post { AppFontHelper.applyToAllWindows(this) }
+        return super.onMenuOpened(featureId, menu)
+    }
+
     override fun onSupportNavigateUp(): Boolean {
         if (!super.onSupportNavigateUp()) {
             finish()

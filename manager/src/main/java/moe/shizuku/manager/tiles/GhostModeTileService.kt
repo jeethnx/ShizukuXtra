@@ -19,19 +19,16 @@ import moe.shizuku.manager.utils.ShizukuShell
  */
 class GhostModeTileService : TileService() {
 
-    private var scope: CoroutineScope? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     override fun onStartListening() {
         super.onStartListening()
-        scope?.cancel()
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         refreshTile()
     }
 
-    override fun onStopListening() {
-        scope?.cancel()
-        scope = null
-        super.onStopListening()
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
     }
 
     override fun onClick() {
@@ -52,7 +49,7 @@ class GhostModeTileService : TileService() {
                 return@unlockAndRun
             }
             val next = !GhostModeEngine.isGhostModeEnabled()
-            scope?.launch {
+            scope.launch {
                 val (_, msg) = GhostModeEngine.setGhostMode(applicationContext, next)
                 refreshTile()
                 Toast.makeText(applicationContext, msg, Toast.LENGTH_SHORT).show()

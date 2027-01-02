@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="tag_font_applied" type="id" />
+    <item name="tag_font_rv_attached" type="id" />
+    <item name="tag_font_observer_attached" type="id" />
+    <item name="tag_font_preview_skip" type="id" />
+</resources>

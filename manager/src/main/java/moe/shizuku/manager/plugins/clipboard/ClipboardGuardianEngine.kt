@@ -3,10 +3,12 @@ package moe.shizuku.manager.plugins.clipboard
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.os.Build
 import android.os.PersistableBundle
+import android.provider.Settings
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -18,6 +20,7 @@ import moe.shizuku.manager.utils.ShizukuShell
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.KeyStore
+import java.text.SimpleDateFormat
 import java.util.Locale
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -40,6 +43,12 @@ object ClipboardGuardianEngine {
     private const val PREF_SENSITIVE_ONLY = "clipboard_guardian_sensitive_only"
     private const val PREF_AUTO_SCRUB_URLS = "clipboard_guardian_auto_scrub_urls"
     private const val PREF_VAULT_ENABLED = "clipboard_guardian_vault_enabled"
+    private const val PREF_PEEP_GUARD_ENABLED = "clipboard_guardian_peep_guard"
+    private const val PREF_ALERT_DIRECT_PASTES = "clipboard_guardian_alert_direct_pastes"
+    private const val PREF_PRESERVE_LINKED_CLIPBOARDS = "clipboard_guardian_preserve_linked"
+    private const val PREF_PEEP_ALERTS_JSON = "clipboard_guardian_peep_alerts_json"
+    private const val PREF_LAST_OP_TS_MS = "clipboard_guardian_last_op_ts_ms"
+    private const val PREF_STAT_SNOOPS_BLOCKED = "clipboard_guardian_stat_snoops_blocked"
     private const val PREF_VAULT_ENC_DATA = "clipboard_guardian_vault_enc"
     private const val PREF_HISTORY_ENC_DATA = "clipboard_guardian_history_enc"
     private const val PREF_STAT_WIPED = "clipboard_guardian_stat_wiped"
@@ -48,8 +57,47 @@ object ClipboardGuardianEngine {
     private const val KEYSTORE_ALIAS = "shizuku_xtra_clipboard_vault_aes"
     const val ACTION_HISTORY_UPDATED = "moe.shizuku.manager.clipboard.ACTION_HISTORY_UPDATED"
 
+    /**
+     * Known cross-device / Link to Windows / linked-clipboard packages preserved automatically
+     * so Clipboard Guardian never breaks phone-to-PC or cross-device clipboard sync.
+     */
+    val LINKED_CLIPBOARD_PACKAGES: Set<String> = setOf(
+        // Microsoft Link to Windows / Phone Link / Cross-Device
+        "com.microsoft.appmanager",
+        "com.microsoft.yourphone",
+        "com.microsoft.crossdevice",
+        "com.microsoft.windowsintune.companyportal",
+        // Samsung Link to Windows, Multi Control, Continuity, Flow & Clipboard UI
+        "com.samsung.android.mdx",
+        "com.samsung.android.mdx.kit",
+        "com.samsung.android.mdx.quickboard",
+        "com.samsung.android.app.sharelive",
+        "com.samsung.android.mdecservice",
+        "com.samsung.android.clipboarduiservice",
+        "com.samsung.android.honeyboard",
+        "com.samsung.android.samsungflow",
+        "com.samsung.android.scloud",
+        // Google / Pixel Cross-Device, Gboard & System Intelligence
+        "com.google.android.gms",
+        "com.google.android.crossdevice",
+        "com.google.android.inputmethod.latin",
+        "com.google.android.as",
+        "com.google.android.ext.services",
+        // Popular third-party linked-clipboard tools
+        "org.kde.kdeconnect_tp",
+        "com.pushbullet.android",
+        "com.joaomgcd.join",
+        "com.localsend.localsend_app"
+    )
+
+    private val SYSTEM_CLIPBOARD_EXEMPT: Set<String> = setOf(
+        "android",
+        "com.android.systemui",
+        "com.android.clipboard"
+    )
+
     val WIPE_DELAY_OPTIONS: List<Pair<Int, String>> = listOf(
-        0 to "Off",
+        0 to "Off (Protect)",
         15 to "15s",
         30 to "30s",
         60 to "60s",
@@ -77,7 +125,17 @@ object ClipboardGuardianEngine {
         val packageName: String,
         val appLabel: String,
         val mode: String, // "allow", "ignore", "deny", "default"
-        val isIme: Boolean
+        val isIme: Boolean,
+        val isLinked: Boolean = false
+    )
+
+    data class PasteAlertEvent(
+        val timestampMs: Long,
+        val packageName: String,
+        val appLabel: String,
+        val procState: String,
+        val blocked: Boolean,
+        val isDirectPaste: Boolean
     )
 
     // Live transient countdown state shared between service and UI
@@ -109,11 +167,43 @@ object ClipboardGuardianEngine {
         ShizukuSettings.getPreferences()?.edit()?.putBoolean(PREF_GUARDIAN_ENABLED, enabled)?.apply()
     }
 
+    // Default 0 = Protect without wiping clipboard; auto-logs encrypted until user wipes
     fun getAutoWipeSeconds(): Int =
-        ShizukuSettings.getPreferences()?.getInt(PREF_AUTO_WIPE_SEC, 30) ?: 30
+        ShizukuSettings.getPreferences()?.getInt(PREF_AUTO_WIPE_SEC, 0) ?: 0
 
     fun setAutoWipeSeconds(seconds: Int) {
         ShizukuSettings.getPreferences()?.edit()?.putInt(PREF_AUTO_WIPE_SEC, seconds)?.apply()
+    }
+
+    fun isProtectWithoutWiping(): Boolean = getAutoWipeSeconds() == 0
+
+    fun isPeepGuardEnabled(): Boolean =
+        ShizukuSettings.getPreferences()?.getBoolean(PREF_PEEP_GUARD_ENABLED, true) ?: true
+
+    fun setPeepGuardEnabled(enabled: Boolean) {
+        ShizukuSettings.getPreferences()?.edit()?.putBoolean(PREF_PEEP_GUARD_ENABLED, enabled)?.apply()
+    }
+
+    fun isAlertOnDirectPaste(): Boolean =
+        ShizukuSettings.getPreferences()?.getBoolean(PREF_ALERT_DIRECT_PASTES, true) ?: true
+
+    fun setAlertOnDirectPaste(enabled: Boolean) {
+        ShizukuSettings.getPreferences()?.edit()?.putBoolean(PREF_ALERT_DIRECT_PASTES, enabled)?.apply()
+    }
+
+    fun isPreserveLinkedClipboards(): Boolean =
+        ShizukuSettings.getPreferences()?.getBoolean(PREF_PRESERVE_LINKED_CLIPBOARDS, true) ?: true
+
+    fun setPreserveLinkedClipboards(enabled: Boolean) {
+        ShizukuSettings.getPreferences()?.edit()?.putBoolean(PREF_PRESERVE_LINKED_CLIPBOARDS, enabled)?.apply()
+    }
+
+    fun getSnoopsBlockedCount(): Int =
+        ShizukuSettings.getPreferences()?.getInt(PREF_STAT_SNOOPS_BLOCKED, 0) ?: 0
+
+    private fun incrementSnoopsBlocked() {
+        val prefs = ShizukuSettings.getPreferences() ?: return
+        prefs.edit().putInt(PREF_STAT_SNOOPS_BLOCKED, getSnoopsBlockedCount() + 1).apply()
     }
 
     fun isSensitiveOnlyWipe(): Boolean =
@@ -295,6 +385,25 @@ object ClipboardGuardianEngine {
         }.getOrDefault(emptySet())
     }
 
+    fun getActiveAutofillPackage(context: Context): String? {
+        return runCatching {
+            val flat = Settings.Secure.getString(context.contentResolver, "autofill_service") ?: return@runCatching null
+            ComponentName.unflattenFromString(flat)?.packageName
+        }.getOrNull()
+    }
+
+    fun isLinkedClipboardPackage(packageName: String): Boolean = packageName in LINKED_CLIPBOARD_PACKAGES
+
+    fun getTrustedClipboardPackages(context: Context): Set<String> = buildSet {
+        add(context.packageName)
+        addAll(SYSTEM_CLIPBOARD_EXEMPT)
+        addAll(getEnabledImePackages(context))
+        getActiveAutofillPackage(context)?.let { add(it) }
+        if (isPreserveLinkedClipboards()) {
+            addAll(LINKED_CLIPBOARD_PACKAGES)
+        }
+    }
+
     suspend fun loadUserAppsClipboardAccess(context: Context): List<AppClipAccess> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
         val imes = getEnabledImePackages(context)
@@ -318,7 +427,10 @@ object ClipboardGuardianEngine {
 
         @Suppress("DEPRECATION")
         val apps = runCatching { pm.getInstalledApplications(0) }.getOrDefault(emptyList())
-        apps.filter { (it.flags and ApplicationInfo.FLAG_SYSTEM) == 0 && it.packageName != context.packageName }
+        apps.filter {
+            it.packageName != context.packageName &&
+                (((it.flags and ApplicationInfo.FLAG_SYSTEM) == 0) || it.packageName in LINKED_CLIPBOARD_PACKAGES)
+        }
             .map { ai ->
                 val label = runCatching { ai.loadLabel(pm).toString() }.getOrDefault(ai.packageName)
                 val mode = modeMap[ai.packageName] ?: "allow"
@@ -326,11 +438,13 @@ object ClipboardGuardianEngine {
                     packageName = ai.packageName,
                     appLabel = label,
                     mode = mode,
-                    isIme = ai.packageName in imes
+                    isIme = ai.packageName in imes,
+                    isLinked = isLinkedClipboardPackage(ai.packageName)
                 )
             }
             .sortedWith(
                 compareByDescending<AppClipAccess> { it.mode == "ignore" || it.mode == "deny" }
+                    .thenByDescending { it.isLinked }
                     .thenBy { it.appLabel.lowercase(Locale.ROOT) }
             )
     }
@@ -341,7 +455,7 @@ object ClipboardGuardianEngine {
                 return@withContext false to "Start Shizuku first to enforce READ_CLIPBOARD AppOps"
             }
             val mode = if (block) "ignore" else "allow"
-            val res = ShizukuShell.exec("cmd appops set $packageName READ_CLIPBOARD $mode")
+            val res = ShizukuShell.exec("cmd appops set ${ShizukuShell.shellQuote(packageName)} READ_CLIPBOARD $mode")
             if (res.isSuccess) {
                 true to if (block) "Blocked $packageName from reading clipboard" else "Allowed $packageName clipboard access"
             } else {
@@ -353,23 +467,161 @@ object ClipboardGuardianEngine {
         if (!ShizukuShell.isAvailable()) {
             return@withContext 0 to "Start Shizuku first to lock background apps"
         }
-        val imes = getEnabledImePackages(context)
+        val trusted = getTrustedClipboardPackages(context)
         val pm = context.packageManager
         @Suppress("DEPRECATION")
         val targets = runCatching { pm.getInstalledApplications(0) }.getOrDefault(emptyList())
             .filter { (it.flags and ApplicationInfo.FLAG_SYSTEM) == 0 }
             .map { it.packageName }
-            .filter { it != context.packageName && it !in imes }
+            .filter { it !in trusted }
 
-        if (targets.isEmpty()) return@withContext 0 to "No non-keyboard user apps to lock"
-        val script = targets.joinToString("\n") { pkg -> "cmd appops set $pkg READ_CLIPBOARD ignore" }
+        if (targets.isEmpty()) return@withContext 0 to "No untrusted user apps to lock"
+        val script = targets.joinToString("\n") { pkg ->
+            "cmd appops set ${ShizukuShell.shellQuote(pkg)} READ_CLIPBOARD ignore"
+        }
         val res = ShizukuShell.exec(script)
         if (res.isSuccess) {
-            targets.size to "Locked ${targets.size} app(s) from reading clipboard (keyboards preserved)"
+            val suffix = if (isPreserveLinkedClipboards()) {
+                "keyboards, autofill & linked clipboards preserved"
+            } else {
+                "keyboards & autofill preserved"
+            }
+            targets.size to "Locked ${targets.size} app(s) ($suffix)"
         } else {
             0 to (res.stderr.ifBlank { "Failed to lock apps" })
         }
     }
+
+    // --- Real-time Peeping-Tom & Paste Sentinel (via Shizuku appops) ---
+
+    fun getPasteAlerts(): List<PasteAlertEvent> {
+        val raw = ShizukuSettings.getPreferences()?.getString(PREF_PEEP_ALERTS_JSON, null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    add(
+                        PasteAlertEvent(
+                            timestampMs = o.optLong("ts"),
+                            packageName = o.optString("pkg"),
+                            appLabel = o.optString("lbl"),
+                            procState = o.optString("st"),
+                            blocked = o.optBoolean("blk"),
+                            isDirectPaste = o.optBoolean("dir")
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun clearPasteAlerts() {
+        ShizukuSettings.getPreferences()?.edit()?.remove(PREF_PEEP_ALERTS_JSON)?.apply()
+    }
+
+    private fun appendPasteAlert(context: Context, event: PasteAlertEvent) {
+        val current = getPasteAlerts()
+        // Dedup identical package+timestamp
+        if (current.any { it.packageName == event.packageName && it.timestampMs == event.timestampMs }) return
+        val updated = (listOf(event) + current).take(60)
+        val arr = JSONArray()
+        updated.forEach { e ->
+            arr.put(
+                JSONObject()
+                    .put("ts", e.timestampMs)
+                    .put("pkg", e.packageName)
+                    .put("lbl", e.appLabel)
+                    .put("st", e.procState)
+                    .put("blk", e.blocked)
+                    .put("dir", e.isDirectPaste)
+            )
+        }
+        ShizukuSettings.getPreferences()?.edit()?.putString(PREF_PEEP_ALERTS_JSON, arr.toString())?.apply()
+        if (event.blocked) incrementSnoopsBlocked()
+        runCatching {
+            context.sendBroadcast(android.content.Intent(ACTION_HISTORY_UPDATED).setPackage(context.packageName))
+        }
+    }
+
+    /**
+     * Scans Android AppOps `READ_CLIPBOARD` telemetry for newly occurred clipboard reads.
+     * - Background/snooping reads (non `top-s`) by untrusted apps are INSTANTLY BLOCKED and returned.
+     * - Direct foreground pastes (`top-s`) are NEVER blocked and returned as alerts if enabled.
+     * - IME keyboards, active autofill, system clipboard UI, and Link to Windows / linked clipboards
+     *   are automatically ignored so syncing and suggested pastes keep working seamlessly.
+     */
+    suspend fun scanForClipboardAccessEvents(context: Context): List<PasteAlertEvent> =
+        withContext(Dispatchers.IO) {
+            if (!ShizukuShell.isAvailable() || !isPeepGuardEnabled()) return@withContext emptyList()
+            val res = ShizukuShell.exec("dumpsys appops --op READ_CLIPBOARD 2>/dev/null", timeoutMs = 6_000L)
+            if (!res.isSuccess || res.stdout.isBlank()) return@withContext emptyList()
+
+            val prefs = ShizukuSettings.getPreferences() ?: return@withContext emptyList()
+            val prevMaxTs = prefs.getLong(PREF_LAST_OP_TS_MS, 0L)
+            val isBaselineRun = prevMaxTs == 0L
+            var newMaxTs = prevMaxTs
+
+            val trusted = getTrustedClipboardPackages(context)
+            val pm = context.packageManager
+            val dateFmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US)
+            val accessRegex = Regex("""Access:\s*\[([^\]]+)]\s*(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3})""")
+
+            val detected = mutableListOf<PasteAlertEvent>()
+            var currentPkg = ""
+            var inReadClip = false
+
+            res.stdout.lineSequence().forEach { rawLine ->
+                val trimmed = rawLine.trim()
+                if (trimmed.startsWith("Package ") && trimmed.endsWith(":")) {
+                    currentPkg = trimmed.removePrefix("Package ").removeSuffix(":").trim()
+                    inReadClip = false
+                } else if (trimmed.startsWith("READ_CLIPBOARD")) {
+                    inReadClip = true
+                } else if (trimmed.startsWith("Access:") && inReadClip && currentPkg.isNotEmpty()) {
+                    val m = accessRegex.find(trimmed) ?: return@forEach
+                    val stateTag = m.groupValues[1].trim()
+                    val tsStr = m.groupValues[2]
+                    val tsMs = runCatching { dateFmt.parse(tsStr)?.time ?: 0L }.getOrDefault(0L)
+                    if (tsMs <= 0L) return@forEach
+                    if (tsMs > newMaxTs) newMaxTs = tsMs
+                    if (isBaselineRun || tsMs <= prevMaxTs) return@forEach
+                    if (currentPkg in trusted) return@forEach
+
+                    val isDirectForeground = stateTag.equals("top-s", ignoreCase = true)
+                    val appLabel = runCatching {
+                        val ai = pm.getApplicationInfo(currentPkg, 0)
+                        ai.loadLabel(pm).toString()
+                    }.getOrDefault(currentPkg)
+
+                    if (isDirectForeground) {
+                        if (isAlertOnDirectPaste()) {
+                            val ev = PasteAlertEvent(tsMs, currentPkg, appLabel, stateTag, blocked = false, isDirectPaste = true)
+                            appendPasteAlert(context, ev)
+                            detected.add(ev)
+                        }
+                    } else {
+                        // Instant peeping-tom block!
+                        ShizukuShell.exec("cmd appops set ${ShizukuShell.shellQuote(currentPkg)} READ_CLIPBOARD ignore", timeoutMs = 4_000L)
+                        val ev = PasteAlertEvent(tsMs, currentPkg, appLabel, stateTag, blocked = true, isDirectPaste = false)
+                        appendPasteAlert(context, ev)
+                        detected.add(ev)
+                    }
+                } else if (trimmed.isNotEmpty() && !trimmed.startsWith("Reject:") && !trimmed.startsWith("Access:") &&
+                    !trimmed.startsWith("READ_CLIPBOARD") && rawLine.startsWith("      ")
+                ) {
+                    inReadClip = false
+                }
+            }
+
+            if (newMaxTs > prevMaxTs || isBaselineRun) {
+                prefs.edit().putLong(
+                    PREF_LAST_OP_TS_MS,
+                    if (newMaxTs > 0L) newMaxTs else System.currentTimeMillis()
+                ).apply()
+            }
+            detected
+        }
 
     suspend fun restoreAllClipboardDefaults(context: Context): Pair<Int, String> = withContext(Dispatchers.IO) {
         if (!ShizukuShell.isAvailable()) {
@@ -488,7 +740,7 @@ object ClipboardGuardianEngine {
         ShizukuSettings.getPreferences()?.edit()?.remove(PREF_VAULT_ENC_DATA)?.apply()
     }
 
-    private fun persistVault(entries: List<VaultEntry>) {
+    fun persistVault(entries: List<VaultEntry>) {
         val arr = JSONArray()
         entries.forEach { e ->
             arr.put(
@@ -502,6 +754,8 @@ object ClipboardGuardianEngine {
         val enc = encryptVaultJson(arr.toString())
         ShizukuSettings.getPreferences()?.edit()?.putString(PREF_VAULT_ENC_DATA, enc)?.apply()
     }
+
+    fun isVaultEncryptedHardwareBacked(): Boolean = getOrCreateVaultKey() != null
 
     // --- Auto-Fetched / Auto-Saved Clipboard History Log (Encrypted, Date & Time Stamped) ---
 

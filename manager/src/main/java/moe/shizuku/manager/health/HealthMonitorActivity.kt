@@ -96,7 +96,7 @@ class HealthMonitorActivity : AppBarActivity() {
 
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         supportActionBar?.title = getString(R.string.home_health_title)
-        supportActionBar?.subtitle = "12-Domain Guardian · Self-Healing · Own-App Logs"
+        supportActionBar?.subtitle = "18-Domain Guardian · Self-Healing · Own-App Logs"
 
         gaugeView = findViewById(R.id.health_gauge_view)
         kpiModulesVal = findViewById(R.id.kpi_modules_val)

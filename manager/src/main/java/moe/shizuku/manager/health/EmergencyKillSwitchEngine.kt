@@ -467,7 +467,9 @@ object EmergencyKillSwitchEngine {
             moe.shizuku.manager.lab.XrayGestureTriggerService.stop(appCtx)
             moe.shizuku.manager.lab.ShizukuCornerCatService.stop(appCtx)
             moe.shizuku.manager.plugins.clipboard.ClipboardGuardianService.stop(appCtx)
-            steps.add("Stopped X-Ray triggers, Corner Cat, and Clipboard Guardian")
+            moe.shizuku.manager.plugins.aiagent.AiAgentBridgeEngine.setUnshackledMode(false)
+            moe.shizuku.manager.plugins.aiagent.AiAgentBridgeEngine.setBridgeEnabled(false)
+            steps.add("Stopped X-Ray triggers, Shizuku Cat, Clipboard Guardian, and paused AI Agent Bridge")
         }.onFailure { warnings.add("Plugin/Lab service stop: ${it.message}") }
 
         steps.add(stopDaemonSafely())

@@ -37,6 +37,10 @@ public class ThemeHelper {
 
     @StyleRes
     public static int getThemeStyleRes(Context context) {
+        boolean isNight = ResourceUtils.isNightMode(context.getResources().getConfiguration());
+        if (!isNight) {
+            return R.style.ThemeOverlay_ComfyLight;
+        }
         switch (getTheme(context)) {
             case THEME_BLACK:
                 return R.style.ThemeOverlay_Black;

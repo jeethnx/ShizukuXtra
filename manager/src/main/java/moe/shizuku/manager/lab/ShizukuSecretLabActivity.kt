@@ -45,9 +45,11 @@ class ShizukuSecretLabActivity : AppBarActivity() {
     private lateinit var btnXrayScope: MaterialButton
     private lateinit var jobsStatus: TextView
     private lateinit var swCornerCat: MaterialSwitch
+    private lateinit var swCatMuteMeow: MaterialSwitch
 
     private var currentCloaked: Set<String> = emptySet()
     private var bindingCatSwitch: Boolean = false
+    private var bindingCatMuteSwitch: Boolean = false
     private var bindingGhostSwitch: Boolean = false
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
@@ -73,6 +75,7 @@ class ShizukuSecretLabActivity : AppBarActivity() {
         btnXrayScope = findViewById(R.id.btn_lab_xray_scope)
         jobsStatus = findViewById(R.id.lab_jobs_status)
         swCornerCat = findViewById(R.id.sw_lab_corner_cat)
+        swCatMuteMeow = findViewById(R.id.sw_lab_cat_mute_meow)
 
         styleMatteDeckSurfaces()
         setupCategoryFilter()
@@ -135,12 +138,17 @@ class ShizukuSecretLabActivity : AppBarActivity() {
                 setColor(primary)
             }
         } else {
+            val surfaceLow = MaterialColors.getColor(
+                this,
+                com.google.android.material.R.attr.colorSurfaceContainerLow,
+                onPrimary
+            )
             heroEnginePill.setTextColor(primary)
             heroEnginePill.background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = 999f
-                setColor(onPrimary)
-                setStroke(dp(1), ColorUtils.setAlphaComponent(primary, 180))
+                setColor(surfaceLow)
+                setStroke(dp(1), ColorUtils.setAlphaComponent(primary, 150))
             }
         }
     }
@@ -387,7 +395,7 @@ class ShizukuSecretLabActivity : AppBarActivity() {
             }
         }
 
-        // 6. Easter Egg: Glowing Corner-Peeking Shizuku Cat
+        // 6. Easter Egg: Shizuku Cat
         syncCatSwitchAndMetric()
         swCornerCat.setOnCheckedChangeListener { _, checked ->
             if (bindingCatSwitch) return@setOnCheckedChangeListener
@@ -396,7 +404,7 @@ class ShizukuSecretLabActivity : AppBarActivity() {
                     bindingCatSwitch = true
                     swCornerCat.isChecked = false
                     bindingCatSwitch = false
-                    Toast.makeText(this, "Grant Display Over Other Apps so the Shizuku cat can peek anywhere", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "Grant Display Over Other Apps to enable Shizuku Cat", Toast.LENGTH_LONG).show()
                     runCatching {
                         startActivity(
                             Intent(
@@ -408,12 +416,21 @@ class ShizukuSecretLabActivity : AppBarActivity() {
                     return@setOnCheckedChangeListener
                 }
                 ShizukuCornerCatService.start(applicationContext, peekImmediately = true)
-                Toast.makeText(this, "Shizuku Cat enabled · Peeks every 5–10 min!", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Shizuku Cat enabled", Toast.LENGTH_SHORT).show()
             } else {
                 ShizukuCornerCatService.stop(applicationContext)
-                Toast.makeText(this, "Shizuku Cat tucked away", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Shizuku Cat disabled", Toast.LENGTH_SHORT).show()
             }
             syncCatSwitchAndMetric()
+        }
+        swCatMuteMeow.setOnCheckedChangeListener { _, muted ->
+            if (bindingCatMuteSwitch) return@setOnCheckedChangeListener
+            ShizukuCornerCatService.setMeowMuted(muted)
+            Toast.makeText(
+                this,
+                if (muted) "Meow muted" else "Meow unmuted",
+                Toast.LENGTH_SHORT
+            ).show()
         }
         findViewById<MaterialButton>(R.id.btn_lab_cat_peek_now).setOnClickListener {
             if (!Settings.canDrawOverlays(this)) {
@@ -524,6 +541,9 @@ class ShizukuSecretLabActivity : AppBarActivity() {
         bindingCatSwitch = true
         swCornerCat.isChecked = catOn
         bindingCatSwitch = false
+        bindingCatMuteSwitch = true
+        swCatMuteMeow.isChecked = ShizukuCornerCatService.isMeowMuted()
+        bindingCatMuteSwitch = false
         metricCatVal.text = if (catOn) "ACTIVE" else "SLEEPING"
     }
 

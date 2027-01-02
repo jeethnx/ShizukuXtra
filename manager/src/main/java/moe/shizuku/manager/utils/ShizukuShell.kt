@@ -43,7 +43,7 @@ object ShizukuShell {
 
     fun isAvailable(): Boolean {
         if (ShizukuSettings.isEmergencyKillSwitchActive()) return false
-        return ShizukuStateMachine.isRunning() && Shizuku.pingBinder()
+        return ShizukuStateMachine.isRunning() && runCatching { Shizuku.pingBinder() }.getOrDefault(false)
     }
 
     fun isBinderAliveRaw(): Boolean {

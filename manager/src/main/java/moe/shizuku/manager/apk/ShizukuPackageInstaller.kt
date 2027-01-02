@@ -145,11 +145,12 @@ object ShizukuPackageInstaller {
             return@withContext true to "Shizuku Installer plugin uninstalled"
         }
         if (ShizukuShell.isAvailable()) {
+            val safePkg = ShizukuShell.shellQuote(pkg)
             val spaceId = moe.shizuku.manager.cloner.AppSpaceEngine.getSavedSpaceUserId()
             if (spaceId > 0) {
-                ShizukuShell.exec("pm uninstall --user $spaceId $pkg 2>/dev/null || true", timeoutMs = 6_000L)
+                ShizukuShell.exec("pm uninstall --user $spaceId $safePkg 2>/dev/null || true", timeoutMs = 6_000L)
             }
-            val res = ShizukuShell.exec("pm uninstall $pkg", timeoutMs = 15_000L)
+            val res = ShizukuShell.exec("pm uninstall $safePkg", timeoutMs = 15_000L)
             if (res.isSuccess || findInstalledNativePluginPkg(context) == null) {
                 return@withContext true to "Uninstalled Shizuku Installer plugin"
             }
@@ -495,7 +496,7 @@ object ShizukuPackageInstaller {
                     val spaceId = moe.shizuku.manager.cloner.AppSpaceEngine.getSavedSpaceUserId()
                     if (spaceId > 0) {
                         NATIVE_PLUGIN_KNOWN_PKGS.forEach { pkg ->
-                            ShizukuShell.exec("pm uninstall --user $spaceId $pkg 2>/dev/null || true", timeoutMs = 6_000L)
+                            ShizukuShell.exec("pm uninstall --user $spaceId ${ShizukuShell.shellQuote(pkg)} 2>/dev/null || true", timeoutMs = 6_000L)
                         }
                     }
                     true to "Installed native Shizuku Installer plugin!"

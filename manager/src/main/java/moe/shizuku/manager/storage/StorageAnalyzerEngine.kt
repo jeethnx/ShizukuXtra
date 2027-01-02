@@ -86,10 +86,10 @@ object StorageAnalyzerEngine {
             )
         }
 
-        // 3. Scan /sdcard/Android/data and /sdcard/Android/obb for orphaned leftover folders
+        // 3. Scan /sdcard/Android/data, /sdcard/Android/obb, and /sdcard/Android/media for orphaned folders
         val orphans = ArrayList<OrphanFolderEntry>()
         val scanOut = ShizukuShell.exec(
-            "for d in /sdcard/Android/data /sdcard/Android/obb; do " +
+            "for d in /sdcard/Android/data /sdcard/Android/obb /sdcard/Android/media; do " +
                 "if [ -d \"\$d\" ]; then " +
                 "  for f in \"\$d\"/*; do " +
                 "    [ -d \"\$f\" ] || continue; " +
@@ -140,7 +140,11 @@ object StorageAnalyzerEngine {
                     OrphanFolderEntry(
                         path = fullPath,
                         folderName = name,
-                        locationTag = if (dir.endsWith("/obb")) "OBB" else "Android/data",
+                        locationTag = when {
+                            dir.endsWith("/obb") -> "OBB"
+                            dir.endsWith("/media") -> "Android/media"
+                            else -> "Android/data"
+                        },
                         sizeBytes = sizeByPath[fullPath] ?: 0L
                     )
                 )
@@ -160,8 +164,13 @@ object StorageAnalyzerEngine {
     }
 
     suspend fun trimGlobalCaches(): ShellResult = withContext(Dispatchers.IO) {
-        val res = ShizukuShell.exec("pm trim-caches 999999999999")
-        DiagnosticsLogStore.record("StorageAnalyzer", "Global pm trim-caches executed (ok=${res.isSuccess})")
+        val res = ShizukuShell.exec(
+            "pm trim-caches 999999999999 2>/dev/null; " +
+                "for c in /sdcard/Android/data/*/cache; do [ -d \"\$c\" ] && rm -rf \"\$c\"/* 2>/dev/null; done; " +
+                "true",
+            timeoutMs = 25_000L
+        )
+        DiagnosticsLogStore.record("StorageAnalyzer", "Global + external cache sweep executed (ok=${res.isSuccess})")
         res
     }
 
@@ -180,8 +189,10 @@ object StorageAnalyzerEngine {
     }
 
     suspend fun deleteOrphanFolder(entry: OrphanFolderEntry): ShellResult = withContext(Dispatchers.IO) {
-        // Strict safety guard: only allow deleting direct children of /sdcard/Android/data or /sdcard/Android/obb
-        val validPrefix = entry.path.startsWith("/sdcard/Android/data/") || entry.path.startsWith("/sdcard/Android/obb/")
+        // Strict safety guard: only allow deleting direct children of Android/{data,obb,media}
+        val validPrefix = entry.path.startsWith("/sdcard/Android/data/") ||
+            entry.path.startsWith("/sdcard/Android/obb/") ||
+            entry.path.startsWith("/sdcard/Android/media/")
         if (!validPrefix || entry.path.contains("..") || entry.folderName.contains('/')) {
             return@withContext ShellResult(-1, "", "Rejected unsafe path: ${entry.path}")
         }

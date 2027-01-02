@@ -782,14 +782,14 @@ object HiddenPagesEngine {
             }
             var broadcastOk = false
             for (act in broadcastActions) {
-                val r = ShizukuShell.exec("am broadcast --user 0 -a '$act' -d android_secret_code://$cleanCode")
+                val r = ShizukuShell.exec("am broadcast --user 0 -a ${ShizukuShell.shellQuote(act)} -d ${ShizukuShell.shellQuote("android_secret_code://$cleanCode")}")
                 if (r.isSuccess && r.stdout.contains("Broadcast completed")) {
                     broadcastOk = true
                 }
             }
             var directOk = false
             for (comp in entry.fallbackComponents) {
-                val r = ShizukuShell.exec("am start --user 0 -n '$comp'")
+                val r = ShizukuShell.exec("am start --user 0 -n ${ShizukuShell.shellQuote(comp)}")
                 if (r.isSuccess && !r.combined.contains("Error", true) && !r.combined.contains("does not exist", true)) {
                     directOk = true
                     break
@@ -811,7 +811,7 @@ object HiddenPagesEngine {
             addAll(entry.fallbackComponents)
         }
         for (comp in candidates) {
-            val res = ShizukuShell.exec("am start --user 0 -n '$comp'")
+            val res = ShizukuShell.exec("am start --user 0 -n ${ShizukuShell.shellQuote(comp)}")
             if (res.isSuccess && !res.combined.contains("Error", true) && !res.combined.contains("Exception", true)) {
                 DiagnosticsLogStore.record("HiddenPages", "Launched component $comp")
                 return@withContext Pair(true, "Launched $comp")
@@ -820,7 +820,7 @@ object HiddenPagesEngine {
 
         // 4. Intent action fallback
         if (!entry.intentAction.isNullOrBlank()) {
-            val res = ShizukuShell.exec("am start --user 0 -a '${entry.intentAction}'")
+            val res = ShizukuShell.exec("am start --user 0 -a ${ShizukuShell.shellQuote(entry.intentAction)}")
             if (res.isSuccess && !res.combined.contains("Error", true)) {
                 DiagnosticsLogStore.record("HiddenPages", "Launched action ${entry.intentAction}")
                 return@withContext Pair(true, "Opened ${entry.title}")
@@ -833,7 +833,7 @@ object HiddenPagesEngine {
 
     suspend fun launchCustomSecretCode(rawCode: String): Pair<Boolean, String> = withContext(Dispatchers.IO) {
         val cleaned = rawCode.trim().removePrefix("*#*#").removeSuffix("#*#*")
-            .removePrefix("*#").removeSuffix("#").replace("'", "")
+            .removePrefix("*#").removeSuffix("#").filter { it.isLetterOrDigit() }
         if (cleaned.isEmpty()) return@withContext Pair(false, "Enter a secret code")
         val actions = mutableListOf(
             "android.telephony.action.SECRET_CODE",
@@ -844,7 +844,7 @@ object HiddenPagesEngine {
         }
         var anyOk = false
         for (act in actions) {
-            val r = ShizukuShell.exec("am broadcast --user 0 -a '$act' -d android_secret_code://$cleaned")
+            val r = ShizukuShell.exec("am broadcast --user 0 -a ${ShizukuShell.shellQuote(act)} -d ${ShizukuShell.shellQuote("android_secret_code://$cleaned")}")
             if (r.isSuccess && r.stdout.contains("Broadcast completed")) anyOk = true
         }
         DiagnosticsLogStore.record("HiddenPages", "Custom secret code $cleaned (ok=$anyOk)")

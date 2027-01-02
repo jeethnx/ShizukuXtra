@@ -698,7 +698,7 @@
     <string name="home_activity_launcher_title">Activity Launcher</string>
     <string name="home_activity_launcher_desc">Browse every app activity (exported and hidden), launch directly via Shizuku, custom intents and home shortcuts</string>
     <string name="home_secret_lab_title">Shizuku Xtra Secret Lab</string>
-    <string name="home_secret_lab_desc">Cloak, Recon, GPS Teleport, Morse Haptic Synth, Screen X-Ray Text Ripper, RRO Overlays, Job Hijacker &amp; Nits Lab</string>
+    <string name="home_secret_lab_desc">Stealth tools, live recon, Screen X-Ray, Ghost Mode, and extras</string>
 
     <!-- Privacy, Universal Device Info and Privileged Shell Menu -->
     <string name="home_antifeatures_title">Privacy</string>
@@ -921,5 +921,12 @@
     <string name="qs_tile_profiles" translatable="false">System Profiles</string>
     <string name="settings_active_overrides_drawer_title" translatable="false">Overrides Strip</string>
     <string name="settings_active_overrides_drawer_summary" translatable="false">Show a pull-down strip of buttons in Experimental Tools for active system overrides</string>
+    <string name="home_ai_agent_title" translatable="false">AI Agent Bridge</string>
+    <string name="home_ai_agent_desc" translatable="false">Let Gemini and on-device AI inspect status, run diagnostics, execute automations, and control modules</string>
+    <string name="ai_agent_appfunctions_display_desc" translatable="false">Allows on-device AI assistants to check Shizuku status, start/stop/pair Shizuku, run diagnostics, view device telemetry, run automations, control modules, use opt-in terminal, and open Shizuku Xtra screens.</string>
+    <string name="shortcut_start_shizuku" translatable="false">Start Shizuku</string>
+    <string name="shortcut_pair_shizuku" translatable="false">Pair Shizuku</string>
+    <string name="shortcut_diagnostics" translatable="false">System Diagnostics</string>
+    <string name="shortcut_terminal" translatable="false">Shizuku Terminal</string>
 
 </resources>

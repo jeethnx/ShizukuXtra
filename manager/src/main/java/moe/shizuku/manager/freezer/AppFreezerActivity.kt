@@ -36,6 +36,7 @@ class AppFreezerActivity : AppBarActivity() {
     private var visibleItems: List<FreezerAppItem> = emptyList()
     private var searchQuery: String = ""
     private var filterMode: Int = 0 // 0=all, 1=frozen, 2=running
+    private var showSystemApps: Boolean = false
 
     private val adapter = FreezerAdapter()
 
@@ -107,7 +108,7 @@ class AppFreezerActivity : AppBarActivity() {
     private fun reloadApps() {
         lifecycleScope.launch {
             progress.visibility = View.VISIBLE
-            allItems = AppFreezerManager.loadApps(applicationContext, includeSystem = false)
+            allItems = AppFreezerManager.loadApps(applicationContext, includeSystem = showSystemApps)
             val frozenCount = allItems.count { it.isFrozen }
             val runningCount = allItems.count { it.isRunning }
             val managedCount = AppFreezerManager.getManagedFreezeList().size
@@ -282,11 +283,40 @@ class AppFreezerActivity : AppBarActivity() {
         }
     }
 
+    override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
+        menu.add(0, 1, 0, if (showSystemApps) "Hide System Apps" else "Show System Apps")
+        menu.add(0, 2, 1, "Export Frozen List")
+        menu.add(0, 3, 2, "Refresh")
+        return true
+    }
+
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId == android.R.id.home) {
-            finish()
-            return true
+        return when (item.itemId) {
+            android.R.id.home -> { finish(); true }
+            1 -> {
+                showSystemApps = !showSystemApps
+                invalidateOptionsMenu()
+                reloadApps()
+                true
+            }
+            2 -> {
+                val managed = AppFreezerManager.getManagedFreezeList().sorted()
+                val frozen = allItems.filter { it.isFrozen }.map { "${it.label} (${it.packageName})" }
+                val report = buildString {
+                    appendLine("=== App Freezer Snapshot ===")
+                    appendLine("Currently Frozen (${frozen.size}):")
+                    frozen.forEach { appendLine("• $it") }
+                    appendLine()
+                    appendLine("Auto-Hibernate Managed List (${managed.size}):")
+                    managed.forEach { appendLine("• $it") }
+                }.trimEnd()
+                val cm = getSystemService(CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                cm?.setPrimaryClip(android.content.ClipData.newPlainText("App Freezer Report", report))
+                Toast.makeText(this, "Copied freezer report to clipboard", Toast.LENGTH_SHORT).show()
+                true
+            }
+            3 -> { reloadApps(); true }
+            else -> super.onOptionsItemSelected(item)
         }
-        return super.onOptionsItemSelected(item)
     }
 }

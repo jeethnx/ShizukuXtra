@@ -74,6 +74,10 @@
 -keep,includedescriptorclasses class moe.shizuku.manager.utils.UpdateHelper$GitHubRelease$$serializer { *; }
 -keep,includedescriptorclasses class moe.shizuku.manager.utils.UpdateHelper$GitHubAsset$$serializer { *; }
 
+# Keep Android AppFunctions generated service, entry point, and serializable models
+-keep class moe.shizuku.manager.plugins.aiagent.** { *; }
+-keep class androidx.appfunctions.** { *; }
+
 -allowaccessmodification
 -repackageclasses rikka.shizuku
 -keepattributes SourceFile,LineNumberTable

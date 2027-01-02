@@ -64,12 +64,15 @@ class ClipboardGuardianActivity : AppBarActivity() {
     private lateinit var appListContainer: LinearLayout
     private lateinit var appAccessSubtitleTv: TextView
     private lateinit var vaultContainer: LinearLayout
+    private lateinit var alertsContainer: LinearLayout
     private lateinit var historyStripRow: LinearLayout
     private lateinit var historyCountPill: TextView
+    private lateinit var alertsCountPill: TextView
 
     private val historyUpdateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             renderHistoryStrip()
+            renderAlertsList()
             renderVaultList()
             refreshHeroAndPreview()
         }
@@ -134,12 +137,14 @@ class ClipboardGuardianActivity : AppBarActivity() {
 
         buildHeroCard()
         buildClipboardHistoryStripCard()
+        buildPeepAlertsCard()
         buildRulesCard()
         buildAppOpsLockCard()
         buildVaultCard()
 
         refreshHeroAndPreview()
         renderHistoryStrip()
+        renderAlertsList()
         renderVaultList()
         loadAppsClipboardAccess()
 
@@ -288,7 +293,7 @@ class ClipboardGuardianActivity : AppBarActivity() {
             setPadding(0, dp(12), 0, dp(10))
         }
         toggleRow.addView(TextView(this).apply {
-            text = "Live Auto-Wipe & URL Scrub Service"
+            text = "Live Clipboard & Snoop Guard"
             textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(onSurface)
@@ -345,14 +350,19 @@ class ClipboardGuardianActivity : AppBarActivity() {
 
         val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         btnRow.addView(MaterialButton(this).apply {
-            text = "Wipe Clipboard Now"
+            text = "Wipe Now"
             isAllCaps = false
             cornerRadius = dp(999)
             textSize = 12.5f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
             insetTop = 0; insetBottom = 0
             backgroundTintList = ColorStateList.valueOf(primaryColor)
             setTextColor(onPrimaryColor)
-            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(8) }
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(8)
+            }
+            minHeight = dp(40)
             setOnClickListener {
                 ClipboardGuardianEngine.wipeClipboardNow(this@ClipboardGuardianActivity)
                 ClipboardGuardianEngine.recordWipe(wasSensitive = false)
@@ -366,10 +376,12 @@ class ClipboardGuardianActivity : AppBarActivity() {
             isAllCaps = false
             cornerRadius = dp(999)
             textSize = 12.5f
+            maxLines = 1
             insetTop = 0; insetBottom = 0
             backgroundTintList = ColorStateList.valueOf(containerColor)
             setTextColor(onContainerColor)
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            minHeight = dp(40)
             setOnClickListener {
                 revealSensitive = !revealSensitive
                 text = if (revealSensitive) "Mask" else "Reveal"
@@ -420,7 +432,8 @@ class ClipboardGuardianActivity : AppBarActivity() {
         titleCol.addView(titleLine)
 
         titleCol.addView(TextView(this).apply {
-            text = "Auto-fetches & saves copies · Tap to copy · Hold for date & time"
+            val encLabel = if (ClipboardGuardianEngine.isVaultEncryptedHardwareBacked()) "AES-256 GCM" else "Local Enc"
+            text = "Auto-saved & encrypted ($encLabel) until wiped · Tap to copy · Hold for time"
             textSize = 11.5f
             setTextColor(onSurfaceVar)
             setPadding(0, dp(3), 0, 0)
@@ -683,6 +696,139 @@ class ClipboardGuardianActivity : AppBarActivity() {
         }
     }
 
+    private fun buildPeepAlertsCard() {
+        val card = makeCard(26)
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(16), dp(18), dp(14))
+        }
+        val hdr = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val titleCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val titleLine = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        titleLine.addView(TextView(this).apply {
+            text = "Paste & Snoop Alerts"
+            textSize = 15.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(onSurface)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(8) }
+        })
+        alertsCountPill = makePill("0 BLOCKED", "tonal")
+        titleLine.addView(alertsCountPill)
+        titleCol.addView(titleLine)
+        titleCol.addView(TextView(this).apply {
+            text = "Blocks background peeping-toms automatically · Direct pastes & Link to Windows preserved"
+            textSize = 11.5f
+            setTextColor(onSurfaceVar)
+            setPadding(0, dp(3), 0, 0)
+        })
+        hdr.addView(titleCol)
+        hdr.addView(MaterialButton(this, null, androidx.appcompat.R.attr.borderlessButtonStyle).apply {
+            text = "Clear"
+            isAllCaps = false
+            textSize = 12f
+            setOnClickListener {
+                ClipboardGuardianEngine.clearPasteAlerts()
+                renderAlertsList()
+                Toast.makeText(this@ClipboardGuardianActivity, "Alert log cleared", Toast.LENGTH_SHORT).show()
+            }
+        })
+        col.addView(hdr)
+
+        alertsContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, 0)
+        }
+        col.addView(alertsContainer)
+        card.addView(col)
+        rootCol.addView(card)
+    }
+
+    private fun renderAlertsList() {
+        if (!::alertsContainer.isInitialized) return
+        alertsContainer.removeAllViews()
+        val alerts = ClipboardGuardianEngine.getPasteAlerts()
+        val blockedCount = ClipboardGuardianEngine.getSnoopsBlockedCount()
+        applyThemedPill(
+            alertsCountPill,
+            "$blockedCount BLOCKED",
+            if (blockedCount > 0) "inverted" else "active"
+        )
+        if (alerts.isEmpty()) {
+            alertsContainer.addView(TextView(this).apply {
+                text = if (ShizukuShell.isAvailable()) {
+                    "No clipboard snoops or paste alerts yet."
+                } else {
+                    "Start Shizuku to enable real-time peeping-tom blocking & paste alerts."
+                }
+                textSize = 12f
+                setTextColor(onSurfaceVar)
+                setPadding(0, dp(4), 0, dp(2))
+            })
+            return
+        }
+        val fmt = SimpleDateFormat("MMM d HH:mm:ss", Locale.getDefault())
+        alerts.take(12).forEach { ev ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(9), dp(12), dp(9))
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(16).toFloat()
+                    setColor(surfaceLow)
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(6) }
+            }
+            val textCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    .apply { marginEnd = dp(8) }
+            }
+            textCol.addView(TextView(this).apply {
+                text = ev.appLabel
+                textSize = 13f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(onSurface)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            })
+            textCol.addView(TextView(this).apply {
+                val kind = if (ev.blocked) "Blocked background read (${ev.procState})" else "Direct foreground paste"
+                text = "$kind · ${fmt.format(Date(ev.timestampMs))}"
+                textSize = 11f
+                setTextColor(onSurfaceVar)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            })
+            row.addView(textCol)
+            row.addView(makePill(if (ev.blocked) "BLOCKED" else "PASTED", if (ev.blocked) "inverted" else "active").apply {
+                setOnClickListener {
+                    lifecycleScope.launch {
+                        val (ok, msg) = ClipboardGuardianEngine.setAppClipboardMode(ev.packageName, !ev.blocked)
+                        Toast.makeText(this@ClipboardGuardianActivity, msg, Toast.LENGTH_SHORT).show()
+                        if (ok) loadAppsClipboardAccess()
+                    }
+                }
+            })
+            alertsContainer.addView(row)
+        }
+    }
+
     private fun buildRulesCard() {
         val card = makeCard(26)
         val col = LinearLayout(this).apply {
@@ -690,16 +836,44 @@ class ClipboardGuardianActivity : AppBarActivity() {
             setPadding(dp(18), dp(16), dp(18), dp(12))
         }
         col.addView(TextView(this).apply {
-            text = "Auto-Wipe & Protection Rules"
+            text = "Protection & Snoop Rules"
             textSize = 15.5f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(onSurface)
         })
+
+        col.addView(makeSwitchRow(
+            "Protect Without Wiping Clipboard",
+            "Keep your clipboard intact while auto-saving an encrypted log until you wipe it manually",
+            ClipboardGuardianEngine.isProtectWithoutWiping()
+        ) { noWipe ->
+            ClipboardGuardianEngine.setAutoWipeSeconds(if (noWipe) 0 else 30)
+            refreshHeroAndPreview()
+        })
+
+        col.addView(makeSwitchRow(
+            "Block & Alert Peeping Toms",
+            "Instantly block background apps that attempt to read your clipboard and notify you",
+            ClipboardGuardianEngine.isPeepGuardEnabled()
+        ) { ClipboardGuardianEngine.setPeepGuardEnabled(it) })
+
+        col.addView(makeSwitchRow(
+            "Alert on Direct Pastes",
+            "Log and notify when foreground apps read your clipboard (direct & suggested pastes stay allowed)",
+            ClipboardGuardianEngine.isAlertOnDirectPaste()
+        ) { ClipboardGuardianEngine.setAlertOnDirectPaste(it) })
+
+        col.addView(makeSwitchRow(
+            "Preserve Link to Windows & Linked Clipboards",
+            "Never block Microsoft Phone Link, Samsung Flow/Continuity, Gboard, autofill, or KDE Connect sync",
+            ClipboardGuardianEngine.isPreserveLinkedClipboards()
+        ) { ClipboardGuardianEngine.setPreserveLinkedClipboards(it) })
+
         col.addView(TextView(this).apply {
-            text = "Auto-wipe timer after copying:"
+            text = "Optional auto-wipe timer:"
             textSize = 12f
             setTextColor(onSurfaceVar)
-            setPadding(0, dp(6), 0, dp(6))
+            setPadding(0, dp(8), 0, dp(6))
         })
 
         val chipGroup = ChipGroup(this).apply {
@@ -798,14 +972,19 @@ class ClipboardGuardianActivity : AppBarActivity() {
                 .apply { bottomMargin = dp(10) }
         }
         btnRow.addView(MaterialButton(this).apply {
-            text = "Lock All Background Apps"
+            text = "Lock Apps"
             isAllCaps = false
             cornerRadius = dp(999)
-            textSize = 12f
+            textSize = 12.5f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
             insetTop = 0; insetBottom = 0
             backgroundTintList = ColorStateList.valueOf(primaryColor)
             setTextColor(onPrimaryColor)
-            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(8) }
+            minHeight = dp(40)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(8)
+            }
             setOnClickListener {
                 lifecycleScope.launch {
                     val (_, msg) = ClipboardGuardianEngine.lockAllBackgroundUserApps(applicationContext)
@@ -818,11 +997,13 @@ class ClipboardGuardianActivity : AppBarActivity() {
             text = "Restore"
             isAllCaps = false
             cornerRadius = dp(999)
-            textSize = 12f
+            textSize = 12.5f
+            maxLines = 1
             insetTop = 0; insetBottom = 0
             backgroundTintList = ColorStateList.valueOf(containerColor)
             setTextColor(onContainerColor)
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40))
+            minHeight = dp(40)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             setOnClickListener {
                 lifecycleScope.launch {
                     val (_, msg) = ClipboardGuardianEngine.restoreAllClipboardDefaults(applicationContext)
@@ -915,10 +1096,11 @@ class ClipboardGuardianActivity : AppBarActivity() {
         }
 
         val wiped = ClipboardGuardianEngine.getWipedCount()
-        val secrets = ClipboardGuardianEngine.getSecretsProtectedCount()
+        val snoopsBlocked = ClipboardGuardianEngine.getSnoopsBlockedCount()
         val scrubbed = ClipboardGuardianEngine.getUrlsScrubbedCount()
         val blockedApps = loadedApps.count { it.mode == "ignore" || it.mode == "deny" }
-        statsTv.text = "$wiped wiped · $secrets secrets cleared · $scrubbed URLs scrubbed · $blockedApps apps locked"
+        val modeLabel = if (ClipboardGuardianEngine.isProtectWithoutWiping()) "No-Wipe" else "${ClipboardGuardianEngine.getAutoWipeSeconds()}s wipe"
+        statsTv.text = "$modeLabel · $snoopsBlocked snoops blocked · $wiped wiped · $scrubbed URLs · $blockedApps locked"
 
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         val clip = runCatching { cm?.primaryClip }.getOrNull()
@@ -1022,12 +1204,13 @@ class ClipboardGuardianActivity : AppBarActivity() {
 
             val pillText = when {
                 isBlocked -> "BLOCKED"
+                app.isLinked -> "LINKED"
                 app.isIme -> "KEYBOARD"
                 else -> "ALLOWED"
             }
             val pillStyle = when {
                 isBlocked -> "inverted"
-                app.isIme -> "tonal"
+                app.isLinked || app.isIme -> "tonal"
                 else -> "active"
             }
             row.addView(makePill(pillText, pillStyle))

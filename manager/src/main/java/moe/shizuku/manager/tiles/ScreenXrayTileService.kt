@@ -26,19 +26,16 @@ import moe.shizuku.manager.utils.ShizukuShell
  */
 class ScreenXrayTileService : TileService() {
 
-    private var scope: CoroutineScope? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     override fun onStartListening() {
         super.onStartListening()
-        scope?.cancel()
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         refreshTile()
     }
 
-    override fun onStopListening() {
-        scope?.cancel()
-        scope = null
-        super.onStopListening()
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
     }
 
     override fun onClick() {
@@ -60,8 +57,7 @@ class ScreenXrayTileService : TileService() {
             putExtra(XrayResultOverlayActivity.EXTRA_TRIGGER_LABEL, "Quick Tile · ${mode.shortLabel}")
         }
         Toast.makeText(applicationContext, "X-Ray (${mode.shortLabel}) capturing…", Toast.LENGTH_SHORT).show()
-        val activeScope = scope ?: CoroutineScope(SupervisorJob() + Dispatchers.Main).also { scope = it }
-        activeScope.launch {
+        scope.launch {
             delay(650L)
             val result = ShizukuSecretLabEngine.captureScreenXrayWithMode(
                 delaySeconds = 0,

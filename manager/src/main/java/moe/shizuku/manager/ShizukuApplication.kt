@@ -87,13 +87,17 @@ class ShizukuApplication : Application() {
                     }
                 }
             }
-            override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) = Unit
+            override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) {
+                moe.shizuku.manager.app.AppFontHelper.registerActivity(activity)
+            }
             override fun onActivityResumed(activity: android.app.Activity) {
                 moe.shizuku.manager.app.AppFontHelper.applyToActivity(activity)
             }
             override fun onActivityPaused(activity: android.app.Activity) = Unit
             override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) = Unit
-            override fun onActivityDestroyed(activity: android.app.Activity) = Unit
+            override fun onActivityDestroyed(activity: android.app.Activity) {
+                moe.shizuku.manager.app.AppFontHelper.unregisterActivity(activity)
+            }
         })
 
         if (!ShizukuSettings.isEmergencyKillSwitchActive()) {

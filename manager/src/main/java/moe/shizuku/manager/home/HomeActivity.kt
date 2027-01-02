@@ -2567,6 +2567,8 @@ abstract class HomeActivity : AppBarActivity() {
             showAboutDialog()
         }
 
+        moe.shizuku.manager.app.AppFontHelper.applyToView(this, popupRoot)
+
         popupRoot.measure(
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
@@ -2649,9 +2651,19 @@ abstract class HomeActivity : AppBarActivity() {
                 }
             }
         }
+        val onLongCheckUpdate = View.OnLongClickListener { v ->
+            if (ShizukuSettings.getAppHapticFeedback()) {
+                v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            }
+            checkRepositoryUpdateFromAbout(dialog)
+            true
+        }
         binding.root.setOnClickListener(onFiveTap)
         binding.appName.setOnClickListener(onFiveTap)
         binding.versionName.setOnClickListener(onFiveTap)
+        binding.root.setOnLongClickListener(onLongCheckUpdate)
+        binding.appName.setOnLongClickListener(onLongCheckUpdate)
+        binding.versionName.setOnLongClickListener(onLongCheckUpdate)
 
         binding.btnClose.setOnClickListener {
             dialog.dismiss()
@@ -2662,10 +2674,300 @@ abstract class HomeActivity : AppBarActivity() {
                 ShizukuBootSplashView.attachOverlay(this, forcePlay = true)
             }
         }
+        binding.icon.setOnLongClickListener(onLongCheckUpdate)
         dialog.setOnShowListener {
             moe.shizuku.manager.app.AppFontHelper.applyToView(this, dialog.window?.decorView)
         }
         runCatching { dialog.show() }
+    }
+
+    private fun checkRepositoryUpdateFromAbout(aboutDialog: androidx.appcompat.app.AlertDialog) {
+        if (isFinishing || isDestroyed) return
+        Toast.makeText(this, "Checking repository for updates…", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val res = moe.shizuku.manager.about.ShizukuSelfUpdateMonitor.checkLatestRelease()
+            if (isFinishing || isDestroyed) return@launch
+            res.onFailure { err ->
+                Toast.makeText(
+                    this@HomeActivity,
+                    "Update check failed: ${err.message ?: "Network error"}",
+                    Toast.LENGTH_LONG
+                ).show()
+            }.onSuccess { info ->
+                if (!info.isNewer) {
+                    Toast.makeText(
+                        this@HomeActivity,
+                        "Already up to date (v${moe.shizuku.manager.BuildConfig.VERSION_NAME})",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    runCatching { aboutDialog.dismiss() }
+                    showInstallUpdateDialog(info)
+                }
+            }
+        }
+    }
+
+    private fun showInstallUpdateDialog(info: moe.shizuku.manager.about.ShizukuSelfUpdateMonitor.UpdateInfo) {
+        if (isFinishing || isDestroyed) return
+        val dp = resources.displayMetrics.density
+        fun d(v: Int) = (v * dp).toInt()
+        val primary = com.google.android.material.color.MaterialColors.getColor(
+            this, androidx.appcompat.R.attr.colorPrimary, 0xFF4354C4.toInt()
+        )
+        val onPrimary = com.google.android.material.color.MaterialColors.getColor(
+            this, com.google.android.material.R.attr.colorOnPrimary, android.graphics.Color.WHITE
+        )
+        val surfaceLow = com.google.android.material.color.MaterialColors.getColor(
+            this, com.google.android.material.R.attr.colorSurfaceContainerLow, 0xFFEAE7E0.toInt()
+        )
+        val surfaceHigh = com.google.android.material.color.MaterialColors.getColor(
+            this, com.google.android.material.R.attr.colorSurfaceContainerHigh, 0xFFD6D1C7.toInt()
+        )
+        val onSurface = com.google.android.material.color.MaterialColors.getColor(
+            this, com.google.android.material.R.attr.colorOnSurface, android.graphics.Color.BLACK
+        )
+        val onSurfaceVar = com.google.android.material.color.MaterialColors.getColor(
+            this, com.google.android.material.R.attr.colorOnSurfaceVariant, android.graphics.Color.DKGRAY
+        )
+
+        val root = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(d(22), d(20), d(22), d(18))
+        }
+        root.addView(TextView(this).apply {
+            text = "Install Update?"
+            textSize = 19f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(onSurface)
+        })
+        val sizeStr = moe.shizuku.manager.about.ShizukuSelfUpdateMonitor.formatBytes(info.apkSizeBytes)
+        root.addView(TextView(this).apply {
+            text = buildString {
+                append("Current: v${moe.shizuku.manager.BuildConfig.VERSION_NAME}\n")
+                append("Available: ${info.tagName}")
+                if (info.buildCode != null) append(" (Build ${info.buildCode})")
+                if (sizeStr.isNotBlank()) append(" · $sizeStr")
+            }
+            textSize = 13f
+            setTextColor(onSurfaceVar)
+            setPadding(0, d(6), 0, d(14))
+        })
+
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setView(root)
+            .create()
+
+        // Yes / No action row
+        val actionRow = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.END
+        }
+        actionRow.addView(com.google.android.material.button.MaterialButton(
+            this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle
+        ).apply {
+            text = "No"
+            isAllCaps = false
+            cornerRadius = d(999)
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            ).apply { marginEnd = d(8) }
+            setOnClickListener { dialog.dismiss() }
+        })
+        actionRow.addView(com.google.android.material.button.MaterialButton(this).apply {
+            text = "Yes"
+            isAllCaps = false
+            cornerRadius = d(999)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(primary)
+            setTextColor(onPrimary)
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            )
+            setOnClickListener {
+                dialog.dismiss()
+                downloadAndInstallSelfUpdate(info)
+            }
+        })
+        root.addView(actionRow)
+
+        // Bottom container: "Check Update Features" button that gets replaced in-place by the dropdown list
+        val featuresSlot = android.widget.FrameLayout(this).apply {
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = d(10) }
+        }
+        val checkFeaturesBtn = com.google.android.material.button.MaterialButton(
+            this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle
+        ).apply {
+            text = "Check Update Features"
+            isAllCaps = false
+            cornerRadius = d(999)
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        checkFeaturesBtn.setOnClickListener {
+            android.transition.TransitionManager.beginDelayedTransition(root)
+            featuresSlot.removeAllViews()
+
+            val dropdownCard = com.google.android.material.card.MaterialCardView(this).apply {
+                radius = d(18).toFloat()
+                cardElevation = 0f
+                strokeWidth = 0
+                setCardBackgroundColor(surfaceHigh)
+                layoutParams = android.widget.FrameLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            }
+            val ddCol = android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                setPadding(d(14), d(12), d(14), d(12))
+            }
+            val ddHeader = android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                isClickable = true
+                isFocusable = true
+            }
+            val features = info.newFeatures
+            ddHeader.addView(TextView(this).apply {
+                text = "New Features (${features.size})"
+                textSize = 13f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setTextColor(primary)
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                )
+            })
+            val chevron = android.widget.ImageView(this).apply {
+                setImageResource(R.drawable.ic_drawer_chevron_down_24)
+                imageTintList = android.content.res.ColorStateList.valueOf(primary)
+                rotation = 180f
+                layoutParams = android.widget.LinearLayout.LayoutParams(d(18), d(18))
+            }
+            ddHeader.addView(chevron)
+            ddCol.addView(ddHeader)
+
+            val listScroll = android.widget.ScrollView(this).apply {
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = d(8) }
+            }
+            val listCol = android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                    cornerRadius = d(12).toFloat()
+                    setColor(surfaceLow)
+                }
+                setPadding(d(12), d(10), d(12), d(10))
+            }
+            if (features.isEmpty()) {
+                listCol.addView(TextView(this).apply {
+                    text = "No entries tagged with \"New:\" in this release."
+                    textSize = 12.5f
+                    setTextColor(onSurfaceVar)
+                })
+            } else {
+                features.forEach { feat ->
+                    listCol.addView(TextView(this).apply {
+                        text = "• $feat"
+                        textSize = 12.5f
+                        setTextColor(onSurface)
+                        setLineSpacing(0f, 1.15f)
+                        setPadding(0, d(3), 0, d(3))
+                    })
+                }
+            }
+            listScroll.addView(listCol)
+            ddCol.addView(listScroll)
+
+            var isOpen = true
+            ddHeader.setOnClickListener {
+                isOpen = !isOpen
+                android.transition.TransitionManager.beginDelayedTransition(dropdownCard)
+                listScroll.visibility = if (isOpen) View.VISIBLE else View.GONE
+                chevron.animate().rotation(if (isOpen) 180f else 0f).setDuration(180L).start()
+            }
+
+            dropdownCard.addView(ddCol)
+            featuresSlot.addView(dropdownCard)
+            moe.shizuku.manager.app.AppFontHelper.applyToView(this, featuresSlot)
+        }
+        featuresSlot.addView(checkFeaturesBtn)
+        root.addView(featuresSlot)
+
+        dialog.setOnShowListener {
+            moe.shizuku.manager.app.AppFontHelper.applyToView(this, dialog.window?.decorView)
+        }
+        runCatching { dialog.show() }
+    }
+
+    private fun downloadAndInstallSelfUpdate(info: moe.shizuku.manager.about.ShizukuSelfUpdateMonitor.UpdateInfo) {
+        if (info.apkUrl.isNullOrBlank()) {
+            runCatching {
+                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(info.htmlUrl)))
+            }
+            return
+        }
+        val dp = resources.displayMetrics.density
+        val box = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding((22 * dp).toInt(), (18 * dp).toInt(), (22 * dp).toInt(), (18 * dp).toInt())
+        }
+        val label = TextView(this).apply {
+            text = "Downloading ${info.tagName}… 0%"
+            textSize = 13.5f
+        }
+        val bar = com.google.android.material.progressindicator.LinearProgressIndicator(this).apply {
+            isIndeterminate = false
+            max = 100
+            progress = 0
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = (12 * dp).toInt() }
+        }
+        box.addView(label)
+        box.addView(bar)
+        val progDialog = MaterialAlertDialogBuilder(this)
+            .setTitle("Updating Shizuku Xtra")
+            .setView(box)
+            .setCancelable(false)
+            .create()
+        progDialog.setOnShowListener {
+            moe.shizuku.manager.app.AppFontHelper.applyToView(this, progDialog.window?.decorView)
+        }
+        runCatching { progDialog.show() }
+
+        lifecycleScope.launch {
+            val dl = moe.shizuku.manager.about.ShizukuSelfUpdateMonitor.downloadApk(
+                applicationContext,
+                info
+            ) { pct ->
+                label.text = "Downloading ${info.tagName}… $pct%"
+                bar.setProgressCompat(pct, true)
+            }
+            if (dl.isFailure) {
+                runCatching { progDialog.dismiss() }
+                Toast.makeText(
+                    this@HomeActivity,
+                    "Download failed: ${dl.exceptionOrNull()?.message}",
+                    Toast.LENGTH_LONG
+                ).show()
+                return@launch
+            }
+            val apk = dl.getOrThrow()
+            label.text = "Installing ${apk.name}…"
+            bar.isIndeterminate = true
+            val (ok, msg) = moe.shizuku.manager.about.ShizukuSelfUpdateMonitor.installApk(applicationContext, apk)
+            runCatching { progDialog.dismiss() }
+            Toast.makeText(this@HomeActivity, msg, if (ok) Toast.LENGTH_SHORT else Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun showDiagnosticsDialog() {

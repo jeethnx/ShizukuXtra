@@ -18,19 +18,16 @@ import moe.shizuku.manager.utils.ShizukuShell
  */
 class SystemProfileTileService : TileService() {
 
-    private var scope: CoroutineScope? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     override fun onStartListening() {
         super.onStartListening()
-        scope?.cancel()
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         refreshTile()
     }
 
-    override fun onStopListening() {
-        scope?.cancel()
-        scope = null
-        super.onStopListening()
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
     }
 
     override fun onClick() {
@@ -50,7 +47,7 @@ class SystemProfileTileService : TileService() {
             val current = SystemProfilesEngine.getActiveProfile()
             val next = order[(order.indexOf(current) + 1) % order.size]
 
-            scope?.launch {
+            scope.launch {
                 val res = SystemProfilesEngine.applyProfile(applicationContext, next)
                 refreshTile()
                 Toast.makeText(applicationContext, res.message, Toast.LENGTH_SHORT).show()

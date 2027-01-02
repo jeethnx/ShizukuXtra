@@ -22,19 +22,16 @@ import rikka.shizuku.Shizuku
 
 class ShizukuStartTileService : TileService() {
 
-    private var scope: CoroutineScope? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     override fun onStartListening() {
         super.onStartListening()
-        scope?.cancel()
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         refreshTile()
     }
 
-    override fun onStopListening() {
-        scope?.cancel()
-        scope = null
-        super.onStopListening()
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
     }
 
     override fun onClick() {
@@ -52,7 +49,7 @@ class ShizukuStartTileService : TileService() {
             val tile = qsTile
             val running = ShizukuStateMachine.isRunning() && runCatching { Shizuku.pingBinder() }.getOrDefault(false)
             if (running) {
-                scope?.launch {
+                scope.launch {
                     val rep = PrivilegeEscalator.maxOutPrivileges(applicationContext)
                     refreshTile()
                     Toast.makeText(
@@ -70,7 +67,7 @@ class ShizukuStartTileService : TileService() {
             }
             tile?.updateTile()
 
-            scope?.launch {
+            scope.launch {
                 var started = false
                 if (EnvironmentUtils.isRooted()) {
                     started = withContext(Dispatchers.IO) {

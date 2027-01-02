@@ -473,11 +473,12 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
             view?.post { activity?.recreate() }
             true
         }
-        findPreference<ListPreference>(KEY_UI_FONT)?.setOnPreferenceChangeListener { _, newValue ->
-            val fontId = newValue as? String ?: moe.shizuku.manager.app.AppFontHelper.FONT_SYSTEM
-            ShizukuSettings.setUiFont(fontId)
-            view?.post { activity?.recreate() }
-            true
+        findPreference<Preference>(KEY_UI_FONT)?.let { fontPref ->
+            refreshUiFontPreferenceSummary(fontPref)
+            fontPref.setOnPreferenceClickListener {
+                showUiFontPickerDialog(context, fontPref)
+                true
+            }
         }
 
         // Home Section Visibility & Collapsing manager
@@ -1052,6 +1053,139 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
             true
         }
 
+        // Native AI Agent Bridge Plugin (Android 16+ Gemini AppFunctions + universal on-device AI console)
+        val aiAgentPref = findPreference<PluginTogglePreference>("plugin_ai_agent")
+        fun refreshAiAgentPluginUi() {
+            val installed = moe.shizuku.manager.plugins.aiagent.AiAgentBridgeEngine.isPluginInstalled()
+            val enabled = moe.shizuku.manager.plugins.aiagent.AiAgentBridgeEngine.isBridgeEnabled()
+            val calls = moe.shizuku.manager.plugins.aiagent.AiAgentBridgeEngine.getTotalCalls()
+            aiAgentPref?.isToggleChecked = enabled
+            aiAgentPref?.summary = if (!installed) {
+                "Not installed · Tap to install on-device AI & Gemini AppFunctions bridge"
+            } else {
+                buildString {
+                    append(if (enabled) "Bridge: LIVE" else "Bridge: PAUSED")
+                    if (calls > 0) append(" · $calls call${if (calls == 1) "" else "s"}")
+                    append(" · Installed · Tap for options")
+                }
+            }
+        }
+        refreshAiAgentPluginUi()
+        fun runAiAgentInstallFlow(ctx: Context, enableNow: Boolean = true) {
+            val overlay = moe.shizuku.manager.plugins.PluginInstallOverlay.show(
+                context = ctx,
+                pluginTitle = "AI Agent Bridge",
+                iconRes = R.drawable.ic_plugin_ai_agent,
+                actionLabel = "Installing…",
+                initialDetail = "Registering on-device AI tool dispatcher…"
+            )
+            lifecycleScope.launch {
+                overlay.update(40, "Binding diagnostics, automations & module endpoints…")
+                kotlinx.coroutines.delay(220L)
+                overlay.update(80, "Activating AI Agent Bridge plugin…")
+                moe.shizuku.manager.plugins.aiagent.AiAgentBridgeEngine.installPlugin()
+                moe.shizuku.manager.plugins.aiagent.AiAgentBridgeEngine.setBridgeEnabled(enableNow)
+                kotlinx.coroutines.delay(200L)
+                overlay.update(100, "Installed")
+                kotlinx.coroutines.delay(150L)
+                overlay.dismissSafe()
+                if (isAdded) {
+                    refreshAiAgentPluginUi()
+                    Toast.makeText(ctx, "AI Agent Bridge installed", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        aiAgentPref?.onToggleChanged = { enable ->
+            val ctx = context
+            if (ctx != null) {
+                if (!moe.shizuku.manager.plugins.aiagent.AiAgentBridgeEngine.isPluginInstalled()) {
+                    if (enable) {
+                        runAiAgentInstallFlow(ctx, enableNow = true)
+                    } else {
+                        refreshAiAgentPluginUi()
+                    }
+                } else {
+                    moe.shizuku.manager.plugins.aiagent.AiAgentBridgeEngine.setBridgeEnabled(enable)
+                    Toast.makeText(
+                        ctx,
+                        if (enable) "AI Agent Bridge enabled" else "AI Agent Bridge paused",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    refreshAiAgentPluginUi()
+                }
+            }
+        }
+        aiAgentPref?.setOnPreferenceClickListener {
+            val ctx = context ?: return@setOnPreferenceClickListener false
+            val installed = moe.shizuku.manager.plugins.aiagent.AiAgentBridgeEngine.isPluginInstalled()
+            if (!installed) {
+                com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+                    .setIcon(R.drawable.ic_plugin_ai_agent)
+                    .setTitle("AI Agent Bridge")
+                    .setMessage(
+                        "Install the AI Agent Bridge plugin so Gemini (Android 16+ AppFunctions) and on-device AI tools can inspect Shizuku status, run diagnostics & auto-fix, execute your automations, control modules, and open pairing/module screens with full granular permission controls."
+                    )
+                    .setPositiveButton("Install Plugin") { _, _ -> runAiAgentInstallFlow(ctx, enableNow = true) }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            } else {
+                val enabled = moe.shizuku.manager.plugins.aiagent.AiAgentBridgeEngine.isBridgeEnabled()
+                val opts = arrayOf(
+                    "Open AI Agent Bridge",
+                    if (enabled) "Pause AI Access" else "Enable AI Access",
+                    "Uninstall Plugin"
+                )
+                com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+                    .setIcon(R.drawable.ic_plugin_ai_agent)
+                    .setTitle("AI Agent Bridge")
+                    .setItems(opts) { _, which ->
+                        when (which) {
+                            0 -> startActivity(Intent(ctx, moe.shizuku.manager.plugins.aiagent.AiAgentBridgeActivity::class.java))
+                            1 -> {
+                                moe.shizuku.manager.plugins.aiagent.AiAgentBridgeEngine.setBridgeEnabled(!enabled)
+                                refreshAiAgentPluginUi()
+                                Toast.makeText(
+                                    ctx,
+                                    if (!enabled) "AI Agent Bridge enabled" else "AI Agent Bridge paused",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                            2 -> {
+                                com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+                                    .setTitle("Uninstall AI Agent Bridge?")
+                                    .setMessage("This revokes AI agent access, clears the agent audit log, and removes the AI Agent Bridge card from Home.")
+                                    .setPositiveButton("Uninstall") { _, _ ->
+                                        val overlay = moe.shizuku.manager.plugins.PluginInstallOverlay.show(
+                                            context = ctx,
+                                            pluginTitle = "AI Agent Bridge",
+                                            iconRes = R.drawable.ic_plugin_ai_agent,
+                                            actionLabel = "Uninstalling…",
+                                            initialDetail = "Revoking AI agent endpoints…"
+                                        )
+                                        lifecycleScope.launch {
+                                            overlay.update(60, "Clearing audit log & removing plugin…")
+                                            moe.shizuku.manager.plugins.aiagent.AiAgentBridgeEngine.uninstallPlugin()
+                                            kotlinx.coroutines.delay(220L)
+                                            overlay.update(100, "Uninstalled")
+                                            kotlinx.coroutines.delay(150L)
+                                            overlay.dismissSafe()
+                                            if (isAdded) {
+                                                refreshAiAgentPluginUi()
+                                                Toast.makeText(ctx, "AI Agent Bridge uninstalled", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    }
+                                    .setNegativeButton(android.R.string.cancel, null)
+                                    .show()
+                            }
+                        }
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            }
+            true
+        }
+
         // About entry — tapping opens AboutActivity (5-tapping the About header card switches Standard <-> Xtra)
         val openAboutPref = findPreference<Preference>("action_open_about")
         val isStdInit = moe.shizuku.manager.app.AppExperienceController.isEffectiveStandardMode()
@@ -1574,6 +1708,72 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
         }
         val label = if (customBmp != null) "${current.displayName} · Icon Studio" else current.displayName
         pref.updatePreview(current.previewRes, label, customBmp)
+    }
+
+    private fun refreshUiFontPreferenceSummary(pref: Preference) {
+        val ctx = context ?: return
+        val entries = ctx.resources.getStringArray(R.array.ui_font_entries)
+        val values = ctx.resources.getStringArray(R.array.ui_font_values)
+        val currentId = ShizukuSettings.getUiFont()
+        val idx = values.indexOf(currentId).coerceAtLeast(0)
+        val label = entries.getOrElse(idx) { "System Default" }
+        pref.summary = if (moe.shizuku.manager.app.AppFontHelper.isDefaultSystem(currentId)) {
+            label
+        } else {
+            moe.shizuku.manager.app.AppFontHelper.formatInFont(ctx, label, currentId)
+        }
+    }
+
+    private fun showUiFontPickerDialog(context: Context, pref: Preference) {
+        val entries = context.resources.getStringArray(R.array.ui_font_entries)
+        val values = context.resources.getStringArray(R.array.ui_font_values)
+        val currentId = ShizukuSettings.getUiFont()
+        val checkedIdx = values.indexOf(currentId).coerceAtLeast(0)
+
+        val adapter = object : android.widget.ArrayAdapter<String>(
+            context,
+            android.R.layout.select_dialog_singlechoice,
+            entries
+        ) {
+            override fun getView(
+                position: Int,
+                convertView: View?,
+                parent: android.view.ViewGroup
+            ): View {
+                val view = super.getView(position, convertView, parent)
+                view.setTag(R.id.tag_font_preview_skip, true)
+                val tv = view.findViewById<android.widget.TextView>(android.R.id.text1)
+                if (tv != null) {
+                    val fontId = values.getOrElse(position) { moe.shizuku.manager.app.AppFontHelper.FONT_SYSTEM }
+                    val style = if (moe.shizuku.manager.app.AppFontHelper.isForcedBold(fontId)) {
+                        android.graphics.Typeface.BOLD
+                    } else {
+                        android.graphics.Typeface.NORMAL
+                    }
+                    tv.setTag(R.id.tag_font_preview_skip, true)
+                    tv.typeface = moe.shizuku.manager.app.AppFontHelper.resolveStyledTypeface(context, fontId, style)
+                    tv.paint.isFakeBoldText = fontId == moe.shizuku.manager.app.AppFontHelper.FONT_BOLD_STUDIO
+                    tv.textSize = 16.5f
+                }
+                return view
+            }
+        }
+
+        val dlg = MaterialAlertDialogBuilder(context)
+            .setTitle("App Font")
+            .setSingleChoiceItems(adapter, checkedIdx) { dialog, which ->
+                val chosenId = values.getOrElse(which) { moe.shizuku.manager.app.AppFontHelper.FONT_SYSTEM }
+                ShizukuSettings.setUiFont(chosenId)
+                refreshUiFontPreferenceSummary(pref)
+                dialog.dismiss()
+                moe.shizuku.manager.app.AppFontHelper.onFontChanged(context)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .create()
+        dlg.setOnShowListener {
+            moe.shizuku.manager.app.AppFontHelper.applyToView(context, dlg.window?.decorView)
+        }
+        dlg.show()
     }
 
     private fun setupAdvancedRuntimeActions(context: Context) {

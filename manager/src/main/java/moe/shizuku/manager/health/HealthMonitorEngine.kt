@@ -23,10 +23,11 @@ import java.io.File
 import java.util.Locale
 
 /**
- * Deterministic 12-Domain Health, Optimal-State & Self-Healing Engine for ShizukuXtra.
+ * Deterministic 18-Domain Health, Optimal-State & Self-Healing Engine for ShizukuXtra.
  *
- * Audits Core & Terminal shims, Network & Security posture, and App Runtime & Hygiene
- * using 100% local telemetry and own-PID app logs (zero cloud/AI calls).
+ * Audits Core & Terminal shims, Network & Security posture, Plugins, AI Agent Bridge,
+ * Obtainium Repo Auto-Scraper, and App Runtime & Hygiene using 100% local telemetry
+ * and own-PID app logs (zero cloud/AI calls).
  */
 object HealthMonitorEngine {
 
@@ -53,6 +54,8 @@ object HealthMonitorEngine {
     const val ID_GHOST_MODE_AND_LABS = "ghost_mode_and_labs"
     const val ID_XTRASPACE_CONTAINER = "xtraspace_container"
     const val ID_THEME_AND_ICON_SYNC = "theme_and_icon_sync"
+    const val ID_AI_AGENT_BRIDGE = "ai_agent_bridge"
+    const val ID_UPDATER_REPOS_AND_SCRAPER = "updater_repos_and_scraper"
 
     enum class HealthState(val label: String) {
         HEALTHY("Optimal"),
@@ -102,7 +105,7 @@ object HealthMonitorEngine {
         return CachedSummary(
             score = p?.getInt(PREF_LAST_SCORE, -1) ?: -1,
             healthyCount = p?.getInt(PREF_LAST_HEALTHY, 0) ?: 0,
-            totalChecks = p?.getInt(PREF_LAST_TOTAL, 12) ?: 12,
+            totalChecks = p?.getInt(PREF_LAST_TOTAL, 18) ?: 18,
             lastRunMs = p?.getLong(PREF_LAST_RUN_MS, 0L) ?: 0L
         )
     }
@@ -694,6 +697,9 @@ object HealthMonitorEngine {
             val clipExpected = clipInstalled && moe.shizuku.manager.plugins.clipboard.ClipboardGuardianEngine.isGuardianEnabled()
             val clipRunning = moe.shizuku.manager.plugins.clipboard.ClipboardGuardianService.isRunning
 
+            val aiInstalled = moe.shizuku.manager.plugins.aiagent.AiAgentBridgeEngine.isPluginInstalled()
+            val orphanAiFlag = !aiInstalled &&
+                (ShizukuSettings.getPreferences()?.getBoolean("ai_agent_bridge_enabled", false) == true)
             val clipDrift = clipExpected && !clipRunning
             val orphanInstallerAlias = !installerInstalled && installerDefaultAliasOn
             val orphanLinkAlias = !linkInstalled && linkAliasOn
@@ -701,12 +707,13 @@ object HealthMonitorEngine {
                 installerInstalled,
                 linkInstalled,
                 clipInstalled,
+                aiInstalled,
                 moe.shizuku.manager.cloner.container.XtraContainerManager.isPluginInstalled(context)
             ).count { it }
 
             checks.add(
                 when {
-                    clipDrift || orphanInstallerAlias || orphanLinkAlias -> ModuleHealthCheck(
+                    clipDrift || orphanInstallerAlias || orphanLinkAlias || orphanAiFlag -> ModuleHealthCheck(
                         id = ID_PLUGINS_AND_ALIASES,
                         group = DomainGroup.RUNTIME_AND_MAINTENANCE,
                         title = "Plugins and OS Handlers",
@@ -715,7 +722,8 @@ object HealthMonitorEngine {
                         detail = when {
                             clipDrift -> "Clipboard Guardian is enabled, but foreground monitor stopped"
                             orphanInstallerAlias -> "Shizuku Installer handler alias active while plugin is uninstalled"
-                            else -> "Link Interceptor handler alias active while plugin is uninstalled"
+                            orphanLinkAlias -> "Link Interceptor handler alias active while plugin is uninstalled"
+                            else -> "AI Agent Bridge flag left active while plugin is uninstalled"
                         },
                         canAutoFix = true,
                         fixActionLabel = "Sync Plugins"
@@ -726,7 +734,7 @@ object HealthMonitorEngine {
                         title = "Plugins and OS Handlers",
                         state = HealthState.HEALTHY,
                         metricBadge = "$installedPluginCount Installed",
-                        detail = "Installed plugins, Clipboard Guardian, and OS intent handlers synchronized",
+                        detail = "Installed plugins, AI Bridge, Clipboard Guardian, and OS intent handlers synchronized",
                         canAutoFix = false
                     )
                 }
@@ -754,7 +762,7 @@ object HealthMonitorEngine {
                         detail = when {
                             ghostOn && shizukuRunning && !ghostRoleOk -> "Ghost Mode ON, but Telecom CALL_SCREENING role was reclaimed by dialer"
                             xrayDrift -> "${xrayTriggers.size} Screen X-Ray hardware trigger(s) armed, but listener service stopped"
-                            else -> "Corner-Peek Shizuku Cat enabled, but overlay service stopped"
+                            else -> "Shizuku Cat enabled, but overlay service stopped"
                         },
                         canAutoFix = true,
                         fixActionLabel = "Heal Labs"
@@ -858,6 +866,115 @@ object HealthMonitorEngine {
                     )
                 }
             )
+
+            // 17. AI Agent Bridge & Gemini AppFunctions Integrity
+            val aiBridgeActive = moe.shizuku.manager.plugins.aiagent.AiAgentBridgeEngine.isBridgeActive()
+            val aiUnshackled = moe.shizuku.manager.plugins.aiagent.AiAgentBridgeEngine.isUnshackledMode()
+            val rawAiAudit = ShizukuSettings.getPreferences()?.getString("ai_agent_audit_log_json", null)
+            val aiAuditCorrupt = rawAiAudit != null && runCatching { org.json.JSONArray(rawAiAudit) }.isFailure
+            val aiPlatformTools = moe.shizuku.manager.plugins.aiagent.AiAgentBridgeEngine.isAppFunctionsPlatformSupported()
+            checks.add(
+                when {
+                    aiAuditCorrupt || orphanAiFlag -> ModuleHealthCheck(
+                        id = ID_AI_AGENT_BRIDGE,
+                        group = DomainGroup.CORE_AND_TERMINAL,
+                        title = "AI Agent Bridge and AppFunctions",
+                        state = HealthState.DEGRADED,
+                        metricBadge = "Needs Repair",
+                        detail = if (aiAuditCorrupt) "Corrupted AI Agent audit trail JSON detected"
+                        else "Orphaned AI Agent Bridge enabled flag while plugin is uninstalled",
+                        canAutoFix = true,
+                        fixActionLabel = "Repair Bridge"
+                    )
+                    aiUnshackled -> ModuleHealthCheck(
+                        id = ID_AI_AGENT_BRIDGE,
+                        group = DomainGroup.CORE_AND_TERMINAL,
+                        title = "AI Agent Bridge and AppFunctions",
+                        state = HealthState.HEALTHY,
+                        metricBadge = "UNSHACKLED",
+                        detail = "Unshackled AI Mode active — guidance mode and safety blocklists disabled",
+                        canAutoFix = false
+                    )
+                    aiBridgeActive -> ModuleHealthCheck(
+                        id = ID_AI_AGENT_BRIDGE,
+                        group = DomainGroup.CORE_AND_TERMINAL,
+                        title = "AI Agent Bridge and AppFunctions",
+                        state = HealthState.HEALTHY,
+                        metricBadge = if (aiPlatformTools) "16 Gemini Tools" else "Bridge Ready",
+                        detail = if (aiPlatformTools) {
+                            "Android 16+ Gemini AppFunctions, Google App Actions, and local AI console operational"
+                        } else {
+                            "Google App Actions, in-app AI console, and local command bridge operational"
+                        },
+                        canAutoFix = false
+                    )
+                    aiInstalled -> ModuleHealthCheck(
+                        id = ID_AI_AGENT_BRIDGE,
+                        group = DomainGroup.CORE_AND_TERMINAL,
+                        title = "AI Agent Bridge and AppFunctions",
+                        state = HealthState.HEALTHY,
+                        metricBadge = "Paused",
+                        detail = "AI Agent Bridge plugin installed (master bridge switch paused)",
+                        canAutoFix = false
+                    )
+                    else -> ModuleHealthCheck(
+                        id = ID_AI_AGENT_BRIDGE,
+                        group = DomainGroup.CORE_AND_TERMINAL,
+                        title = "AI Agent Bridge and AppFunctions",
+                        state = HealthState.HEALTHY,
+                        metricBadge = "Standby",
+                        detail = "Install AI Agent Bridge under Settings → Plugins to enable Gemini & on-device AI control",
+                        canAutoFix = false
+                    )
+                }
+            )
+
+            // 18. Updater Repositories & Background Auto-Scraper
+            val scraperEnabled = moe.shizuku.manager.updater.ObtainiumRepoImporter.isAutoScraperEnabled()
+            val scraperQueued = runCatching {
+                val infos = WorkManager.getInstance(context)
+                    .getWorkInfosForUniqueWork("shizuku_repo_auto_scraper")
+                    .get()
+                infos.any { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.RUNNING }
+            }.getOrDefault(scraperEnabled)
+            val threatAutoOn = ShizukuSettings.getAutoSyncThreatLists()
+            val threatWorkerQueued = runCatching {
+                val infos = WorkManager.getInstance(context)
+                    .getWorkInfosForUniqueWork("shizuku_threat_feed_routine_sync")
+                    .get()
+                infos.any { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.RUNNING }
+            }.getOrDefault(threatAutoOn)
+            val scraperDrift = (scraperEnabled && !scraperQueued) || (threatAutoOn && !threatWorkerQueued)
+            val feedCount = moe.shizuku.manager.updater.ObtainiumRepoImporter.getConfiguredFeedUrls().size +
+                moe.shizuku.manager.updater.ObtainiumRepoImporter.DEFAULT_OBTAINIUM_APPS.size
+            checks.add(
+                if (scraperDrift) {
+                    ModuleHealthCheck(
+                        id = ID_UPDATER_REPOS_AND_SCRAPER,
+                        group = DomainGroup.NETWORK_AND_SECURITY,
+                        title = "Updater Repos and Auto-Scraper",
+                        state = HealthState.DEGRADED,
+                        metricBadge = "Schedule Drift",
+                        detail = if (scraperEnabled && !scraperQueued) {
+                            "12h Obtainium repository auto-scraper is enabled but not queued in WorkManager"
+                        } else {
+                            "12h Threat-Intel routine sync worker is enabled but not queued in WorkManager"
+                        },
+                        canAutoFix = true,
+                        fixActionLabel = "Sync Workers"
+                    )
+                } else {
+                    ModuleHealthCheck(
+                        id = ID_UPDATER_REPOS_AND_SCRAPER,
+                        group = DomainGroup.NETWORK_AND_SECURITY,
+                        title = "Updater Repos and Auto-Scraper",
+                        state = HealthState.HEALTHY,
+                        metricBadge = "$feedCount Sources",
+                        detail = "Obtainium upstream catalog, Threat-Intel sync, and 12h auto-scraper synchronized",
+                        canAutoFix = false
+                    )
+                }
+            )
         }
 
         val healthyCount = checks.count { it.state == HealthState.HEALTHY }
@@ -953,7 +1070,9 @@ object HealthMonitorEngine {
                     }
                     HealthCheckWorker.syncSchedule(context)
                     moe.shizuku.manager.automation.AutomationWorker.syncSchedule(context)
-                    "Synchronized WatchdogService and scheduled maintenance workers"
+                    moe.shizuku.manager.protection.ThreatFeedSyncWorker.syncSchedule(context)
+                    moe.shizuku.manager.updater.RepoAutoScraperWorker.syncSchedule(context)
+                    "Synchronized WatchdogService, Self-Healing, Automation, Threat-Intel, and Repo Auto-Scraper workers"
                 }
                 ID_APP_STABILITY -> {
                     val repaired = CrashWatchdog.repairCorruptedAppState(context)
@@ -993,6 +1112,26 @@ object HealthMonitorEngine {
                     }
                     moe.shizuku.manager.settings.AppIconManager.applyPendingIconIfNeeded(context.applicationContext)
                     "Reconciled Auto-Match theme and flushed launcher icon alias"
+                }
+                ID_AI_AGENT_BRIDGE -> {
+                    val prefs = ShizukuSettings.getPreferences()
+                    val raw = prefs?.getString("ai_agent_audit_log_json", null)
+                    var repaired = false
+                    if (raw != null && runCatching { org.json.JSONArray(raw) }.isFailure) {
+                        prefs.edit().remove("ai_agent_audit_log_json").apply()
+                        repaired = true
+                    }
+                    if (!moe.shizuku.manager.plugins.aiagent.AiAgentBridgeEngine.isPluginInstalled()) {
+                        prefs?.edit()?.putBoolean("ai_agent_bridge_enabled", false)?.apply()
+                        repaired = true
+                    }
+                    if (repaired) "Repaired AI Agent Bridge state and cleared corrupted audit trail"
+                    else "AI Agent Bridge and AppFunctions verified healthy"
+                }
+                ID_UPDATER_REPOS_AND_SCRAPER -> {
+                    moe.shizuku.manager.updater.RepoAutoScraperWorker.syncSchedule(context)
+                    moe.shizuku.manager.protection.ThreatFeedSyncWorker.syncSchedule(context)
+                    "Synchronized 12h Obtainium Repo Auto-Scraper and Threat-Intel routine workers"
                 }
                 else -> "Unknown module"
             }

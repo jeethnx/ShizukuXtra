@@ -115,6 +115,7 @@ enum class InteractiveCardKind {
     SHIZUKU_INSTALLER_QUICK,
     LINK_INTERCEPTOR_QUICK,
     CLIPBOARD_GUARDIAN_QUICK,
+    AI_AGENT_QUICK,
     FILE_VAULT_QUICK,
     INTENT_SNIFFER_QUICK,
     FEATURE_FLAGS_QUICK,
@@ -365,6 +366,7 @@ class HomeInteractiveCardViewHolder(
             InteractiveCardKind.SHIZUKU_INSTALLER_QUICK -> bindShizukuInstallerQuick()
             InteractiveCardKind.LINK_INTERCEPTOR_QUICK -> bindLinkInterceptorQuick()
             InteractiveCardKind.CLIPBOARD_GUARDIAN_QUICK -> bindClipboardGuardianQuick()
+            InteractiveCardKind.AI_AGENT_QUICK -> bindAiAgentQuick()
             InteractiveCardKind.FILE_VAULT_QUICK -> bindFileVaultQuick()
             InteractiveCardKind.INTENT_SNIFFER_QUICK -> bindIntentSnifferQuick()
             InteractiveCardKind.FEATURE_FLAGS_QUICK -> bindFeatureFlagsQuick()
@@ -2718,19 +2720,25 @@ class HomeInteractiveCardViewHolder(
         val dp = ctx.resources.displayMetrics.density
         val active = moe.shizuku.manager.plugins.clipboard.ClipboardGuardianService.isRunning ||
             moe.shizuku.manager.plugins.clipboard.ClipboardGuardianEngine.isGuardianEnabled()
-        val wiped = moe.shizuku.manager.plugins.clipboard.ClipboardGuardianEngine.getWipedCount()
+        val noWipe = moe.shizuku.manager.plugins.clipboard.ClipboardGuardianEngine.isProtectWithoutWiping()
         val delaySec = moe.shizuku.manager.plugins.clipboard.ClipboardGuardianEngine.getAutoWipeSeconds()
+        val snoopsBlocked = moe.shizuku.manager.plugins.clipboard.ClipboardGuardianEngine.getSnoopsBlockedCount()
         binding.text2.text = buildString {
-            append(if (active) "Auto-wipe: ON (${if (delaySec > 0) "${delaySec}s" else "Manual"})" else "Auto-wipe: OFF")
-            if (wiped > 0) append(" · $wiped wiped")
-            else append(" · Guard OTPs, secrets & AppOps")
+            append(
+                when {
+                    active && noWipe -> "Protected (No Wipe) · Encrypted log"
+                    active -> "Auto-wipe: ${delaySec}s · Snoop Guard ON"
+                    else -> "Clipboard Guard: OFF"
+                }
+            )
+            if (snoopsBlocked > 0) append(" · $snoopsBlocked blocked")
         }
         binding.cardActionRow.visibility = View.VISIBLE
         binding.cardPrimaryBtn.visibility = View.VISIBLE
         binding.cardSecondaryBtn.visibility = View.VISIBLE
         (binding.cardSecondaryBtn.layoutParams as? ViewGroup.MarginLayoutParams)?.marginStart = (8 * dp).toInt()
         binding.cardPrimaryBtn.text = if (active) "Guard: ON" else "Start Guard"
-        binding.cardSecondaryBtn.text = "Wipe Now"
+        binding.cardSecondaryBtn.text = "Wipe"
 
         binding.cardPrimaryBtn.setOnClickListener {
             if (active) {
@@ -2747,6 +2755,42 @@ class HomeInteractiveCardViewHolder(
             moe.shizuku.manager.plugins.clipboard.ClipboardGuardianEngine.recordWipe(false)
             bindClipboardGuardianQuick()
             Toast.makeText(ctx, "Clipboard wiped cleanly", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun bindAiAgentQuick() {
+        val ctx = itemView.context
+        val dp = ctx.resources.displayMetrics.density
+        val active = moe.shizuku.manager.plugins.aiagent.AiAgentBridgeEngine.isBridgeActive()
+        val calls = moe.shizuku.manager.plugins.aiagent.AiAgentBridgeEngine.getTotalCalls()
+        val platformLabel = if (moe.shizuku.manager.plugins.aiagent.AiAgentBridgeEngine.isAppFunctionsPlatformSupported()) {
+            "AppFunctions + Console"
+        } else {
+            "Local AI Console"
+        }
+        binding.text2.text = buildString {
+            append(if (active) "Bridge: LIVE · $platformLabel" else "Bridge: PAUSED")
+            if (calls > 0) append(" · $calls call${if (calls == 1) "" else "s"}")
+        }
+        binding.cardActionRow.visibility = View.VISIBLE
+        binding.cardPrimaryBtn.visibility = View.VISIBLE
+        binding.cardSecondaryBtn.visibility = View.VISIBLE
+        (binding.cardSecondaryBtn.layoutParams as? ViewGroup.MarginLayoutParams)?.marginStart = (8 * dp).toInt()
+        binding.cardPrimaryBtn.text = if (active) "Bridge: ON" else "Enable"
+        binding.cardSecondaryBtn.text = "Console"
+
+        binding.cardPrimaryBtn.setOnClickListener {
+            val next = !moe.shizuku.manager.plugins.aiagent.AiAgentBridgeEngine.isBridgeEnabled()
+            moe.shizuku.manager.plugins.aiagent.AiAgentBridgeEngine.setBridgeEnabled(next)
+            bindAiAgentQuick()
+            Toast.makeText(
+                ctx,
+                if (next) "AI Agent Bridge active" else "AI Agent Bridge paused",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        binding.cardSecondaryBtn.setOnClickListener {
+            ctx.startActivity(Intent(ctx, moe.shizuku.manager.plugins.aiagent.AiAgentBridgeActivity::class.java))
         }
     }
 
