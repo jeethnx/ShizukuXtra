@@ -80,6 +80,7 @@ class ClipboardGuardianActivity : AppBarActivity() {
 
     private var revealSensitive = false
     private var appSearchQuery = ""
+    private var appListExpanded = false
     private var loadedApps: List<ClipboardGuardianEngine.AppClipAccess> = emptyList()
 
     private var primaryColor = 0
@@ -221,7 +222,16 @@ class ClipboardGuardianActivity : AppBarActivity() {
         view.text = text
         view.textSize = 10.5f
         view.typeface = Typeface.DEFAULT_BOLD
+        view.maxLines = 1
+        view.isSingleLine = true
         view.setPadding(dp(10), dp(4), dp(10), dp(4))
+        view.layoutParams = (view.layoutParams as? LinearLayout.LayoutParams ?: LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )).apply {
+            width = ViewGroup.LayoutParams.WRAP_CONTENT
+            height = ViewGroup.LayoutParams.WRAP_CONTENT
+        }
         when (style) {
             "active" -> {
                 view.setTextColor(onPrimaryColor)
@@ -405,13 +415,8 @@ class ClipboardGuardianActivity : AppBarActivity() {
         }
 
         val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(18), 0, dp(12), 0)
-        }
-        val titleCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            setPadding(dp(18), 0, dp(12), 0)
         }
         val titleLine = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -422,28 +427,42 @@ class ClipboardGuardianActivity : AppBarActivity() {
             textSize = 15.5f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(onSurface)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
             layoutParams = LinearLayout.LayoutParams(
+                0,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
+                1f
             ).apply { marginEnd = dp(8) }
         })
         historyCountPill = makePill("0 SAVED", "tonal")
         titleLine.addView(historyCountPill)
-        titleCol.addView(titleLine)
+        header.addView(titleLine)
 
-        titleCol.addView(TextView(this).apply {
+        val subAndActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(4), 0, 0)
+        }
+        subAndActions.addView(TextView(this).apply {
             val encLabel = if (ClipboardGuardianEngine.isVaultEncryptedHardwareBacked()) "AES-256 GCM" else "Local Enc"
             text = "Auto-saved & encrypted ($encLabel) until wiped · Tap to copy · Hold for time"
             textSize = 11.5f
             setTextColor(onSurfaceVar)
-            setPadding(0, dp(3), 0, 0)
+            layoutParams = LinearLayout.LayoutParams(
+                0,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                1f
+            ).apply { marginEnd = dp(6) }
         })
-        header.addView(titleCol)
 
-        header.addView(MaterialButton(this, null, androidx.appcompat.R.attr.borderlessButtonStyle).apply {
+        subAndActions.addView(MaterialButton(this, null, androidx.appcompat.R.attr.borderlessButtonStyle).apply {
             text = "Export"
             isAllCaps = false
             textSize = 12f
+            minWidth = 0
+            minimumWidth = 0
+            setPadding(dp(8), 0, dp(8), 0)
             setOnClickListener {
                 val entries = ClipboardGuardianEngine.getHistoryEntries()
                 if (entries.isEmpty()) {
@@ -458,16 +477,20 @@ class ClipboardGuardianActivity : AppBarActivity() {
                 Toast.makeText(this@ClipboardGuardianActivity, "Exported ${entries.size} entry(s) to clipboard", Toast.LENGTH_SHORT).show()
             }
         })
-        header.addView(MaterialButton(this, null, androidx.appcompat.R.attr.borderlessButtonStyle).apply {
+        subAndActions.addView(MaterialButton(this, null, androidx.appcompat.R.attr.borderlessButtonStyle).apply {
             text = "Clear"
             isAllCaps = false
             textSize = 12f
+            minWidth = 0
+            minimumWidth = 0
+            setPadding(dp(8), 0, dp(8), 0)
             setOnClickListener {
                 ClipboardGuardianEngine.clearHistoryLog()
                 renderHistoryStrip()
                 Toast.makeText(this@ClipboardGuardianActivity, "Clipboard history cleared", Toast.LENGTH_SHORT).show()
             }
         })
+        header.addView(subAndActions)
         col.addView(header)
 
         val hScroll = HorizontalScrollView(this).apply {
@@ -1159,7 +1182,8 @@ class ClipboardGuardianActivity : AppBarActivity() {
             return
         }
 
-        filtered.take(25).forEach { app ->
+        val visibleList = if (q.isNotEmpty() || appListExpanded) filtered.take(25) else filtered.take(3)
+        visibleList.forEach { app ->
             val isBlocked = app.mode == "ignore" || app.mode == "deny"
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -1217,7 +1241,25 @@ class ClipboardGuardianActivity : AppBarActivity() {
             appListContainer.addView(row)
         }
 
-        if (filtered.size > 25) {
+        if (q.isEmpty() && filtered.size > 3) {
+            val remaining = (filtered.size - 3).coerceAtMost(22)
+            appListContainer.addView(MaterialButton(this, null, androidx.appcompat.R.attr.borderlessButtonStyle).apply {
+                text = if (appListExpanded) "Collapse apps" else "Show $remaining more apps"
+                isAllCaps = false
+                textSize = 12.5f
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(4) }
+                setOnClickListener {
+                    appListExpanded = !appListExpanded
+                    android.transition.TransitionManager.beginDelayedTransition(appListContainer)
+                    renderAppList()
+                }
+            })
+        }
+
+        if (appListExpanded && filtered.size > 25) {
             appListContainer.addView(TextView(this).apply {
                 text = "Showing 25 of ${filtered.size} apps — use search above to find others."
                 textSize = 11.5f

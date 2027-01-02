@@ -2762,6 +2762,7 @@ class HomeInteractiveCardViewHolder(
         val ctx = itemView.context
         val dp = ctx.resources.displayMetrics.density
         val active = moe.shizuku.manager.plugins.aiagent.AiAgentBridgeEngine.isBridgeActive()
+        val unshackled = moe.shizuku.manager.plugins.aiagent.AiAgentBridgeEngine.isUnshackledMode()
         val calls = moe.shizuku.manager.plugins.aiagent.AiAgentBridgeEngine.getTotalCalls()
         val platformLabel = if (moe.shizuku.manager.plugins.aiagent.AiAgentBridgeEngine.isAppFunctionsPlatformSupported()) {
             "AppFunctions + Console"
@@ -2769,14 +2770,24 @@ class HomeInteractiveCardViewHolder(
             "Local AI Console"
         }
         binding.text2.text = buildString {
-            append(if (active) "Bridge: LIVE · $platformLabel" else "Bridge: PAUSED")
+            append(
+                when {
+                    unshackled -> "Bridge: UNSHACKLED · $platformLabel"
+                    active -> "Bridge: LIVE · $platformLabel"
+                    else -> "Bridge: PAUSED"
+                }
+            )
             if (calls > 0) append(" · $calls call${if (calls == 1) "" else "s"}")
         }
         binding.cardActionRow.visibility = View.VISIBLE
         binding.cardPrimaryBtn.visibility = View.VISIBLE
         binding.cardSecondaryBtn.visibility = View.VISIBLE
         (binding.cardSecondaryBtn.layoutParams as? ViewGroup.MarginLayoutParams)?.marginStart = (8 * dp).toInt()
-        binding.cardPrimaryBtn.text = if (active) "Bridge: ON" else "Enable"
+        binding.cardPrimaryBtn.text = when {
+            unshackled -> "Unshackled"
+            active -> "Bridge: ON"
+            else -> "Enable"
+        }
         binding.cardSecondaryBtn.text = "Console"
 
         binding.cardPrimaryBtn.setOnClickListener {
